@@ -31,19 +31,30 @@ jobs:
     timeout-minutes: 15
     environment: ${{ github.event.inputs.entorno || 'staging' }}
     steps:
+      # Solo la contraseña de la base: el flujo no usa un token de cuenta de Supabase, así que no puede
+      # tocar ajustes, claves ni otros proyectos. Se conecta por el session pooler (IPv4; la conexión
+      # directa `db.<ref>.supabase.co` es solo IPv6 en el plan gratis y los runners no tienen IPv6).
       - name: Comprobar credenciales de Supabase
         id: credenciales
         env:
-          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
           SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+          SUPABASE_POOLER_HOST: ${{ vars.SUPABASE_POOLER_HOST }}
         run: |
-          if [ -z "$SUPABASE_ACCESS_TOKEN" ] || [ -z "$SUPABASE_DB_PASSWORD" ] || [ -z "$SUPABASE_PROJECT_REF" ]; then
-            echo "::warning::Faltan SUPABASE_ACCESS_TOKEN, SUPABASE_DB_PASSWORD o la variable SUPABASE_PROJECT_REF en este entorno: no se aplican migraciones."
+          if [ -z "$SUPABASE_DB_PASSWORD" ] || [ -z "$SUPABASE_PROJECT_REF" ] || [ -z "$SUPABASE_POOLER_HOST" ]; then
+            echo "::warning::Faltan el secreto SUPABASE_DB_PASSWORD o las variables SUPABASE_PROJECT_REF y SUPABASE_POOLER_HOST en este entorno: no se aplican migraciones."
             echo "listas=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "listas=true" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
+          if ! printf '%s' "$SUPABASE_PROJECT_REF" | grep -Eq '^[a-z0-9]{20}$'; then
+            echo "::error::SUPABASE_PROJECT_REF no parece un identificador de proyecto (20 letras minúsculas y números)."
+            exit 1
+          fi
+          if ! printf '%s' "$SUPABASE_POOLER_HOST" | grep -Eq '^aws-[0-9]+-[a-z0-9-]+\.pooler\.supabase\.com$'; then
+            echo "::error::SUPABASE_POOLER_HOST debe ser el host del session pooler (aws-N-<región>.pooler.supabase.com), sin usuario, puerto ni base."
+            exit 1
+          fi
+          echo "listas=true" >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@v7
         if: steps.credenciales.outputs.listas == 'true'
@@ -57,18 +68,15 @@ jobs:
       - run: pnpm install --frozen-lockfile
         if: steps.credenciales.outputs.listas == 'true'
 
-      # Las credenciales solo se exponen a los pasos que hablan con Supabase.
-      - name: Vincular el proyecto
-        if: steps.credenciales.outputs.listas == 'true'
-        env:
-          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
-          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
-        run: pnpm supabase link --project-ref "$SUPABASE_PROJECT_REF"
-
+      # La contraseña va codificada en la URL (puede tener @, :, / o #) y se oculta también codificada,
+      # porque GitHub solo enmascara el valor literal del secreto. Solo este paso la recibe.
       - name: Aplicar las migraciones
         if: steps.credenciales.outputs.listas == 'true'
         env:
-          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
-        run: pnpm supabase db push --linked
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+          SUPABASE_POOLER_HOST: ${{ vars.SUPABASE_POOLER_HOST }}
+        run: |
+          clave=$(node -e 'process.stdout.write(encodeURIComponent(process.env.SUPABASE_DB_PASSWORD))')
+          echo "::add-mask::$clave"
+          pnpm supabase db push --db-url "postgresql://postgres.$SUPABASE_PROJECT_REF:$clave@$SUPABASE_POOLER_HOST:5432/postgres"
