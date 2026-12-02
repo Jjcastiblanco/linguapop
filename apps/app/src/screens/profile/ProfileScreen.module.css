@@ -229,3 +229,15 @@
   height: 100%;
   background: #22b573;
 }
+
+.legal {
+  display: flex;
+  justify-content: center;
+  gap: 18px;
+  padding: 8px 0 16px;
+  font-size: 14px;
+}
+
+.legal a {
+  color: var(--muted);
+}

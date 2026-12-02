@@ -262,6 +262,13 @@ export const en: Record<TextKey, string> = {
   'league.offline': 'No connection to the league. Showing a simulated ranking.',
   'league.signin': "Sign in to compete with other people in this week's league.",
   'league.signin.action': 'Sign in',
+  'legal.privacy': 'Privacy policy',
+  'legal.terms': 'Terms of use',
+  'legal.close': 'Close',
+  'legal.updated': 'Last updated: {date}',
+  'legal.links': 'Legal documents',
+  'legal.notice':
+    'By continuing you accept the Terms of use and authorize the processing of your data under the Privacy policy (both in Spanish).',
   'account.title': 'Your account',
   'account.guest': 'You are a guest: your progress is saved only on this device.',
   'account.signedIn': 'Signed in as {email}',
