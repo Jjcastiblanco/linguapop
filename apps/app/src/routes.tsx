@@ -8,6 +8,7 @@ import { PracticeScreen } from './screens/practice/PracticeScreen';
 import { ReadingScreen } from './screens/practice/ReadingScreen';
 import { EarTrainingScreen } from './screens/practice/EarTrainingScreen';
 import { PracticeSessionScreen } from './screens/practice/PracticeSessionScreen';
+import { LegalScreen } from './screens/legal/LegalScreen';
 import { AppShell } from './shell/AppShell';
 import { Toaster } from './ui/Toaster';
 
@@ -32,6 +33,8 @@ const screens: RouteObject[] = [
   { path: '/practicar/sesion', element: <PracticeSessionScreen /> },
   { path: '/leccion/:unitId/:lessonId', element: <LessonScreen /> },
   { path: '/llamada', element: <CallScreen /> },
+  { path: '/privacidad', element: <LegalScreen doc="privacy" /> },
+  { path: '/terminos', element: <LegalScreen doc="terms" /> },
   { path: '*', element: <Navigate to="/aprender" replace /> },
 ];
 

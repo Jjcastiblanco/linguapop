@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { Link } from 'react-router';
 import { useAccount, useServices } from '../../composition/context';
 import { deleteAccount, signOut } from '../../stores';
 import { t, type TextKey } from '../../i18n';
@@ -263,6 +264,11 @@ export function AccountCard() {
             >
               {mode === 'signUp' ? t('account.switch.toSignIn') : t('account.switch.toSignUp')}
             </button>
+            <p className={styles.muted}>
+              {t('legal.notice')} <Link to="/terminos">{t('legal.terms')}</Link>
+              {' · '}
+              <Link to="/privacidad">{t('legal.privacy')}</Link>
+            </p>
           </form>
         </Modal>
       )}

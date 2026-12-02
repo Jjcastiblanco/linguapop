@@ -1,0 +1,153 @@
+/**
+ * Textos legales de la app: política de tratamiento de datos (Ley 1581 de 2012 y Decreto 1377 de
+ * 2013, Colombia) y condiciones de uso. Van solo en español, también con el modo inmersión: son
+ * documentos con efecto legal y una traducción aparte podría decir algo distinto. Por eso no están
+ * en el catálogo de `i18n` (que exige las mismas claves en inglés); los rótulos de la pantalla sí.
+ *
+ * Al cambiar un texto, actualizar `LEGAL_UPDATED`. Lo que se describe aquí debe seguir siendo
+ * cierto: si la app empieza a guardar otro dato o a usar otro proveedor, se cambia este archivo.
+ */
+
+/** Canal de contacto para consultas, reclamos y ejercicio de derechos sobre los datos. */
+export const LEGAL_CONTACT_EMAIL = 'llinguapop@gmail.com';
+
+/** Fecha de la última actualización de los dos documentos. */
+export const LEGAL_UPDATED = '1 de diciembre de 2026';
+
+export type LegalSection = { heading: string; paragraphs: string[] };
+export type LegalDocument = { title: string; intro: string; sections: LegalSection[] };
+
+const contacto = `escribe a ${LEGAL_CONTACT_EMAIL}`;
+
+export const privacyPolicy: LegalDocument = {
+  title: 'Política de privacidad y tratamiento de datos',
+  intro:
+    'Esta política explica qué datos personales trata LinguaPop, para qué, con quién se comparten y cómo puedes ejercer tus derechos como titular, según la Ley 1581 de 2012 y el Decreto 1377 de 2013 de Colombia.',
+  sections: [
+    {
+      heading: '1. Responsable del tratamiento',
+      paragraphs: [
+        `El responsable es LinguaPop, proyecto con domicilio en Colombia. Para cualquier asunto sobre tus datos, ${contacto}.`,
+      ],
+    },
+    {
+      heading: '2. Qué datos tratamos',
+      paragraphs: [
+        'Sin cuenta: tu progreso (lecciones, respuestas, racha, gemas y ajustes) se guarda solo en tu dispositivo y no se envía a nuestros servidores.',
+        'Con cuenta: tu correo electrónico y tu contraseña (guardada cifrada, nunca en texto plano). Si entras con Google, recibimos de Google tu correo y los datos básicos de tu perfil (nombre e imagen).',
+        'Si creas cuenta también guardamos: el nombre que eliges mostrar (opcional), tu progreso de aprendizaje (lecciones completadas, respuestas, puntos de experiencia, compras con gemas virtuales) y tu participación en las ligas semanales.',
+        'Datos técnicos: al usar la app, nuestros proveedores reciben datos de conexión como la dirección IP y el tipo de navegador, necesarios para servir la app, proteger el registro contra robots y mantener la seguridad.',
+        'Micrófono: solo se usa cuando un ejercicio te pide hablar. Si tu navegador tiene reconocimiento de voz propio (por ejemplo Chrome), el audio lo procesa el proveedor del navegador según sus condiciones; si usas el modelo de voz descargable, el audio se procesa en tu dispositivo y no sale de él. No guardamos grabaciones.',
+        'No tratamos datos sensibles, no mostramos publicidad, no usamos herramientas de analítica de terceros y no vendemos tus datos.',
+      ],
+    },
+    {
+      heading: '3. Para qué los usamos',
+      paragraphs: [
+        'Crear y proteger tu cuenta, guardar tu progreso para que lo recuperes en otro dispositivo, organizar las ligas semanales, prevenir abusos y responder tus consultas. No usamos tus datos para fines distintos sin pedirte una nueva autorización.',
+      ],
+    },
+    {
+      heading: '4. Autorización',
+      paragraphs: [
+        'Al crear una cuenta, con correo o con Google, autorizas de forma previa, expresa e informada el tratamiento de tus datos para las finalidades de esta política. Puedes usar la app sin cuenta, como invitado, sin entregar datos personales.',
+      ],
+    },
+    {
+      heading: '5. Quién más ve tus datos',
+      paragraphs: [
+        'En las ligas, los demás participantes de tu grupo ven el nombre que elegiste mostrar y tus puntos de la semana. Nunca ven tu correo.',
+        'Para funcionar usamos proveedores que tratan datos por cuenta nuestra (encargados): Supabase (base de datos y cuentas), Cloudflare (alojamiento de la web y verificación contra robots con Turnstile) y Google (inicio de sesión con Google). Sus servidores pueden estar fuera de Colombia, lo que implica una transmisión internacional de datos a países con medidas de protección adecuadas o bajo las garantías contractuales de esos proveedores.',
+      ],
+    },
+    {
+      heading: '6. Cuánto tiempo los guardamos',
+      paragraphs: [
+        'Mientras tengas tu cuenta. Puedes borrarla cuando quieras desde Perfil → Borrar cuenta: se eliminan tu cuenta, tu perfil, tu progreso y tu participación en las ligas. Algunos registros técnicos se borran solos: los mensajes en tiempo real a los 7 días y los eventos rechazados a los 30 días.',
+      ],
+    },
+    {
+      heading: '7. Tus derechos',
+      paragraphs: [
+        'Como titular puedes: conocer, actualizar y rectificar tus datos; pedir prueba de la autorización que diste; saber qué uso les hemos dado; revocar la autorización o pedir que se supriman, cuando no exista un deber legal de conservarlos; acceder gratis a tus datos; y presentar quejas ante la Superintendencia de Industria y Comercio después de haber hecho tu consulta o reclamo ante nosotros.',
+      ],
+    },
+    {
+      heading: '8. Cómo ejercerlos',
+      paragraphs: [
+        `Para consultas o reclamos ${contacto}, indicando tu nombre, el correo de tu cuenta y lo que pides. Las consultas se responden en un máximo de 10 días hábiles y los reclamos en un máximo de 15 días hábiles, prorrogables según la ley. Para borrar tu cuenta no necesitas escribirnos: puedes hacerlo desde Perfil.`,
+      ],
+    },
+    {
+      heading: '9. Niñas, niños y adolescentes',
+      paragraphs: [
+        'Si eres menor de 18 años, crea una cuenta solo con la autorización de tu madre, padre o representante legal. Respetamos el interés superior de los menores y solo tratamos los datos necesarios para la app.',
+      ],
+    },
+    {
+      heading: '10. Seguridad',
+      paragraphs: [
+        'Las conexiones van cifradas, las contraseñas se guardan cifradas y cada cuenta solo puede leer y modificar sus propios datos. Ningún sistema es infalible: si detectamos un incidente que afecte tus datos, te lo informaremos y lo reportaremos según la ley.',
+      ],
+    },
+    {
+      heading: '11. Cambios y vigencia',
+      paragraphs: [
+        'Esta política rige desde su publicación. Si la cambiamos de forma importante, lo avisaremos en la app antes de aplicar el cambio. La fecha de la última actualización aparece al final.',
+      ],
+    },
+  ],
+};
+
+export const termsOfService: LegalDocument = {
+  title: 'Condiciones de uso',
+  intro:
+    'Estas condiciones regulan el uso de LinguaPop, una app gratuita para aprender inglés. Al usarla o crear una cuenta, las aceptas.',
+  sections: [
+    {
+      heading: '1. El servicio',
+      paragraphs: [
+        'LinguaPop ofrece lecciones, práctica, ligas y otras funciones para aprender inglés. Es gratuita y no cobra dinero. Las gemas, las vidas y el plan PRO son elementos virtuales de la app: no tienen valor monetario, no se compran con dinero y no se pueden cambiar por dinero.',
+        'Podemos mejorar, cambiar o suspender funciones, y el contenido de los cursos puede actualizarse. Hacemos lo posible por que la app esté disponible, pero no garantizamos que funcione siempre sin interrupciones ni errores.',
+      ],
+    },
+    {
+      heading: '2. Tu cuenta',
+      paragraphs: [
+        'Puedes usar la app sin cuenta. Si creas una, eres responsable de mantener segura tu contraseña y de lo que se haga con tu cuenta. Si eres menor de 18 años, necesitas la autorización de tu madre, padre o representante legal.',
+        'Puedes borrar tu cuenta cuando quieras desde Perfil. Podemos suspender o cerrar una cuenta que incumpla estas condiciones.',
+      ],
+    },
+    {
+      heading: '3. Uso aceptable',
+      paragraphs: [
+        'No está permitido: usar nombres ofensivos o que suplanten a otra persona; manipular el progreso, las ligas o los puntos con programas automáticos o de cualquier otra forma; intentar acceder a datos de otras personas o a partes del sistema que no te corresponden; ni usar la app para algo ilegal o que perjudique a otros.',
+      ],
+    },
+    {
+      heading: '4. Contenido',
+      paragraphs: [
+        'Las lecciones, textos, audios, ilustraciones y personajes de LinguaPop son del proyecto o se usan con permiso. Puedes usarlos para aprender, pero no copiarlos ni distribuirlos con otros fines sin autorización.',
+      ],
+    },
+    {
+      heading: '5. Responsabilidad',
+      paragraphs: [
+        'La app se ofrece tal como está, con fines educativos. En la medida que lo permita la ley, no respondemos por daños derivados de interrupciones, errores, pérdida de progreso guardado solo en tu dispositivo o del uso que hagas de lo aprendido. Nada de esto limita los derechos que te reconoce la ley colombiana.',
+      ],
+    },
+    {
+      heading: '6. Datos personales',
+      paragraphs: [
+        'El tratamiento de tus datos se rige por la Política de privacidad y tratamiento de datos, que forma parte de estas condiciones.',
+      ],
+    },
+    {
+      heading: '7. Cambios, ley y contacto',
+      paragraphs: [
+        'Si cambiamos estas condiciones de forma importante, lo avisaremos en la app. Se rigen por las leyes de la República de Colombia.',
+        `Para dudas o reclamos, ${contacto}.`,
+      ],
+    },
+  ],
+};

@@ -258,6 +258,13 @@ export const es = {
   'league.offline': 'No hay conexión con la liga: se muestra una clasificación simulada.',
   'league.signin': 'Inicia sesión para competir con otras personas en la liga de esta semana.',
   'league.signin.action': 'Iniciar sesión',
+  'legal.privacy': 'Política de privacidad',
+  'legal.terms': 'Condiciones de uso',
+  'legal.close': 'Cerrar',
+  'legal.updated': 'Última actualización: {date}',
+  'legal.links': 'Documentos legales',
+  'legal.notice':
+    'Al continuar aceptas las Condiciones de uso y autorizas el tratamiento de tus datos según la Política de privacidad.',
   'account.title': 'Tu cuenta',
   'account.guest': 'Estás como invitado: tu progreso se guarda solo en este dispositivo.',
   'account.signedIn': 'Sesión iniciada como {email}',

@@ -8,6 +8,7 @@ import {
   type PendingEvent,
 } from '@linguapop/domain';
 import { useRef, useState, type FormEvent } from 'react';
+import { Link } from 'react-router';
 import { useInstallAvailable, useProgress, useServices, useUi } from '../../composition/context';
 import { t } from '../../i18n';
 import { Fox } from '../../mascots';
@@ -401,6 +402,11 @@ export function ProfileScreen() {
           </div>
         </Modal>
       )}
+
+      <nav className={styles.legal} aria-label={t('legal.links')}>
+        <Link to="/privacidad">{t('legal.privacy')}</Link>
+        <Link to="/terminos">{t('legal.terms')}</Link>
+      </nav>
     </div>
   );
 }

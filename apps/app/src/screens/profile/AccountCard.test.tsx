@@ -458,3 +458,22 @@ describe('cuenta en el perfil', () => {
     });
   });
 });
+
+describe('aviso legal al crear cuenta o iniciar sesión', () => {
+  it('la hoja enlaza las condiciones y la política, en los dos modos', async () => {
+    await abrir(authFalso().auth);
+    await userEvent.click(screen.getByRole('button', { name: 'Crear cuenta o iniciar sesión' }));
+    const hoja = screen.getByRole('dialog');
+    expect(within(hoja).getByText(/autorizas el tratamiento de tus datos/)).toBeInTheDocument();
+    expect(within(hoja).getByRole('link', { name: 'Condiciones de uso' })).toHaveAttribute(
+      'href',
+      '/terminos',
+    );
+    expect(within(hoja).getByRole('link', { name: 'Política de privacidad' })).toHaveAttribute(
+      'href',
+      '/privacidad',
+    );
+    await userEvent.click(within(hoja).getByRole('button', { name: 'Ya tengo cuenta' }));
+    expect(within(hoja).getByText(/autorizas el tratamiento de tus datos/)).toBeInTheDocument();
+  });
+});
