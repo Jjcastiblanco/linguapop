@@ -15,7 +15,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cargarFuente, copiarSemilla } from './lib/fuente.mjs';
-import { ContenidoInvalido, crearBorrador, preparar, publicar, revisar } from './lib/publicar.mjs';
+import {
+  ContenidoInvalido,
+  comandoPublicar,
+  crearBorrador,
+  leerOpcion,
+  preparar,
+  publicar,
+  revisar,
+} from './lib/publicar.mjs';
 import { createApi } from './lib/supabase-http.mjs';
 
 const raiz = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -23,10 +31,7 @@ const semilla = path.join(raiz, 'packages/content/seed');
 const SCHEMA_VERSION = 1;
 
 const [comando, ...resto] = process.argv.slice(2);
-const opcion = (nombre) => {
-  const i = resto.indexOf(`--${nombre}`);
-  return i > -1 ? resto[i + 1] : undefined;
-};
+const opcion = (nombre) => leerOpcion(resto, nombre);
 const dir = path.resolve(opcion('dir') ?? semilla);
 const bundledKeys = new Set(
   JSON.parse(fs.readFileSync(path.join(raiz, 'apps/app/public/audio/manifest.json'), 'utf8')).keys,
@@ -109,7 +114,7 @@ try {
       lista('Cambios respecto de lo publicado:', revision.changes);
       if (revision.problems.length > 0) throw new ContenidoInvalido(revision.problems);
       console.log(
-        `Válido. Para publicarlo: pnpm contenido publicar --version ${revision.version} --confirmar`,
+        `Válido. Para publicarlo (la huella es la fecha de guardado):\n  ${comandoPublicar(revision)}`,
       );
       break;
     }
@@ -126,7 +131,7 @@ try {
       console.log(
         resultado.publicado
           ? `Publicado: versión ${resultado.version}. Las apps la verán en su siguiente apertura.`
-          : `Sin publicar. Para hacerlo: pnpm contenido publicar --version ${resultado.version} --revision ${resultado.updatedAt} --confirmar`,
+          : `Sin publicar. Para hacerlo:\n  ${comandoPublicar(resultado)}`,
       );
       break;
     }
