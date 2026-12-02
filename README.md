@@ -52,4 +52,4 @@ pnpm db:reset   # recrea la base local aplicando todas las migraciones
 pnpm db:stop
 ```
 
-`.github/workflows/migraciones.yml` aplica las migraciones a `staging` en cada cambio de `main`, y a `production` solo a mano. Cada entorno de GitHub (`staging` y `production`) necesita los secretos `SUPABASE_ACCESS_TOKEN` y `SUPABASE_DB_PASSWORD` y la variable `SUPABASE_PROJECT_REF` (identificador del proyecto). Sin ellos el flujo avisa y no aplica nada.
+`.github/workflows/migraciones.yml` aplica las migraciones a `staging` en cada cambio de `main`, y a `production` solo a mano. Cada entorno de GitHub (`staging` y `production`) necesita el secreto `SUPABASE_DB_PASSWORD` y las variables `SUPABASE_PROJECT_REF` (identificador del proyecto) y `SUPABASE_POOLER_HOST` (host del session pooler, del botón «Connect» del panel: `aws-N-<región>.pooler.supabase.com`). No usa token de cuenta: solo puede escribir en esa base. Sin ellos el flujo avisa y no aplica nada.
