@@ -158,9 +158,15 @@ export async function publicar({
   }
   // La huella es la que imprimió `revisar`: si el autor reemplazó el borrador después, ya no coincide
   // y no se publica algo que quien publica no vio.
+  // Sin huella no se dice cuál es: obligaría a publicar algo sin haberlo revisado.
+  if (!huella) {
+    throw new Error(
+      'Falta --revision: copia el comando completo que imprime `pnpm contenido revisar`.',
+    );
+  }
   if (huella !== revision.updatedAt) {
     throw new Error(
-      'El borrador cambió desde que se revisó (o falta --revision). Vuelve a correr `pnpm contenido revisar`.',
+      'El borrador cambió desde que se revisó. Vuelve a correr `pnpm contenido revisar`.',
     );
   }
   await api.rpc('publish_content', {
@@ -169,4 +175,23 @@ export async function publicar({
     p_updated_at: revision.updatedAt,
   });
   return { ...revision, publicado: true };
+}
+
+/**
+ * El comando exacto para publicar lo revisado, con su huella (`updatedAt` del borrador) entre comillas:
+ * `publicar` la exige, así que la sugerencia que imprime `revisar` debe poder copiarse tal cual.
+ */
+export function comandoPublicar({ version, updatedAt }) {
+  return `pnpm contenido publicar --version ${version} --revision "${updatedAt}" --confirmar`;
+}
+
+/**
+ * Valor de `--<nombre>` en los argumentos. Si falta, o lo que sigue es otra opción (`--revision
+ * --confirmar`), no hay valor: así un `--revision` vacío no se toma como la huella `--confirmar`.
+ */
+export function leerOpcion(args, nombre) {
+  const i = args.indexOf(`--${nombre}`);
+  if (i < 0) return undefined;
+  const valor = args[i + 1];
+  return valor === undefined || valor.startsWith('--') ? undefined : valor;
 }

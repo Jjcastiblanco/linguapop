@@ -6,7 +6,9 @@ import { cargarFuente } from '../scripts/lib/fuente.mjs';
 // @ts-expect-error módulos .mjs de herramienta, sin tipos
 import {
   ContenidoInvalido,
+  comandoPublicar,
   crearBorrador,
+  leerOpcion,
   preparar,
   publicar,
   revisar,
@@ -317,9 +319,21 @@ describe('revisar y publicar', () => {
         revision: MARCA,
       }),
     ).rejects.toThrow(/cambió desde que se revisó/);
-    await expect(
-      publicar({ api, bundledKeys: bundled, schemaVersion: 1, confirmar: true, version: 2 }),
-    ).rejects.toThrow(/cambió desde que se revisó/);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('sin --revision no publica y pide el comando de `revisar`, sin revelar la huella', async () => {
+    const { bundled, draft } = await borrador();
+    const { api, rpc } = apiFalsa({ draft });
+    const intento = publicar({
+      api,
+      bundledKeys: bundled,
+      schemaVersion: 1,
+      confirmar: true,
+      version: 2,
+    });
+    await expect(intento).rejects.toThrow(/Falta --revision/);
+    await expect(intento).rejects.not.toThrow(MARCA);
     expect(rpc).not.toHaveBeenCalled();
   });
 
@@ -381,6 +395,26 @@ describe('revisar y publicar', () => {
       }),
     ).rejects.toBeInstanceOf(ContenidoInvalido);
     expect(rpc).not.toHaveBeenCalled();
+  });
+});
+
+describe('línea de comandos', () => {
+  it('el comando sugerido lleva la huella entre comillas y la acepta `publicar`', () => {
+    const comando = comandoPublicar({ version: 2, updatedAt: MARCA });
+    expect(comando).toBe(`pnpm contenido publicar --version 2 --revision "${MARCA}" --confirmar`);
+    const args = comando
+      .split(' ')
+      .slice(3)
+      .map((a) => a.replaceAll('"', ''));
+    expect(leerOpcion(args, 'revision')).toBe(MARCA);
+    expect(leerOpcion(args, 'version')).toBe('2');
+  });
+
+  it('una opción sin valor no toma la opción siguiente ni falla al final', () => {
+    expect(leerOpcion(['--revision', '--confirmar'], 'revision')).toBeUndefined();
+    expect(leerOpcion(['--confirmar', '--revision'], 'revision')).toBeUndefined();
+    expect(leerOpcion(['--confirmar'], 'revision')).toBeUndefined();
+    expect(leerOpcion(['--dir', 'mi-carpeta'], 'dir')).toBe('mi-carpeta');
   });
 });
 
