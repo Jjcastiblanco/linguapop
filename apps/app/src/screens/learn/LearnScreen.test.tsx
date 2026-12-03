@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, screen, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PendingEvent, SoundEffect } from '@linguapop/domain';
@@ -111,16 +111,45 @@ describe('camino de aprendizaje', () => {
   });
 
   it('las unidades sin completar ofrecen la prueba de nivel y las completas muestran su marca', async () => {
-    const { router } = await preparar(unidad('u-saludos'));
+    await preparar(unidad('u-saludos'));
     const u1 = within(screen.getByTestId('unit-u-saludos'));
     expect(u1.getByRole('img', { name: 'Unidad completada' })).toBeInTheDocument();
     expect(u1.queryByRole('link', { name: /Saltar/ })).toBeNull();
     const saltar = within(screen.getByTestId('unit-u-familia')).getByRole('link', {
       name: /Saltar/,
     });
+    expect(saltar).toHaveAttribute('href', '/practicar');
+  });
+
+  it('con el plan gratis, «Saltar» lleva a Practicar, pide activar PRO y no abre la prueba', async () => {
+    const { router, services } = await preparar(unidad('u-saludos'), { plan: 'free' });
+    const saltar = within(screen.getByTestId('unit-u-familia')).getByRole('link', {
+      name: /Saltar/,
+    });
     await userEvent.click(saltar);
+    expect(await screen.findByRole('dialog')).toHaveTextContent(/PRO/);
     expect(router.state.location.pathname).toBe('/practicar');
-    expect(router.state.location.state).toEqual({ placement: 'u-familia' });
+    expect(router.state.location.state).toBeNull();
+    expect(services.lesson.getState().lesson).toBeNull();
+    // Atrás y Adelante vuelven a Practicar sin el estado: el aviso PRO no se repite.
+    await act(() => router.navigate(-1));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/aprender'));
+    await act(() => router.navigate(1));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/practicar'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('con PRO, «Saltar» de una unidad abre su prueba de nivel y Atrás no la repite', async () => {
+    const { router, services } = await preparar(unidad('u-saludos'), { plan: 'pro' });
+    const saltar = within(screen.getByTestId('unit-u-familia')).getByRole('link', {
+      name: /Saltar/,
+    });
+    await userEvent.click(saltar);
+    await waitFor(() => expect(router.state.location.pathname).toBe('/practicar/sesion'));
+    expect(services.lesson.getState().lesson?.config.mode).toBe('test');
+    expect(services.lesson.getState().lesson?.config.unitId).toBe('u-familia');
+    // La sesión reemplaza la entrada de Practicar con el estado: Atrás no vuelve a abrir la prueba.
+    expect(router.state.historyAction).toBe('REPLACE');
   });
 });
 
