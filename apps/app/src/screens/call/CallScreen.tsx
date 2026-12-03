@@ -7,7 +7,7 @@ import {
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useBlocker, useNavigate } from 'react-router';
 import { useCall, useProgress, useServices, useUi } from '../../composition/context';
-import { t, type TextKey } from '../../i18n';
+import { localized, t, type TextKey } from '../../i18n';
 import { Fox, Nova } from '../../mascots';
 import { Modal } from '../../ui/Modal';
 import styles from './CallScreen.module.css';
@@ -91,7 +91,11 @@ export function CallScreen() {
     return (
       <div className={styles.screen}>
         <Modal title={t('call.locked.title')} onClose={() => navigate('/aprender')}>
-          <p>{t('call.locked.text', { unit: units[0]?.name ?? '' })}</p>
+          <p>
+            {t('call.locked.text', {
+              unit: units[0] ? localized(units[0].name, units[0].en?.name) : '',
+            })}
+          </p>
           <div className={styles.actions}>
             <button type="button" className={styles.primary} onClick={() => navigate('/aprender')}>
               {t('call.locked.ok')}
@@ -139,7 +143,7 @@ function Setup({
   onCall,
   onCancel,
 }: {
-  topics: readonly { id: string; title: string; emoji: string }[];
+  topics: readonly { id: string; title: string; en?: { title: string }; emoji: string }[];
   onCall: (id: string) => void;
   onCancel: () => void;
 }) {
@@ -164,7 +168,7 @@ function Setup({
               aria-pressed={selected === topic.id}
               onClick={() => setSelected(topic.id)}
             >
-              {topic.emoji} {topic.title}
+              {topic.emoji} {localized(topic.title, topic.en?.title)}
             </button>
           ))}
         </div>

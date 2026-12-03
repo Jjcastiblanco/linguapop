@@ -5,11 +5,16 @@
   "color": "#8b5cf6",
   "colorDark": "#6234c9",
   "description": "Hablar de tu familia",
+  "en": {
+    "name": "Family",
+    "description": "Talk about your family"
+  },
   "exercises": [
     {
       "id": "u-familia-e01",
       "type": "mc",
       "prompt": "¿Cómo se dice \"madre\"?",
+      "promptEn": "How do you say \"madre\"?",
       "options": [
         {
           "emoji": "👩",
@@ -29,7 +34,8 @@
         }
       ],
       "answerIndex": 0,
-      "tip": "\"Mother\" (o \"mom\")."
+      "tip": "\"Mother\" (o \"mom\").",
+      "tipEn": "\"Mother\" (or \"mom\")."
     },
     {
       "id": "u-familia-e02",
@@ -37,7 +43,8 @@
       "es": "Tengo dos hermanos",
       "en": "I have two brothers",
       "extraWords": ["am", "sisters"],
-      "tip": "\"Have\" = tener; el plural lleva -s: brothers."
+      "tip": "\"Have\" = tener; el plural lleva -s: brothers.",
+      "tipEn": "\"Have\" = tener; the plural takes -s: brothers."
     },
     {
       "id": "u-familia-e03",
@@ -45,7 +52,8 @@
       "es": "Mi padre",
       "en": "My father",
       "alternatives": ["My dad"],
-      "tip": "\"My\" = mi."
+      "tip": "\"My\" = mi.",
+      "tipEn": "\"My\" = mi."
     },
     {
       "id": "u-familia-e04",
@@ -57,6 +65,7 @@
       "id": "u-familia-e05",
       "type": "mc",
       "prompt": "¿Cómo se dice \"abuela\"?",
+      "promptEn": "How do you say \"abuela\"?",
       "options": [
         {
           "emoji": "👵",
@@ -76,7 +85,8 @@
         }
       ],
       "answerIndex": 0,
-      "tip": "\"Grandmother\" o \"grandma\"."
+      "tip": "\"Grandmother\" o \"grandma\".",
+      "tipEn": "\"Grandmother\" or \"grandma\"."
     },
     {
       "id": "u-familia-e06",
@@ -106,7 +116,8 @@
       "es": "Mi hermana es alta",
       "en": "My sister is tall",
       "extraWords": ["brother", "short"],
-      "tip": "El adjetivo va después del verbo: is tall."
+      "tip": "El adjetivo va después del verbo: is tall.",
+      "tipEn": "The adjective goes after the verb: is tall."
     },
     {
       "id": "u-familia-e08",
@@ -120,12 +131,14 @@
       "es": "Mi madre es amable",
       "en": "My mother is kind",
       "alternatives": ["My mother is nice"],
-      "tip": "\"Kind\" = amable, bondadoso."
+      "tip": "\"Kind\" = amable, bondadoso.",
+      "tipEn": "\"Kind\" = amable, bondadoso."
     },
     {
       "id": "u-familia-e10",
       "type": "mc",
       "prompt": "¿Cómo se dice \"tío\"?",
+      "promptEn": "How do you say \"tío\"?",
       "options": [
         {
           "emoji": "👨‍🦳",
@@ -145,7 +158,8 @@
         }
       ],
       "answerIndex": 0,
-      "tip": "\"Uncle\"; la tía es \"aunt\"."
+      "tip": "\"Uncle\"; la tía es \"aunt\".",
+      "tipEn": "\"Uncle\"; tía is \"aunt\"."
     },
     {
       "id": "u-familia-e11",
@@ -159,12 +173,14 @@
       "es": "Ella tiene una hija",
       "en": "She has a daughter",
       "extraWords": ["have", "son"],
-      "tip": "Con he/she/it, \"have\" cambia a \"has\"."
+      "tip": "Con he/she/it, \"have\" cambia a \"has\".",
+      "tipEn": "With he/she/it, \"have\" changes to \"has\"."
     },
     {
       "id": "u-familia-e13",
       "type": "mc",
       "prompt": "¿Cómo se dice \"esposo\"?",
+      "promptEn": "How do you say \"esposo\"?",
       "options": [
         {
           "emoji": "🤵",
@@ -184,7 +200,8 @@
         }
       ],
       "answerIndex": 0,
-      "tip": "\"Husband\" = esposo; \"wife\" = esposa."
+      "tip": "\"Husband\" = esposo; \"wife\" = esposa.",
+      "tipEn": "\"Husband\" = esposo; \"wife\" = esposa."
     },
     {
       "id": "u-familia-e14",
@@ -192,7 +209,8 @@
       "es": "Mis abuelos viven aquí",
       "en": "My grandparents live here",
       "alternatives": [],
-      "tip": "\"Grandparents\" = abuelos (abuela + abuelo)."
+      "tip": "\"Grandparents\" = abuelos (abuela + abuelo).",
+      "tipEn": "\"Grandparents\" = abuelos (grandmother + grandfather)."
     },
     {
       "id": "u-familia-e15",
@@ -234,12 +252,14 @@
       "es": "Mi familia es grande",
       "en": "My family is big",
       "extraWords": ["small", "are"],
-      "tip": "Family es singular: \"is\"."
+      "tip": "Family es singular: \"is\".",
+      "tipEn": "\"Family\" is singular: \"is\"."
     },
     {
       "id": "u-familia-e19",
       "type": "mc",
       "prompt": "¿Cómo se dice \"hijo\"?",
+      "promptEn": "How do you say \"hijo\"?",
       "options": [
         {
           "emoji": "👦",
@@ -259,7 +279,8 @@
         }
       ],
       "answerIndex": 0,
-      "tip": "\"Son\" = hijo; \"daughter\" = hija."
+      "tip": "\"Son\" = hijo; \"daughter\" = hija.",
+      "tipEn": "\"Son\" = hijo; \"daughter\" = hija."
     },
     {
       "id": "u-familia-e20",
@@ -267,7 +288,8 @@
       "es": "Tengo una familia pequeña",
       "en": "I have a small family",
       "alternatives": [],
-      "tip": "\"Small\" = pequeño."
+      "tip": "\"Small\" = pequeño.",
+      "tipEn": "\"Small\" = pequeño."
     }
   ],
   "lessons": [

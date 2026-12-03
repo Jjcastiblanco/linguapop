@@ -2,6 +2,9 @@
   "id": "t-presentarse",
   "unitId": "u-saludos",
   "title": "Presentarse",
+  "en": {
+    "title": "Introduce yourself"
+  },
   "emoji": "🙋",
   "intro": "Hey! Finally. I'm Nova. Let's see if your English survives a real conversation.",
   "outro": "Not bad for a beginner. Call me again. Bye!",
@@ -10,6 +13,9 @@
       "nova": "Hi there! What's your name?",
       "accepted": ["my name is *", "i am *", "call me *", "my name is"],
       "hint": "Di: \"My name is…\" (tu nombre)",
+      "en": {
+        "hint": "Say: \"My name is…\" (your name)"
+      },
       "comment": "Nice name. I'll try to remember it.",
       "rejectWords": [
         "tired",
@@ -44,18 +50,27 @@
         "i am fine thank you"
       ],
       "hint": "Di: \"I am fine, thank you.\"",
+      "en": {
+        "hint": "Say: \"I am fine, thank you.\""
+      },
       "comment": "Glad to hear it. Or not. Whatever."
     },
     {
       "nova": "Where are you from?",
       "accepted": ["i am from *", "i come from *", "from *", "my country is *"],
       "hint": "Di: \"I am from…\" (tu país)",
+      "en": {
+        "hint": "Say: \"I am from…\" (your country)"
+      },
       "comment": "Oh, I have always wanted to visit. Maybe."
     },
     {
       "nova": "How old are you?",
       "accepted": ["i am * years old", "i am *", "my age is *", "* years old", "i have * years"],
       "hint": "Di: \"I am twenty years old.\"",
+      "en": {
+        "hint": "Say: \"I am twenty years old.\""
+      },
       "comment": "Wow. Old enough to know better.",
       "requiredPattern": "(\\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred)"
     },
@@ -73,6 +88,9 @@
         "i am a student"
       ],
       "hint": "Di: \"I am a student.\"",
+      "en": {
+        "hint": "Say: \"I am a student.\""
+      },
       "comment": "Respect. Honestly."
     },
     {
@@ -87,6 +105,9 @@
         "i listen to *"
       ],
       "hint": "Di: \"I like music.\"",
+      "en": {
+        "hint": "Say: \"I like music.\""
+      },
       "comment": "That's actually cool. Don't tell anyone I said that."
     },
     {
@@ -103,12 +124,18 @@
         "no"
       ],
       "hint": "Di: \"I speak Spanish.\"",
+      "en": {
+        "hint": "Say: \"I speak Spanish.\""
+      },
       "comment": "Languages are fun. Sometimes."
     },
     {
       "nova": "Last one. Can you say: See you later?",
       "accepted": ["see you later", "bye see you later", "goodbye", "bye", "see you"],
       "hint": "Di: \"See you later.\"",
+      "en": {
+        "hint": "Say: \"See you later.\""
+      },
       "comment": "Perfect. See? Not so hard."
     }
   ]

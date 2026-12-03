@@ -10,7 +10,7 @@ import {
 import { useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { useInstallAvailable, useProgress, useServices, useUi } from '../../composition/context';
-import { t } from '../../i18n';
+import { localized, t } from '../../i18n';
 import { Fox } from '../../mascots';
 import { useDark } from '../../shell/AppShell';
 import { Modal } from '../../ui/Modal';
@@ -157,7 +157,7 @@ export function ProfileScreen() {
           <MasteryBar
             key={u.id}
             id={`unit-${u.id}`}
-            label={u.name}
+            label={localized(u.name, u.en?.name)}
             percent={mastery.byUnit.find((m) => m.unitId === u.id)?.percent ?? 0}
           />
         ))}
@@ -252,8 +252,10 @@ export function ProfileScreen() {
                   {a.icon}
                 </span>
                 <span className={styles.achText}>
-                  <b>{a.name}</b>
-                  <span className={styles.muted}>{a.description}</span>
+                  <b>{localized(a.name, a.en?.name)}</b>
+                  <span className={styles.muted}>
+                    {localized(a.description, a.en?.description)}
+                  </span>
                 </span>
               </li>
             );

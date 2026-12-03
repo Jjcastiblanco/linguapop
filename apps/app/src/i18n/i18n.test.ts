@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { es } from './es';
-import { t } from './index';
+import { localized, setInterfaceLanguage, t } from './index';
 
 describe('catálogo de textos', () => {
   it('devuelve el texto en español de una clave', () => {
@@ -35,5 +35,27 @@ describe('catálogo de textos', () => {
     expect(t('feedback.sound.word', { expected: 'thank', heard: 'banana' })).toBe(
       'Revisa la palabra «thank»: se oyó «banana».',
     );
+  });
+});
+
+describe('localized: textos del contenido del curso', () => {
+  it('sin el modo inmersión da el español aunque haya inglés', () => {
+    expect(localized('Primer paso', 'First step')).toBe('Primer paso');
+  });
+
+  it('con el modo inmersión da el inglés, y el español si falta', () => {
+    setInterfaceLanguage('en');
+    try {
+      expect(localized('Primer paso', 'First step')).toBe('First step');
+      expect(localized('Primer paso')).toBe('Primer paso');
+      expect(localized('Primer paso', '')).toBe('Primer paso');
+    } finally {
+      setInterfaceLanguage('es');
+    }
+  });
+
+  it('acepta el idioma explícito', () => {
+    expect(localized('Saludos', 'Greetings', 'en')).toBe('Greetings');
+    expect(localized('Saludos', 'Greetings', 'es')).toBe('Saludos');
   });
 });

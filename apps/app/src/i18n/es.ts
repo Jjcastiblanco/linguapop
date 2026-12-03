@@ -215,6 +215,7 @@ export const es = {
   'practice.read.finish': 'Ver resumen',
   'practice.read.done.title': 'Terminaste el texto',
   'practice.read.score': 'Aciertos: {n} de {total}',
+  'practice.read.quote': 'En el texto: «{line}»',
   'practice.cancel': 'Cancelar',
   'practice.nohearts': 'Sin vidas: vuelve mañana o recarga en la tienda.',
   'shop.title': 'Tienda',

@@ -5,11 +5,16 @@
   "color": "#22b573",
   "colorDark": "#168a55",
   "description": "Pedir en un restaurante",
+  "en": {
+    "name": "Food",
+    "description": "Order at a restaurant"
+  },
   "exercises": [
     {
       "id": "u-comida-e01",
       "type": "mc",
       "prompt": "¿Cómo se dice \"manzana\"?",
+      "promptEn": "How do you say \"manzana\"?",
       "options": [
         {
           "emoji": "🍎",
@@ -29,7 +34,8 @@
         }
       ],
       "answerIndex": 0,
-      "tip": "\"Apple\" – una de las primeras palabras de comida."
+      "tip": "\"Apple\" – una de las primeras palabras de comida.",
+      "tipEn": "\"Apple\": one of the first food words."
     },
     {
       "id": "u-comida-e02",
@@ -37,7 +43,8 @@
       "es": "Quiero agua",
       "en": "I want water",
       "extraWords": ["eat", "the"],
-      "tip": "\"I want\" = yo quiero."
+      "tip": "\"I want\" = yo quiero.",
+      "tipEn": "\"I want\" = yo quiero."
     },
     {
       "id": "u-comida-e03",
@@ -45,7 +52,8 @@
       "es": "El pan",
       "en": "The bread",
       "alternatives": [],
-      "tip": "\"The\" es el artículo: el, la, los, las."
+      "tip": "\"The\" es el artículo: el, la, los, las.",
+      "tipEn": "\"The\" is the article: el, la, los, las."
     },
     {
       "id": "u-comida-e04",
@@ -57,6 +65,7 @@
       "id": "u-comida-e05",
       "type": "mc",
       "prompt": "¿Cómo se dice \"leche\"?",
+      "promptEn": "How do you say \"leche\"?",
       "options": [
         {
           "emoji": "🥛",
@@ -76,7 +85,8 @@
         }
       ],
       "answerIndex": 0,
-      "tip": "\"Milk\" se pronuncia /milk/."
+      "tip": "\"Milk\" se pronuncia /milk/.",
+      "tipEn": "\"Milk\" is pronounced /milk/."
     },
     {
       "id": "u-comida-e06",
@@ -106,7 +116,8 @@
       "es": "Tengo hambre",
       "en": "I am hungry",
       "extraWords": ["have", "thirsty"],
-      "tip": "En inglés se usa \"ser/estar\" (I am), no \"tener\"."
+      "tip": "En inglés se usa \"ser/estar\" (I am), no \"tener\".",
+      "tipEn": "English uses \"to be\" (I am), not \"to have\" (\"tener\")."
     },
     {
       "id": "u-comida-e08",
@@ -120,12 +131,14 @@
       "es": "La cuenta, por favor",
       "en": "The bill, please",
       "alternatives": ["The check, please", "Check please"],
-      "tip": "\"Bill\" (UK) y \"check\" (US) significan cuenta."
+      "tip": "\"Bill\" (UK) y \"check\" (US) significan cuenta.",
+      "tipEn": "\"Bill\" (UK) and \"check\" (US) both mean cuenta."
     },
     {
       "id": "u-comida-e10",
       "type": "mc",
       "prompt": "¿Qué significa \"I like pizza\"?",
+      "promptEn": "What does \"I like pizza\" mean?",
       "options": [
         {
           "emoji": "🍕",
@@ -145,7 +158,8 @@
         }
       ],
       "answerIndex": 0,
-      "tip": "\"I like\" = me gusta."
+      "tip": "\"I like\" = me gusta.",
+      "tipEn": "\"I like\" = me gusta."
     },
     {
       "id": "u-comida-e11",
@@ -159,12 +173,14 @@
       "es": "Una mesa para dos",
       "en": "A table for two",
       "extraWords": ["three", "the"],
-      "tip": "\"For two\" = para dos."
+      "tip": "\"For two\" = para dos.",
+      "tipEn": "\"For two\" = para dos."
     },
     {
       "id": "u-comida-e13",
       "type": "mc",
       "prompt": "¿Cómo se dice \"desayuno\"?",
+      "promptEn": "How do you say \"desayuno\"?",
       "options": [
         {
           "emoji": "🍳",
@@ -184,7 +200,8 @@
         }
       ],
       "answerIndex": 0,
-      "tip": "\"Breakfast\" = romper el ayuno."
+      "tip": "\"Breakfast\" = romper el ayuno.",
+      "tipEn": "\"Breakfast\" = break + fast (romper el ayuno)."
     },
     {
       "id": "u-comida-e14",
@@ -192,7 +209,8 @@
       "es": "Tengo sed",
       "en": "I am thirsty",
       "alternatives": [],
-      "tip": "Igual que con hambre: I am + adjetivo."
+      "tip": "Igual que con hambre: I am + adjetivo.",
+      "tipEn": "Just like \"I am hungry\": I am + adjective."
     },
     {
       "id": "u-comida-e15",
@@ -234,12 +252,14 @@
       "es": "No como carne",
       "en": "I do not eat meat",
       "extraWords": ["am", "the"],
-      "tip": "\"Do not\" (don't) niega los verbos normales."
+      "tip": "\"Do not\" (don't) niega los verbos normales.",
+      "tipEn": "\"Do not\" (don't) makes ordinary verbs negative."
     },
     {
       "id": "u-comida-e19",
       "type": "mc",
       "prompt": "¿Cómo se dice \"tomate\"?",
+      "promptEn": "How do you say \"tomate\"?",
       "options": [
         {
           "emoji": "🍅",
@@ -259,7 +279,8 @@
         }
       ],
       "answerIndex": 0,
-      "tip": "\"Tomato\" se pronuncia /təˈmeɪtoʊ/."
+      "tip": "\"Tomato\" se pronuncia /təˈmeɪtoʊ/.",
+      "tipEn": "\"Tomato\" is pronounced /təˈmeɪtoʊ/."
     },
     {
       "id": "u-comida-e20",
@@ -267,7 +288,8 @@
       "es": "Quiero un café con leche",
       "en": "I want a coffee with milk",
       "alternatives": ["I would like a coffee with milk"],
-      "tip": "\"With\" = con."
+      "tip": "\"With\" = con.",
+      "tipEn": "\"With\" = con."
     }
   ],
   "lessons": [

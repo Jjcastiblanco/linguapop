@@ -158,7 +158,12 @@ describe('cuando no se entiende', () => {
     let r = dar(conectar(), dicho(['banana'], 10));
     r = dar(r, dicho(['banana'], 20));
     const nuevos = r.effects.slice(-3);
-    expect(nuevos[0]).toEqual({ kind: 'show-hint', text: presentarse.turns[0]!.hint });
+    // La pista se muestra en los dos idiomas (la interfaz elige); Nova dice la misma frase modelo.
+    expect(nuevos[0]).toEqual({
+      kind: 'show-hint',
+      text: 'Di: "My name is…" (tu nombre)',
+      textEn: 'Say: "My name is…" (your name)',
+    });
     expect(nuevos[1]).toEqual({
       kind: 'say',
       text: "Okay, here's a hint. Try saying: My name is",

@@ -23,6 +23,11 @@ const ReadingQuestionSchema = z
     prompt: Texto,
     options: z.array(Texto).min(2).max(4),
     answerIndex: z.number().int().min(0),
+    /**
+     * La pregunta en inglés, para el modo inmersión; `options` va en el mismo orden que las
+     * españolas y se omite cuando son iguales (nombres propios).
+     */
+    en: z.object({ prompt: Texto, options: z.array(Texto).optional() }).optional(),
   })
   .refine((q) => q.answerIndex < q.options.length, {
     message: 'answerIndex debe apuntar a una opción existente',
@@ -31,6 +36,14 @@ const ReadingQuestionSchema = z
   .refine((q) => new Set(q.options).size === q.options.length, {
     message: 'las opciones no pueden repetirse',
     path: ['options'],
+  })
+  .refine((q) => !q.en?.options || q.en.options.length === q.options.length, {
+    message: 'las opciones en inglés deben ser tantas como las españolas',
+    path: ['en', 'options'],
+  })
+  .refine((q) => !q.en?.options || new Set(q.en.options).size === q.en.options.length, {
+    message: 'las opciones en inglés no pueden repetirse',
+    path: ['en', 'options'],
   });
 
 /** Un texto corto en inglés hecho con palabras ya enseñadas, con preguntas de comprensión. */
@@ -43,6 +56,8 @@ export const ReadingTextSchema = z
     unitId: Slug,
     kind: z.enum(READING_KINDS),
     title: Texto,
+    /** El título en inglés, para el modo inmersión. */
+    en: z.object({ title: Texto }).optional(),
     lines: z.array(Texto).min(3).max(6),
     questions: z.array(ReadingQuestionSchema).min(2).max(3),
   })
@@ -73,16 +88,26 @@ export type ReadingText = z.infer<typeof ReadingTextSchema>;
 /**
  * Las preguntas de un texto como ejercicios de opción múltiple que se pueden repasar solos. El id
  * de cada pregunta es posicional (`<texto>-q1`…): para cambiar un texto ya publicado se añaden
- * preguntas al final; reordenar o quitar apuntaría el repaso guardado a otra pregunta.
+ * preguntas al final; reordenar o quitar apuntaría el repaso guardado a otra pregunta. La línea
+ * citada va en `quote`: la app la muestra con su prefijo («En el texto») en el idioma de la
+ * interfaz.
  */
 export function readingExercises(text: ReadingText): Exercise[] {
-  return text.questions.map((q, i): Exercise => ({
-    id: `${text.id}-q${i + 1}`,
-    type: 'mc',
-    prompt: `En el texto: «${text.lines[q.line]}» ${q.prompt}`,
-    options: q.options.map((option) => ({ emoji: '📖', text: option })),
-    answerIndex: q.answerIndex,
-  }));
+  return text.questions.map((q, i): Exercise => {
+    const exercise: Exercise = {
+      id: `${text.id}-q${i + 1}`,
+      type: 'mc',
+      prompt: q.prompt,
+      quote: text.lines[q.line]!,
+      options: q.options.map((option, j) => {
+        const textEn = q.en?.options?.[j];
+        return textEn ? { emoji: '📖', text: option, textEn } : { emoji: '📖', text: option };
+      }),
+      answerIndex: q.answerIndex,
+    };
+    if (q.en) exercise.promptEn = q.en.prompt;
+    return exercise;
+  });
 }
 
 const tokens = (text: string): string[] => normalizeTerm(text).split(' ').filter(Boolean);

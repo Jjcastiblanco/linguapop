@@ -2,6 +2,9 @@
   "id": "t-hablar-de-la-familia",
   "unitId": "u-familia",
   "title": "Hablar de la familia",
+  "en": {
+    "title": "Talk about your family"
+  },
   "emoji": "👪",
   "intro": "Oh, it's you. Let's talk about family. Don't worry, I won't judge. Much.",
   "outro": "Family is great. Mine is chaos. Talk soon, bye!",
@@ -18,6 +21,9 @@
         "yes"
       ],
       "hint": "Di: \"I have one brother.\"",
+      "en": {
+        "hint": "Say: \"I have one brother.\""
+      },
       "comment": "Siblings. Built-in rivals."
     },
     {
@@ -32,6 +38,9 @@
         "my mom *"
       ],
       "hint": "Di: \"My mother is Maria.\"",
+      "en": {
+        "hint": "Say: \"My mother is Maria.\""
+      },
       "comment": "Lovely. Moms are the best."
     },
     {
@@ -46,6 +55,9 @@
         "he is a *"
       ],
       "hint": "Di: \"He is a teacher.\"",
+      "en": {
+        "hint": "Say: \"He is a teacher.\""
+      },
       "comment": "Interesting. Very respectable."
     },
     {
@@ -60,6 +72,9 @@
         "no"
       ],
       "hint": "Di: \"Yes, I have two grandparents.\"",
+      "en": {
+        "hint": "Say: \"Yes, I have two grandparents.\""
+      },
       "comment": "Grandparents give the best food."
     },
     {
@@ -75,6 +90,9 @@
         "it is *"
       ],
       "hint": "Di: \"My family is big.\"",
+      "en": {
+        "hint": "Say: \"My family is big.\""
+      },
       "comment": "Noted. Holidays must be loud.",
       "requiredPattern": "(big|small|large|little)"
     },
@@ -94,6 +112,9 @@
         "my * is *"
       ],
       "hint": "Di: \"My brother is funny.\"",
+      "en": {
+        "hint": "Say: \"My brother is funny.\""
+      },
       "comment": "Ha. I would pay to meet that person."
     },
     {
@@ -109,12 +130,18 @@
         "no"
       ],
       "hint": "Di: \"Yes, I live with my family.\"",
+      "en": {
+        "hint": "Say: \"Yes, I live with my family.\""
+      },
       "comment": "Cozy. Or crowded. Probably both."
     },
     {
       "nova": "Last question: say 'I love my family'.",
       "accepted": ["i love my family", "i love my family very much", "i really love my family"],
       "hint": "Di: \"I love my family.\"",
+      "en": {
+        "hint": "Say: \"I love my family.\""
+      },
       "comment": "Aww. Okay, that was cute."
     }
   ]

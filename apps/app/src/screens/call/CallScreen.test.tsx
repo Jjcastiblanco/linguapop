@@ -323,3 +323,49 @@ describe('sin voz', () => {
     expect(ctx.services.call.getState().call?.phrases).toEqual(['My name is Ana']);
   });
 });
+
+describe('con el modo inmersión', () => {
+  const conIngles: Course = {
+    ...curso,
+    dialogues: curso.dialogues.map((d, i) => ({
+      ...d,
+      en: { title: ['Introduce yourself', 'Eat', 'Travel'][i]! },
+      turns: d.turns.map((t) => ({ ...t, en: { hint: t.hint.replace('Di:', 'Say:') } })),
+    })),
+  };
+
+  afterEach(async () => {
+    const { setInterfaceLanguage } = await import('../../i18n');
+    setInterfaceLanguage('es');
+  });
+
+  it('el tema y la pista salen en inglés y Nova dice la misma frase modelo', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    const voz = vozFalsa([oyo('x'), oyo('y')]);
+    const clock = relojFalso();
+    const services = await crearServicios({
+      storage: memoria().storage,
+      clock,
+      course: conIngles,
+      speech: voz.speech,
+    });
+    await services.progress
+      .getState()
+      .record([{ type: 'settings_changed@1', payload: { immersion: true } }, ...SALUDOS_HECHO]);
+    renderApp(services, '/llamada');
+    const user = userEvent.setup({ delay: null });
+    const temas = screen
+      .getAllByRole('button', { pressed: undefined })
+      .filter((b) => b.hasAttribute('aria-pressed'));
+    expect(temas.map((b) => b.textContent)).toEqual(['🙋 Introduce yourself', '🙋 Eat']);
+
+    await user.click(screen.getByRole('button', { name: /Call$/ }));
+    await avanzar(clock, RING_MS);
+    expect(await ver(() => screen.getByTestId('call-hint'))).toHaveTextContent(
+      'Say: "My name is…"',
+    );
+    expect(voz.dichas.some((d) => d.text === "Okay, here's a hint. Try saying: My name is")).toBe(
+      true,
+    );
+  });
+});

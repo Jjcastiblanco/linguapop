@@ -61,6 +61,18 @@ describe('avisos que nacen del progreso', () => {
     expect(avisos().length).toBeGreaterThanOrEqual(antes);
   });
 
+  it('con el modo inmersión el logro se avisa con su nombre en inglés', async () => {
+    const { setInterfaceLanguage } = await import('../i18n');
+    const { services, avisos } = await preparar();
+    setInterfaceLanguage('en');
+    try {
+      await services.progress.getState().record([leccion(1)]);
+      expect(avisos()).toContain('🎯 Achievement: First step (+5 💎)');
+    } finally {
+      setInterfaceLanguage('es');
+    }
+  });
+
   it('avisa cuando el protector salva la racha, pero no al comprar uno', async () => {
     const { services, clock, avisos } = await preparar();
     await services.progress.getState().record([leccion(1)]);

@@ -12,6 +12,8 @@ const base = {
   id: Slug,
   /** Explicación breve que se muestra al responder. */
   tip: Texto.optional(),
+  /** La explicación en inglés, para el modo inmersión; sin ella se muestra `tip`. */
+  tipEn: Texto.optional(),
   /** Un ejercicio retirado sigue resolviendo en versiones históricas pero no se muestra. */
   retired: z.boolean().optional(),
 };
@@ -20,9 +22,21 @@ const MultipleChoice = z
   .object({
     ...base,
     type: z.literal('mc'),
+    /** El enunciado en español: es el canónico, el que lee la lógica («¿Cómo se dice…?»). */
     prompt: Texto,
+    /** El enunciado en inglés, solo para mostrarlo con el modo inmersión. */
+    promptEn: Texto.optional(),
+    /** Línea de un texto que cita la pregunta (lectura corta); la app le pone el prefijo traducido. */
+    quote: Texto.optional(),
     options: z
-      .array(z.object({ emoji: Texto, text: Texto }))
+      .array(
+        z.object({
+          emoji: Texto,
+          text: Texto,
+          /** La opción en inglés, para el modo inmersión, cuando no es una glosa. */
+          textEn: Texto.optional(),
+        }),
+      )
       .min(2)
       .max(6),
     answerIndex: z.number().int().min(0),
@@ -101,6 +115,8 @@ export const UnitSchema = z
     color: Color,
     colorDark: Color,
     description: Texto,
+    /** Nombre y descripción en inglés, para el modo inmersión. */
+    en: z.object({ name: Texto, description: Texto }).optional(),
     exercises: z.array(ExerciseSchema).min(15, 'cada unidad necesita al menos 15 ejercicios'),
     lessons: z.array(LessonSchema).min(1),
   })
@@ -151,6 +167,8 @@ export const DialogueTurnSchema = z.object({
   accepted: z.array(Texto).min(1),
   hint: Texto,
   comment: Texto,
+  /** La pista en inglés, para el modo inmersión; Nova sigue leyendo la frase de `hint`. */
+  en: z.object({ hint: Texto }).optional(),
   /** Palabras que invalidan una respuesta aunque coincida con un patrón. */
   rejectWords: z.array(Texto).optional(),
   /** Expresión regular que la respuesta normalizada también debe cumplir. */
@@ -161,6 +179,8 @@ export const DialogueTopicSchema = z.object({
   id: Slug,
   unitId: Slug,
   title: Texto,
+  /** El título en inglés, para el modo inmersión. */
+  en: z.object({ title: Texto }).optional(),
   emoji: Texto,
   intro: Texto,
   outro: Texto,
@@ -186,6 +206,8 @@ export const AchievementSchema = z.object({
   icon: Texto,
   name: Texto,
   description: Texto,
+  /** Nombre y descripción en inglés, para el modo inmersión. */
+  en: z.object({ name: Texto, description: Texto }).optional(),
   condition: z.object({
     stat: z.enum(ACHIEVEMENT_STATS),
     atLeast: z.number().int().min(1),

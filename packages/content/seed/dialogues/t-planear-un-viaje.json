@@ -2,6 +2,9 @@
   "id": "t-planear-un-viaje",
   "unitId": "u-viajes",
   "title": "Planear un viaje",
+  "en": {
+    "title": "Plan a trip"
+  },
   "emoji": "🧳",
   "intro": "Pack your bags! We're planning a trip. I'm in charge, obviously.",
   "outro": "This trip is going to be epic. See you at the airport!",
@@ -18,6 +21,9 @@
         "i want to see *"
       ],
       "hint": "Di: \"I want to go to Italy.\"",
+      "en": {
+        "hint": "Say: \"I want to go to Italy.\""
+      },
       "comment": "Ooh, good choice. Fancy."
     },
     {
@@ -38,6 +44,9 @@
         "i want to take *"
       ],
       "hint": "Di: \"By plane.\"",
+      "en": {
+        "hint": "Say: \"By plane.\""
+      },
       "comment": "Plane it is. Window seat is mine."
     },
     {
@@ -54,6 +63,9 @@
         "a room please"
       ],
       "hint": "Di: \"Yes, a hotel.\"",
+      "en": {
+        "hint": "Say: \"Yes, a hotel.\""
+      },
       "comment": "Hotel. With room service, I hope."
     },
     {
@@ -71,6 +83,9 @@
         "one day"
       ],
       "hint": "Di: \"Five days.\"",
+      "en": {
+        "hint": "Say: \"Five days.\""
+      },
       "comment": "Perfect. Long enough to get lost."
     },
     {
@@ -89,6 +104,9 @@
         "my phone"
       ],
       "hint": "Di: \"My passport and clothes.\"",
+      "en": {
+        "hint": "Say: \"My passport and clothes.\""
+      },
       "comment": "Yes, the passport. Never forget the passport."
     },
     {
@@ -102,6 +120,9 @@
         "where is *"
       ],
       "hint": "Di: \"Excuse me, where is the station?\"",
+      "en": {
+        "hint": "Say: \"Excuse me, where is the station?\""
+      },
       "comment": "Look at you, asking for directions like a pro."
     },
     {
@@ -115,6 +136,9 @@
         "ok thanks"
       ],
       "hint": "Di: \"Thank you very much.\"",
+      "en": {
+        "hint": "Say: \"Thank you very much.\""
+      },
       "comment": "Left it is. Hopefully."
     },
     {
@@ -132,6 +156,9 @@
         "this is beautiful"
       ],
       "hint": "Di: \"I am very happy.\"",
+      "en": {
+        "hint": "Say: \"I am very happy.\""
+      },
       "comment": "Same. Do not tell anyone."
     }
   ]

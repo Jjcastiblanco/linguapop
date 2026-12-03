@@ -66,7 +66,8 @@ export type CallInput =
 export type CallEffect =
   | { kind: 'say'; text: string; expression: Expression; rate?: number }
   | { kind: 'listen' }
-  | { kind: 'show-hint'; text: string }
+  /** `text` es la pista en español; `textEn`, la del modo inmersión si el contenido la trae. */
+  | { kind: 'show-hint'; text: string; textEn?: string }
   | { kind: 'hide-hint' }
   | { kind: 'sound'; sound: SoundEffect }
   | { kind: 'ask-agent'; topicId: string; history: DialogueMessage[]; userText: string }
@@ -268,7 +269,9 @@ function failure(state: CallState, heard: string, nowMs: number): CallStep {
     return {
       state: { ...base, hintVisible: true },
       effects: [
-        { kind: 'show-hint', text: turn.hint },
+        turn.en
+          ? { kind: 'show-hint', text: turn.hint, textEn: turn.en.hint }
+          : { kind: 'show-hint', text: turn.hint },
         say(NOVA_LINES.hintIntro + (phrase ? NOVA_LINES.hintTry + phrase : ''), 'smirk', HINT_RATE),
         { kind: 'listen' },
       ],

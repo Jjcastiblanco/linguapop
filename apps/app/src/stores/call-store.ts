@@ -9,6 +9,7 @@ import {
 import type { DialogueTopic } from '@linguapop/content';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { Composition } from '../composition';
+import { localized } from '../i18n';
 import type { ProgressStore } from './progress-store';
 
 /** Cuánto suena el timbre antes de que Nova conteste. */
@@ -155,7 +156,7 @@ export function createCallStore(c: Composition, progress: ProgressStore): CallSt
             await say(e, tok);
             break;
           case 'show-hint':
-            set({ hint: e.text });
+            set({ hint: localized(e.text, e.textEn) });
             break;
           case 'hide-hint':
             set({ hint: null });

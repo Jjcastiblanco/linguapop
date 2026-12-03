@@ -136,3 +136,75 @@ describe('temas de Nova y logros', () => {
     expect(AchievementSchema.safeParse(logro('horasDeSueno')).success).toBe(false);
   });
 });
+
+describe('textos en inglés del modo inmersión', () => {
+  const unidad = () => unidadDe(15);
+  const turno = { nova: 'Hi!', accepted: ['hello'], hint: 'Di: "Hello".', comment: 'Nice.' };
+  const tema = (extra: object = {}, turnoExtra: object = {}) => ({
+    id: 't-presentarse',
+    unitId: 'u-saludos',
+    title: 'Presentarse',
+    emoji: '🙋',
+    intro: 'Hey!',
+    outro: 'Bye!',
+    turns: Array.from({ length: 8 }, () => ({ ...turno, ...turnoExtra })),
+    ...extra,
+  });
+  const logro = (extra: object = {}) => ({
+    id: 'first',
+    icon: '🎯',
+    name: 'Primer paso',
+    description: 'Completa tu primera lección',
+    condition: { stat: 'lessons', atLeast: 1 },
+    ...extra,
+  });
+
+  it('son opcionales: sin ellos todo sigue valiendo', () => {
+    expect(UnitSchema.safeParse(unidad()).success).toBe(true);
+    expect(DialogueTopicSchema.safeParse(tema()).success).toBe(true);
+    expect(AchievementSchema.safeParse(logro()).success).toBe(true);
+    expect(ExerciseSchema.safeParse(mc).success).toBe(true);
+  });
+
+  it('se aceptan y se conservan al validar', () => {
+    const u = UnitSchema.parse({
+      ...unidad(),
+      en: { name: 'Demo', description: 'Test unit' },
+    });
+    expect(u.en).toEqual({ name: 'Demo', description: 'Test unit' });
+    const e = ExerciseSchema.parse({
+      ...mc,
+      promptEn: 'How do you say "Hola"?',
+      tip: '"Hello" es el saludo.',
+      tipEn: '"Hello" is the greeting.',
+      options: [{ emoji: '👋', text: 'Hola', textEn: 'Hello' }, mc.options[1]],
+    });
+    expect(e).toMatchObject({
+      promptEn: 'How do you say "Hola"?',
+      tipEn: '"Hello" is the greeting.',
+      options: [{ textEn: 'Hello' }, { text: 'Good night' }],
+    });
+    const t = DialogueTopicSchema.parse(
+      tema({ en: { title: 'Introduce yourself' } }, { en: { hint: 'Say: "Hello".' } }),
+    );
+    expect(t.en?.title).toBe('Introduce yourself');
+    expect(t.turns[0]!.en?.hint).toBe('Say: "Hello".');
+    const a = AchievementSchema.parse(
+      logro({ en: { name: 'First step', description: 'Complete your first lesson' } }),
+    );
+    expect(a.en?.name).toBe('First step');
+  });
+
+  it('rechaza textos vacíos y objetos a medias', () => {
+    expect(ExerciseSchema.safeParse({ ...mc, promptEn: ' ' }).success).toBe(false);
+    expect(UnitSchema.safeParse({ ...unidad(), en: { name: 'Demo' } }).success).toBe(false);
+    expect(AchievementSchema.safeParse(logro({ en: { name: 'First step' } })).success).toBe(false);
+    expect(DialogueTopicSchema.safeParse(tema({ en: {} })).success).toBe(false);
+  });
+
+  it('un campo que el esquema no conoce se descarta sin error (así lee la app vieja los `en`)', () => {
+    const r = AchievementSchema.safeParse(logro({ futuro: { name: 'x' } }));
+    expect(r.success).toBe(true);
+    expect(r.success && 'futuro' in r.data).toBe(false);
+  });
+});

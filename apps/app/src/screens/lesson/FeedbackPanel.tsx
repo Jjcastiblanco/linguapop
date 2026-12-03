@@ -2,7 +2,7 @@ import type { AnswerResult, SoundHint } from '@linguapop/domain';
 import type { Exercise } from '@linguapop/content';
 import { useMemo } from 'react';
 import { useServices } from '../../composition/context';
-import { t, type TextKey } from '../../i18n';
+import { localized, t, type TextKey } from '../../i18n';
 import styles from './LessonScreen.module.css';
 
 const PRAISES: readonly TextKey[] = [
@@ -53,13 +53,19 @@ export function FeedbackPanel({ exercise, result }: { exercise: Exercise; result
       ) : (
         <>
           <b>{t('feedback.wrong')}</b>
-          <div>{result.correctAnswer}</div>
+          <div>
+            {exercise.type === 'mc'
+              ? localized(result.correctAnswer, exercise.options[exercise.answerIndex]?.textEn)
+              : result.correctAnswer}
+          </div>
         </>
       )}
       {notes.map((n) => (
         <div key={n}>{n}</div>
       ))}
-      {exercise.tip && <div className={styles.tip}>💡 {exercise.tip}</div>}
+      {exercise.tip && (
+        <div className={styles.tip}>💡 {localized(exercise.tip, exercise.tipEn)}</div>
+      )}
     </div>
   );
 }

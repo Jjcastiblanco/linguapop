@@ -111,3 +111,50 @@ describe('summarizeChange', () => {
     expect(summarizeChange(null, publicado()).length).toBeGreaterThan(0);
   });
 });
+
+describe('textos en inglés del modo inmersión', () => {
+  /** El contenido sin ningún texto en inglés, como el que hoy está publicado. */
+  const sinIngles = (content: unknown): unknown =>
+    JSON.parse(JSON.stringify(content), (key, value: unknown) =>
+      key === 'promptEn' ||
+      key === 'tipEn' ||
+      key === 'textEn' ||
+      (key === 'en' && typeof value === 'object' && value !== null && !Array.isArray(value))
+        ? undefined
+        : value,
+    );
+
+  it('se conservan al validar y al construir lo que se publica', () => {
+    const r = validateContent(input());
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const content = buildContent(r.content, null) as Record<string, any>;
+    expect(content.achievements[0].en).toEqual(seedCourse.achievements[0]!.en);
+    expect(content.units[0].en).toEqual(seedCourse.units[0]!.en);
+    const mc = seedCourse.units[0]!.exercises[0]!;
+    expect(content.units[0].exercises[0].promptEn).toBe(mc.type === 'mc' && mc.promptEn);
+    expect(content.units[0].exercises[0].tipEn).toBe(seedCourse.units[0]!.exercises[0]!.tipEn);
+    expect(content.dialogues[0].en).toEqual(seedCourse.dialogues[0]!.en);
+    expect(content.dialogues[0].turns[0].en).toEqual(seedCourse.dialogues[0]!.turns[0]!.en);
+    expect(content.readings[0].en).toEqual(seedReadings[0]!.en);
+    expect(content.readings[0].questions[1].en).toEqual(seedReadings[0]!.questions[1]!.en);
+  });
+
+  it('el contenido sin ellos sigue validando', () => {
+    const viejo = sinIngles(buildContent(input(), null)) as Record<string, unknown>;
+    expect(JSON.stringify(viejo)).not.toMatch(/"(promptEn|tipEn|textEn)"/);
+    expect(
+      validateContent({ course: viejo, readings: viejo.readings, pairs: viejo.pairs }).ok,
+    ).toBe(true);
+  });
+
+  it('el resumen lista los cambios de unidades, lecturas, diálogos y logros', () => {
+    const lineas = summarizeChange(
+      sinIngles(buildContent(input(), null)),
+      buildContent(input(), null),
+    );
+    expect(lineas.join('\n')).toMatch(/Unidades cambiadas: u-saludos, u-comida/);
+    expect(lineas.join('\n')).toMatch(/Lecturas cambiadas: read-saludos-1/);
+    expect(lineas).toContain('Diálogos, logros o datos generales cambiados');
+  });
+});

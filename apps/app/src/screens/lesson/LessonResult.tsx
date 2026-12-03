@@ -1,7 +1,7 @@
 import { dayKey, visibleStreak, type LessonState, type LessonSummary } from '@linguapop/domain';
 import type { Unit } from '@linguapop/content';
 import { useProgress, useServices } from '../../composition/context';
-import { t } from '../../i18n';
+import { localized, t } from '../../i18n';
 import { Fox } from '../../mascots';
 import { Confetti } from '../../ui/Confetti';
 import styles from './LessonResult.module.css';
@@ -53,7 +53,7 @@ export function LessonResult({ lesson, summary, unit, onContinue }: Props) {
       {score.perfect && <p className={styles.badge}>{t('result.perfect')}</p>}
       {unit && unitCompleted && (
         <p className={styles.unit} role="status">
-          {t('result.unit', { unit: unit.name })}
+          {t('result.unit', { unit: localized(unit.name, unit.en?.name) })}
         </p>
       )}
 
@@ -64,7 +64,9 @@ export function LessonResult({ lesson, summary, unit, onContinue }: Props) {
       )}
       {testUnit && score.passed !== null && (
         <p className={score.passed ? styles.unit : styles.note} role="status">
-          {t(score.passed ? 'result.test.passed' : 'result.test.failed', { unit: testUnit.name })}
+          {t(score.passed ? 'result.test.passed' : 'result.test.failed', {
+            unit: localized(testUnit.name, testUnit.en?.name),
+          })}
         </p>
       )}
 
