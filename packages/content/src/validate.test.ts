@@ -41,6 +41,14 @@ describe('validateContent', () => {
     expect(codes).toEqual(new Set(['course-schema', 'readings-schema', 'pairs-schema']));
   });
 
+  it('una pregunta de lectura con opciones en inglés repetidas no valida', () => {
+    const input = semilla();
+    const pregunta = input.readings[0]!.questions[0]!;
+    const repetida = pregunta.options.map(() => 'Short');
+    pregunta.en = { prompt: pregunta.en?.prompt ?? 'Question?', options: repetida };
+    expect(problemas(input).map((p) => p.code)).toContain('readings-schema');
+  });
+
   it('una lectura con palabras sin enseñar dice cuáles y dónde', () => {
     const input = semilla();
     input.readings[0]!.lines[0] = 'Hello zebra giraffe okapi';

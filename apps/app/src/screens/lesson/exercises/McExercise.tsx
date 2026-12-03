@@ -2,6 +2,7 @@ import { shuffle } from '@linguapop/domain';
 import type { ExerciseOf } from '@linguapop/domain';
 import { useMemo, useState } from 'react';
 import { useServices } from '../../../composition/context';
+import { localized, t } from '../../../i18n';
 import styles from './Exercise.module.css';
 import type { ExerciseProps } from './types';
 
@@ -18,7 +19,9 @@ export function McExercise({ exercise, locked, onAnswer }: ExerciseProps<Exercis
     [exercise.id],
   );
   const [selected, setSelected] = useState<number | null>(null);
+  // La lógica lee el enunciado en español, el canónico; el inglés solo se muestra.
   const saysEnglish = exercise.prompt.includes('Cómo se dice');
+  const prompt = localized(exercise.prompt, exercise.promptEn);
 
   const choose = (index: number, text: string) => {
     if (locked) return;
@@ -30,7 +33,11 @@ export function McExercise({ exercise, locked, onAnswer }: ExerciseProps<Exercis
 
   return (
     <>
-      <p className={styles.prompt}>{exercise.prompt}</p>
+      <p className={styles.prompt}>
+        {exercise.quote
+          ? `${t('practice.read.quote', { line: exercise.quote })} ${prompt}`
+          : prompt}
+      </p>
       <div className={styles.options}>
         {options.map((o) => {
           const state = !locked
@@ -54,7 +61,7 @@ export function McExercise({ exercise, locked, onAnswer }: ExerciseProps<Exercis
               <span className={styles.emoji} aria-hidden="true">
                 {o.emoji}
               </span>
-              {o.text}
+              {localized(o.text, o.textEn)}
             </button>
           );
         })}

@@ -1,6 +1,6 @@
 import { dayKey, type ProgressState } from '@linguapop/domain';
 import type { Composition } from '../composition';
-import { t } from '../i18n';
+import { localized, t } from '../i18n';
 import type { CallStore } from './call-store';
 import type { LessonSessionStore } from './lesson-session-store';
 import type { ToastStore } from './toast-store';
@@ -28,7 +28,12 @@ export function notifyProgress(
     if (id in prev.achievements) continue;
     const achievement = c.course.achievements.find((a) => a.id === id);
     if (achievement)
-      show(t('toast.achievement', { icon: achievement.icon, name: achievement.name }));
+      show(
+        t('toast.achievement', {
+          icon: achievement.icon,
+          name: localized(achievement.name, achievement.en?.name),
+        }),
+      );
   }
 
   // Comprar un protector lo deja libre (mes vacío): eso no es usarlo.

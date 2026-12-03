@@ -537,6 +537,31 @@ describe('recordar antes que reconocer', () => {
     });
   });
 
+  it('con el inglés del modo inmersión, sigue pasando a escribir desde el español y conserva tipEn', () => {
+    const e: Exercise = {
+      id: 'u-x-e01',
+      type: 'mc',
+      prompt: '¿Cómo se dice "oficina"?',
+      promptEn: 'How do you say "oficina"?',
+      options: [
+        { emoji: '🏢', text: 'Office' },
+        { emoji: '🏠', text: 'House' },
+      ],
+      answerIndex: 0,
+      tip: '"Office" = oficina.',
+      tipEn: '"Office" = oficina.',
+    };
+    expect(toRecallExercise(e)).toEqual({
+      id: 'u-x-e01',
+      type: 'write',
+      es: 'oficina',
+      en: 'Office',
+      alternatives: [],
+      tip: '"Office" = oficina.',
+      tipEn: '"Office" = oficina.',
+    });
+  });
+
   it('una mc sin el patrón y los demás tipos quedan igual', () => {
     const otra = { ...mc, prompt: 'Elige la correcta' } as Exercise;
     expect(toRecallExercise(otra)).toBe(otra);

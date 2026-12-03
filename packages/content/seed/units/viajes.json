@@ -5,11 +5,16 @@
   "color": "#2f8cff",
   "colorDark": "#1a63c4",
   "description": "Moverte por el mundo",
+  "en": {
+    "name": "Travel",
+    "description": "Get around the world"
+  },
   "exercises": [
     {
       "id": "u-viajes-e01",
       "type": "mc",
       "prompt": "¿Cómo se dice \"aeropuerto\"?",
+      "promptEn": "How do you say \"aeropuerto\"?",
       "options": [
         {
           "emoji": "✈️",
@@ -29,7 +34,8 @@
         }
       ],
       "answerIndex": 0,
-      "tip": "\"Airport\": air + port."
+      "tip": "\"Airport\": air + port.",
+      "tipEn": "\"Airport\": air + port."
     },
     {
       "id": "u-viajes-e02",
@@ -37,7 +43,8 @@
       "es": "¿Dónde está el hotel?",
       "en": "Where is the hotel",
       "extraWords": ["what", "are"],
-      "tip": "\"Where is\" = ¿dónde está?"
+      "tip": "\"Where is\" = ¿dónde está?",
+      "tipEn": "\"Where is\" = ¿dónde está?"
     },
     {
       "id": "u-viajes-e03",
@@ -45,7 +52,8 @@
       "es": "Un billete de ida",
       "en": "A one-way ticket",
       "alternatives": ["One way ticket", "A one way ticket"],
-      "tip": "\"One-way\" = solo ida."
+      "tip": "\"One-way\" = solo ida.",
+      "tipEn": "\"One-way\" = solo ida."
     },
     {
       "id": "u-viajes-e04",
@@ -57,6 +65,7 @@
       "id": "u-viajes-e05",
       "type": "mc",
       "prompt": "¿Cómo se dice \"playa\"?",
+      "promptEn": "How do you say \"playa\"?",
       "options": [
         {
           "emoji": "🏖️",
@@ -76,7 +85,8 @@
         }
       ],
       "answerIndex": 0,
-      "tip": "\"Beach\" se pronuncia /biːtʃ/."
+      "tip": "\"Beach\" se pronuncia /biːtʃ/.",
+      "tipEn": "\"Beach\" is pronounced /biːtʃ/."
     },
     {
       "id": "u-viajes-e06",
@@ -106,7 +116,8 @@
       "es": "Quiero reservar una habitación",
       "en": "I want to book a room",
       "extraWords": ["buy", "the"],
-      "tip": "\"Book\" también significa reservar."
+      "tip": "\"Book\" también significa reservar.",
+      "tipEn": "\"Book\" also means to reserve."
     },
     {
       "id": "u-viajes-e08",
@@ -120,12 +131,14 @@
       "es": "Gira a la izquierda",
       "en": "Turn left",
       "alternatives": [],
-      "tip": "\"Left\" = izquierda; \"right\" = derecha."
+      "tip": "\"Left\" = izquierda; \"right\" = derecha.",
+      "tipEn": "\"Left\" = izquierda; \"right\" = derecha."
     },
     {
       "id": "u-viajes-e10",
       "type": "mc",
       "prompt": "¿Cómo se dice \"tren\"?",
+      "promptEn": "How do you say \"tren\"?",
       "options": [
         {
           "emoji": "🚆",
@@ -145,7 +158,8 @@
         }
       ],
       "answerIndex": 0,
-      "tip": "\"Train\" = tren."
+      "tip": "\"Train\" = tren.",
+      "tipEn": "\"Train\" = tren."
     },
     {
       "id": "u-viajes-e11",
@@ -159,12 +173,14 @@
       "es": "El tren sale a las ocho",
       "en": "The train leaves at eight",
       "extraWords": ["nine", "arrives"],
-      "tip": "\"At\" + hora: at eight."
+      "tip": "\"At\" + hora: at eight.",
+      "tipEn": "\"At\" + time: at eight."
     },
     {
       "id": "u-viajes-e13",
       "type": "mc",
       "prompt": "¿Qué significa \"I am lost\"?",
+      "promptEn": "What does \"I am lost\" mean?",
       "options": [
         {
           "emoji": "🧭",
@@ -184,7 +200,8 @@
         }
       ],
       "answerIndex": 0,
-      "tip": "\"Lost\" = perdido."
+      "tip": "\"Lost\" = perdido.",
+      "tipEn": "\"Lost\" = perdido."
     },
     {
       "id": "u-viajes-e14",
@@ -192,7 +209,8 @@
       "es": "¿Cuánto cuesta?",
       "en": "How much is it",
       "alternatives": ["How much does it cost"],
-      "tip": "Ambas formas se usan en tiendas."
+      "tip": "Ambas formas se usan en tiendas.",
+      "tipEn": "Both forms are used in shops."
     },
     {
       "id": "u-viajes-e15",
@@ -234,12 +252,14 @@
       "es": "Vamos a la playa mañana",
       "en": "We are going to the beach tomorrow",
       "extraWords": ["was", "park"],
-      "tip": "\"Are going to\" expresa planes futuros."
+      "tip": "\"Are going to\" expresa planes futuros.",
+      "tipEn": "\"Are going to\" talks about future plans."
     },
     {
       "id": "u-viajes-e19",
       "type": "mc",
       "prompt": "¿Cómo se dice \"Bienvenido\"?",
+      "promptEn": "How do you say \"Bienvenido\"?",
       "options": [
         {
           "emoji": "🎉",
@@ -259,7 +279,8 @@
         }
       ],
       "answerIndex": 0,
-      "tip": "\"Welcome\" = bienvenido."
+      "tip": "\"Welcome\" = bienvenido.",
+      "tipEn": "\"Welcome\" = bienvenido."
     },
     {
       "id": "u-viajes-e20",
@@ -267,7 +288,8 @@
       "es": "Mi vuelo llega a las tres",
       "en": "My flight arrives at three",
       "alternatives": [],
-      "tip": "\"Arrives\" lleva -s con \"my flight\" (it)."
+      "tip": "\"Arrives\" lleva -s con \"my flight\" (it).",
+      "tipEn": "\"Arrives\" takes -s with \"my flight\" (it)."
     }
   ],
   "lessons": [

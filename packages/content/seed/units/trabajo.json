@@ -5,11 +5,16 @@
   "color": "#ec4899",
   "colorDark": "#b8286f",
   "description": "Oficina y profesiones",
+  "en": {
+    "name": "Work",
+    "description": "Office and jobs"
+  },
   "exercises": [
     {
       "id": "u-trabajo-e01",
       "type": "mc",
       "prompt": "¿Cómo se dice \"oficina\"?",
+      "promptEn": "How do you say \"oficina\"?",
       "options": [
         {
           "emoji": "🏢",
@@ -29,7 +34,8 @@
         }
       ],
       "answerIndex": 0,
-      "tip": "\"Office\" = oficina."
+      "tip": "\"Office\" = oficina.",
+      "tipEn": "\"Office\" = oficina."
     },
     {
       "id": "u-trabajo-e02",
@@ -37,7 +43,8 @@
       "es": "Trabajo en una oficina",
       "en": "I work in an office",
       "extraWords": ["at", "live"],
-      "tip": "Antes de vocal se usa \"an\": an office."
+      "tip": "Antes de vocal se usa \"an\": an office.",
+      "tipEn": "Before a vowel sound you use \"an\": an office."
     },
     {
       "id": "u-trabajo-e03",
@@ -45,7 +52,8 @@
       "es": "Mi jefe",
       "en": "My boss",
       "alternatives": [],
-      "tip": "\"Boss\" = jefe o jefa."
+      "tip": "\"Boss\" = jefe o jefa.",
+      "tipEn": "\"Boss\" = jefe or jefa."
     },
     {
       "id": "u-trabajo-e04",
@@ -57,6 +65,7 @@
       "id": "u-trabajo-e05",
       "type": "mc",
       "prompt": "¿Cómo se dice \"médico\"?",
+      "promptEn": "How do you say \"médico\"?",
       "options": [
         {
           "emoji": "🧑‍⚕️",
@@ -76,7 +85,8 @@
         }
       ],
       "answerIndex": 0,
-      "tip": "\"Doctor\" se escribe casi igual."
+      "tip": "\"Doctor\" se escribe casi igual.",
+      "tipEn": "\"Doctor\" is spelled almost the same."
     },
     {
       "id": "u-trabajo-e06",
@@ -106,7 +116,8 @@
       "es": "Ella es profesora",
       "en": "She is a teacher",
       "extraWords": ["he", "an"],
-      "tip": "Con profesiones se usa \"a\": a teacher."
+      "tip": "Con profesiones se usa \"a\": a teacher.",
+      "tipEn": "With jobs you use \"a\": a teacher."
     },
     {
       "id": "u-trabajo-e08",
@@ -120,12 +131,14 @@
       "es": "Necesito un trabajo",
       "en": "I need a job",
       "alternatives": [],
-      "tip": "\"Job\" = trabajo (empleo)."
+      "tip": "\"Job\" = trabajo (empleo).",
+      "tipEn": "\"Job\" = trabajo (empleo)."
     },
     {
       "id": "u-trabajo-e10",
       "type": "mc",
       "prompt": "¿Cómo se dice \"computadora\"?",
+      "promptEn": "How do you say \"computadora\"?",
       "options": [
         {
           "emoji": "💻",
@@ -145,7 +158,8 @@
         }
       ],
       "answerIndex": 0,
-      "tip": "\"Computer\" = computadora/ordenador."
+      "tip": "\"Computer\" = computadora/ordenador.",
+      "tipEn": "\"Computer\" = computadora/ordenador."
     },
     {
       "id": "u-trabajo-e11",
@@ -159,12 +173,14 @@
       "es": "Mi trabajo es muy difícil",
       "en": "My job is very difficult",
       "extraWords": ["easy", "are"],
-      "tip": "\"Very\" intensifica el adjetivo."
+      "tip": "\"Very\" intensifica el adjetivo.",
+      "tipEn": "\"Very\" makes the adjective stronger."
     },
     {
       "id": "u-trabajo-e13",
       "type": "mc",
       "prompt": "¿Cómo se dice \"reunión\"?",
+      "promptEn": "How do you say \"reunión\"?",
       "options": [
         {
           "emoji": "👥",
@@ -184,7 +200,8 @@
         }
       ],
       "answerIndex": 0,
-      "tip": "\"Meeting\" viene de \"to meet\" (reunirse)."
+      "tip": "\"Meeting\" viene de \"to meet\" (reunirse).",
+      "tipEn": "\"Meeting\" comes from \"to meet\" (reunirse)."
     },
     {
       "id": "u-trabajo-e14",
@@ -192,7 +209,8 @@
       "es": "Trabajo con mis amigos",
       "en": "I work with my friends",
       "alternatives": [],
-      "tip": "\"Friends\" es el plural de \"friend\"."
+      "tip": "\"Friends\" es el plural de \"friend\".",
+      "tipEn": "\"Friends\" is the plural of \"friend\"."
     },
     {
       "id": "u-trabajo-e15",
@@ -234,12 +252,14 @@
       "es": "Tengo una entrevista mañana",
       "en": "I have an interview tomorrow",
       "extraWords": ["am", "today"],
-      "tip": "\"An interview\": \"an\" antes de vocal."
+      "tip": "\"An interview\": \"an\" antes de vocal.",
+      "tipEn": "\"An interview\": \"an\" before a vowel."
     },
     {
       "id": "u-trabajo-e19",
       "type": "mc",
       "prompt": "¿Cómo se dice \"horario\"?",
+      "promptEn": "How do you say \"horario\"?",
       "options": [
         {
           "emoji": "⏰",
@@ -259,7 +279,8 @@
         }
       ],
       "answerIndex": 0,
-      "tip": "\"Schedule\" = horario o agenda."
+      "tip": "\"Schedule\" = horario o agenda.",
+      "tipEn": "\"Schedule\" = horario or agenda."
     },
     {
       "id": "u-trabajo-e20",
@@ -267,7 +288,8 @@
       "es": "Mi compañero es amable",
       "en": "My coworker is kind",
       "alternatives": ["My coworker is nice", "My colleague is kind", "My colleague is nice"],
-      "tip": "\"Coworker\" y \"colleague\" = compañero de trabajo."
+      "tip": "\"Coworker\" y \"colleague\" = compañero de trabajo.",
+      "tipEn": "\"Coworker\" and \"colleague\" = compañero de trabajo."
     }
   ],
   "lessons": [

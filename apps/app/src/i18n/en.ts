@@ -2,8 +2,8 @@ import type { TextKey } from './es';
 
 /**
  * Textos de la interfaz en inglés (modo inmersión). Tiene todas las claves de `es`: lo comprueba
- * el tipo y una prueba. Solo cambia la interfaz; el contenido del curso (enunciados, pistas y
- * glosas escritos en español) no está aquí y sigue en español.
+ * el tipo y una prueba. El contenido del curso no está aquí: trae su propio inglés (campos `en`,
+ * `promptEn`, `tipEn`…) y lo muestra `localized`; las glosas siguen en español.
  */
 export const en: Record<TextKey, string> = {
   'app.name': 'LinguaPop',
@@ -220,6 +220,7 @@ export const en: Record<TextKey, string> = {
   'practice.read.finish': 'See summary',
   'practice.read.done.title': 'You finished the text',
   'practice.read.score': 'Correct: {n} of {total}',
+  'practice.read.quote': 'In the text: «{line}»',
   'practice.cancel': 'Cancel',
   'practice.nohearts': 'No hearts: come back tomorrow or refill in the shop.',
   'shop.title': 'Shop',

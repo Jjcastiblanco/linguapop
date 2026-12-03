@@ -4,6 +4,10 @@
     "icon": "🎯",
     "name": "Primer paso",
     "description": "Completa tu primera lección",
+    "en": {
+      "name": "First step",
+      "description": "Complete your first lesson"
+    },
     "condition": {
       "stat": "lessons",
       "atLeast": 1
@@ -14,6 +18,10 @@
     "icon": "🔥",
     "name": "En llamas",
     "description": "Racha de 3 días",
+    "en": {
+      "name": "On fire",
+      "description": "3-day streak"
+    },
     "condition": {
       "stat": "streak",
       "atLeast": 3
@@ -24,6 +32,10 @@
     "icon": "🌋",
     "name": "Imparable",
     "description": "Racha de 7 días",
+    "en": {
+      "name": "Unstoppable",
+      "description": "7-day streak"
+    },
     "condition": {
       "stat": "streak",
       "atLeast": 7
@@ -34,6 +46,10 @@
     "icon": "⚡",
     "name": "Energía",
     "description": "Gana 100 XP",
+    "en": {
+      "name": "Energy",
+      "description": "Earn 100 XP"
+    },
     "condition": {
       "stat": "xp",
       "atLeast": 100
@@ -44,6 +60,10 @@
     "icon": "🚀",
     "name": "Cohete",
     "description": "Gana 500 XP",
+    "en": {
+      "name": "Rocket",
+      "description": "Earn 500 XP"
+    },
     "condition": {
       "stat": "xp",
       "atLeast": 500
@@ -54,6 +74,10 @@
     "icon": "💯",
     "name": "Perfecto",
     "description": "Lección sin errores",
+    "en": {
+      "name": "Perfect",
+      "description": "A lesson with no mistakes"
+    },
     "condition": {
       "stat": "perfectLessons",
       "atLeast": 1
@@ -64,6 +88,10 @@
     "icon": "🏅",
     "name": "Unidad completa",
     "description": "Termina una unidad",
+    "en": {
+      "name": "Unit complete",
+      "description": "Finish a unit"
+    },
     "condition": {
       "stat": "unitsCompleted",
       "atLeast": 1
@@ -74,6 +102,10 @@
     "icon": "🏆",
     "name": "Viajero",
     "description": "Termina 3 unidades",
+    "en": {
+      "name": "Traveler",
+      "description": "Finish 3 units"
+    },
     "condition": {
       "stat": "unitsCompleted",
       "atLeast": 3
@@ -84,6 +116,10 @@
     "icon": "👑",
     "name": "Maestro pop",
     "description": "Termina las 5 unidades",
+    "en": {
+      "name": "Pop master",
+      "description": "Finish all 5 units"
+    },
     "condition": {
       "stat": "unitsCompleted",
       "atLeast": 5
@@ -94,6 +130,10 @@
     "icon": "📞",
     "name": "Llamada con Nova",
     "description": "Completa una llamada",
+    "en": {
+      "name": "Call with Nova",
+      "description": "Complete a call"
+    },
     "condition": {
       "stat": "calls",
       "atLeast": 1
@@ -104,6 +144,10 @@
     "icon": "✅",
     "name": "Cincuenta",
     "description": "50 respuestas correctas",
+    "en": {
+      "name": "Fifty",
+      "description": "50 correct answers"
+    },
     "condition": {
       "stat": "correctAnswers",
       "atLeast": 50
@@ -114,6 +158,10 @@
     "icon": "💎",
     "name": "Coleccionista",
     "description": "Ten 200 gemas",
+    "en": {
+      "name": "Collector",
+      "description": "Have 200 gems"
+    },
     "condition": {
       "stat": "gems",
       "atLeast": 200
@@ -124,6 +172,10 @@
     "icon": "🎁",
     "name": "Meta diaria",
     "description": "Cumple la meta de XP del día",
+    "en": {
+      "name": "Daily goal",
+      "description": "Reach the day's XP goal"
+    },
     "condition": {
       "stat": "dailyGoalReached",
       "atLeast": 1
@@ -134,6 +186,10 @@
     "icon": "⏱️",
     "name": "Velocista",
     "description": "10 aciertos en el desafío",
+    "en": {
+      "name": "Speedster",
+      "description": "10 correct in the challenge"
+    },
     "condition": {
       "stat": "timedBest",
       "atLeast": 10

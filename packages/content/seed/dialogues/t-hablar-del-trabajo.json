@@ -2,6 +2,9 @@
   "id": "t-hablar-del-trabajo",
   "unitId": "u-trabajo",
   "title": "Hablar del trabajo",
+  "en": {
+    "title": "Talk about work"
+  },
   "emoji": "💼",
   "intro": "Business hours. I'm Nova, your very patient colleague. Let's chat about work.",
   "outro": "Great job today. Almost like a real colleague. Bye!",
@@ -18,6 +21,9 @@
         "i am a student"
       ],
       "hint": "Di: \"I am a teacher.\"",
+      "en": {
+        "hint": "Say: \"I am a teacher.\""
+      },
       "comment": "Cool. Somebody has to do it."
     },
     {
@@ -31,6 +37,9 @@
         "my office is in *"
       ],
       "hint": "Di: \"My office is in the city.\"",
+      "en": {
+        "hint": "Say: \"My office is in the city.\""
+      },
       "comment": "Nice commute? Probably not."
     },
     {
@@ -44,6 +53,9 @@
         "at nine"
       ],
       "hint": "Di: \"I start at nine.\"",
+      "en": {
+        "hint": "Say: \"I start at nine.\""
+      },
       "comment": "Early bird. Respect.",
       "requiredPattern": "(\\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred)"
     },
@@ -63,6 +75,9 @@
         "i like my job"
       ],
       "hint": "Di: \"Yes, I like my job.\"",
+      "en": {
+        "hint": "Say: \"Yes, I like my job.\""
+      },
       "comment": "Good for you. Truly."
     },
     {
@@ -78,6 +93,9 @@
         "my boss is kind"
       ],
       "hint": "Di: \"My boss is kind.\"",
+      "en": {
+        "hint": "Say: \"My boss is kind.\""
+      },
       "comment": "Lucky you. I only have myself."
     },
     {
@@ -92,6 +110,9 @@
         "i work in team"
       ],
       "hint": "Di: \"I work in a team.\"",
+      "en": {
+        "hint": "Say: \"I work in a team.\""
+      },
       "comment": "Teamwork makes the dream work. Or so I hear."
     },
     {
@@ -108,6 +129,9 @@
         "i am sorry *"
       ],
       "hint": "Di: \"Yes, of course.\"",
+      "en": {
+        "hint": "Say: \"Yes, of course.\""
+      },
       "comment": "Great, you are hired. Unpaid, though."
     },
     {
@@ -121,6 +145,9 @@
         "thanks for the help"
       ],
       "hint": "Di: \"Thank you for your help.\"",
+      "en": {
+        "hint": "Say: \"Thank you for your help.\""
+      },
       "comment": "Anytime. Okay, maybe not anytime."
     }
   ]

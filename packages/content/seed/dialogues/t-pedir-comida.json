@@ -2,6 +2,9 @@
   "id": "t-pedir-comida",
   "unitId": "u-comida",
   "title": "Pedir comida",
+  "en": {
+    "title": "Order food"
+  },
   "emoji": "🍽️",
   "intro": "Welcome to Nova's Cafe. Yes, I run it. No, the coffee is not free.",
   "outro": "Thanks for coming! Tip is optional. Bye!",
@@ -24,6 +27,9 @@
         "i want a table for *"
       ],
       "hint": "Di: \"A table for two, please.\"",
+      "en": {
+        "hint": "Say: \"A table for two, please.\""
+      },
       "comment": "Great, follow me. Mind the floor."
     },
     {
@@ -43,6 +49,9 @@
         "a juice"
       ],
       "hint": "Di: \"I would like some water.\"",
+      "en": {
+        "hint": "Say: \"I would like some water.\""
+      },
       "comment": "Coming right up. Eventually."
     },
     {
@@ -61,6 +70,9 @@
         "a pizza"
       ],
       "hint": "Di: \"I would like the soup.\"",
+      "en": {
+        "hint": "Say: \"I would like the soup.\""
+      },
       "comment": "Excellent choice. The chef agrees."
     },
     {
@@ -78,6 +90,9 @@
         "no that is all"
       ],
       "hint": "Di: \"No, thank you.\"",
+      "en": {
+        "hint": "Say: \"No, thank you.\""
+      },
       "comment": "Simple. I like simple."
     },
     {
@@ -94,6 +109,9 @@
         "no i do not"
       ],
       "hint": "Di: \"Yes, I like spicy food.\"",
+      "en": {
+        "hint": "Say: \"Yes, I like spicy food.\""
+      },
       "comment": "Brave. Very brave."
     },
     {
@@ -114,6 +132,9 @@
         "it is *"
       ],
       "hint": "Di: \"It is delicious.\"",
+      "en": {
+        "hint": "Say: \"It is delicious.\""
+      },
       "comment": "Of course it is. I cooked it. Well, I watched."
     },
     {
@@ -131,6 +152,9 @@
         "yes the check please"
       ],
       "hint": "Di: \"The bill, please.\"",
+      "en": {
+        "hint": "Say: \"The bill, please.\""
+      },
       "comment": "Fine, fine. Let me find it."
     },
     {
@@ -147,6 +171,9 @@
         "thank you you too"
       ],
       "hint": "Di: \"Thank you, goodbye.\"",
+      "en": {
+        "hint": "Say: \"Thank you, goodbye.\""
+      },
       "comment": "Politeness. Wow."
     }
   ]

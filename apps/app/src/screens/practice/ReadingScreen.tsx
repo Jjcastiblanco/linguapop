@@ -3,7 +3,7 @@ import { unlockedReadings } from '@linguapop/domain';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useProgress, useServices } from '../../composition/context';
-import { t } from '../../i18n';
+import { localized, t } from '../../i18n';
 import styles from './ReadingScreen.module.css';
 
 const KIND_EMOJI = { message: '💬', sign: '🪧', dialogue: '🗣️' } as const;
@@ -76,7 +76,7 @@ export function ReadingScreen() {
                 onClick={() => setOpen(text)}
               >
                 <span aria-hidden="true">{KIND_EMOJI[text.kind]}</span>
-                <span className={styles.grow}>{text.title}</span>
+                <span className={styles.grow}>{localized(text.title, text.en?.title)}</span>
                 {done && <span className={styles.done}>{t('practice.read.done')}</span>}
               </button>
             );
@@ -103,6 +103,9 @@ function ReadingSession({
 
   const question = text.questions[index];
   const finished = index >= text.questions.length;
+  /** Una opción de la pregunta actual en el idioma de la interfaz. */
+  const optionText = (i: number) =>
+    question ? localized(question.options[i] ?? '', question.en?.options?.[i]) : '';
 
   function answer(optionIndex: number) {
     if (!question || picked !== null) return;
@@ -136,7 +139,7 @@ function ReadingSession({
       </div>
 
       <div className={styles.body}>
-        <h1>{text.title}</h1>
+        <h1>{localized(text.title, text.en?.title)}</h1>
         <div className={styles.text} data-testid="read-text">
           {text.lines.map((line, i) => (
             <p
@@ -162,7 +165,7 @@ function ReadingSession({
         ) : (
           question && (
             <>
-              <p className={styles.prompt}>{question.prompt}</p>
+              <p className={styles.prompt}>{localized(question.prompt, question.en?.prompt)}</p>
               <div className={styles.options}>
                 {question.options.map((option, i) => (
                   <button
@@ -172,7 +175,7 @@ function ReadingSession({
                     disabled={picked !== null}
                     onClick={() => answer(i)}
                   >
-                    {option}
+                    {optionText(i)}
                   </button>
                 ))}
               </div>
@@ -180,7 +183,7 @@ function ReadingSession({
                 <div className={styles.feedback} role="status">
                   {picked === question.answerIndex
                     ? t('practice.read.good')
-                    : t('practice.read.miss', { answer: question.options[question.answerIndex]! })}
+                    : t('practice.read.miss', { answer: optionText(question.answerIndex) })}
                 </div>
               )}
               {picked !== null && (

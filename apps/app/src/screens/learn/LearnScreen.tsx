@@ -13,7 +13,7 @@ import {
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useProgress, useServices, useUi } from '../../composition/context';
-import { t } from '../../i18n';
+import { localized, t } from '../../i18n';
 import { Nova } from '../../mascots';
 import { Confetti } from '../../ui/Confetti';
 import { Modal } from '../../ui/Modal';
@@ -110,7 +110,7 @@ export function LearnScreen() {
       .getState()
       .record([{ type: 'chest_opened@1', payload: { unitId: unit.id, gems, xp } }]);
     composition.sound.play('win');
-    setReward({ unitName: unit.name, gems, xp });
+    setReward({ unitName: localized(unit.name, unit.en?.name), gems, xp });
   }
 
   let k = 0;
@@ -188,7 +188,7 @@ export function LearnScreen() {
             <span className={styles.novaText}>
               <span className={styles.novaTitle}>{t('learn.placement.title')}</span>
               <span className={styles.novaSub}>
-                {t('learn.placement.sub', { unit: placement.name })}
+                {t('learn.placement.sub', { unit: localized(placement.name, placement.en?.name) })}
               </span>
             </span>
           </button>
@@ -218,7 +218,7 @@ export function LearnScreen() {
           <span className={styles.novaSub}>
             {novaOpen
               ? t('learn.nova.subtitle')
-              : `🔒 ${t('learn.nova.locked', { unit: units[0]?.name ?? '' })}`}
+              : `🔒 ${t('learn.nova.locked', { unit: units[0] ? localized(units[0].name, units[0].en?.name) : '' })}`}
           </span>
         </span>
         <span aria-hidden="true" style={{ fontSize: 26 }}>
@@ -240,7 +240,7 @@ export function LearnScreen() {
           <section
             key={unit.id}
             className={styles.unit}
-            aria-label={unit.name}
+            aria-label={localized(unit.name, unit.en?.name)}
             data-testid={`unit-${unit.id}`}
           >
             <div
@@ -252,8 +252,8 @@ export function LearnScreen() {
               </div>
               <div className={styles.bannerText}>
                 <b>{t('learn.unit', { n: unitIndex + 1 })}</b>
-                <h3>{unit.name}</h3>
-                <small>{unit.description}</small>
+                <h3>{localized(unit.name, unit.en?.name)}</h3>
+                <small>{localized(unit.description, unit.en?.description)}</small>
               </div>
               {entry.complete ? (
                 <span className={styles.unitDone} role="img" aria-label={t('learn.unit.done')}>
@@ -306,10 +306,10 @@ export function LearnScreen() {
                 data-label={t('learn.start')}
                 aria-label={
                   entry.chest === 'ready'
-                    ? t('learn.chest', { unit: unit.name })
+                    ? t('learn.chest', { unit: localized(unit.name, unit.en?.name) })
                     : entry.chest === 'opened'
-                      ? t('learn.chest.opened', { unit: unit.name })
-                      : t('learn.chest.locked', { unit: unit.name })
+                      ? t('learn.chest.opened', { unit: localized(unit.name, unit.en?.name) })
+                      : t('learn.chest.locked', { unit: localized(unit.name, unit.en?.name) })
                 }
                 disabled={entry.chest !== 'ready'}
                 onClick={() => void openChest(unit)}

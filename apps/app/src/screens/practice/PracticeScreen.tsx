@@ -11,7 +11,7 @@ import {
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { useProgress, useServices } from '../../composition/context';
-import { t, type TextKey } from '../../i18n';
+import { localized, t, type TextKey } from '../../i18n';
 import { Modal } from '../../ui/Modal';
 import { activatePro as switchToPro, buyItem, type BuyOutcome } from '../shop';
 import styles from './PracticeScreen.module.css';
@@ -219,7 +219,7 @@ export function PracticeScreen() {
           <small>
             {novaOpen
               ? t('practice.call.sub')
-              : `🔒 ${t('practice.call.locked', { unit: units[0]?.name ?? '' })}`}
+              : `🔒 ${t('practice.call.locked', { unit: units[0] ? localized(units[0].name, units[0].en?.name) : '' })}`}
           </small>
         </span>
         <span aria-hidden="true">›</span>
@@ -303,7 +303,7 @@ export function PracticeScreen() {
                   disabled={done}
                   onClick={() => start({ kind: 'placement', unitId: u.id }, 'practice.placement')}
                 >
-                  {u.emoji} {t('practice.placement.skip', { unit: u.name })}
+                  {u.emoji} {t('practice.placement.skip', { unit: localized(u.name, u.en?.name) })}
                   {done ? ' ✅' : ''}
                 </button>
               );

@@ -5,11 +5,16 @@
   "color": "#ff8a1f",
   "colorDark": "#c76200",
   "description": "Presentarte y saludar",
+  "en": {
+    "name": "Greetings",
+    "description": "Introduce yourself and say hello"
+  },
   "exercises": [
     {
       "id": "u-saludos-e01",
       "type": "mc",
       "prompt": "¿Cómo se dice \"Hola\"?",
+      "promptEn": "How do you say \"Hola\"?",
       "options": [
         {
           "emoji": "👋",
@@ -29,7 +34,8 @@
         }
       ],
       "answerIndex": 0,
-      "tip": "\"Hello\" es el saludo más común en inglés."
+      "tip": "\"Hello\" es el saludo más común en inglés.",
+      "tipEn": "\"Hello\" is the most common greeting in English."
     },
     {
       "id": "u-saludos-e02",
@@ -37,7 +43,8 @@
       "es": "Me llamo Ana",
       "en": "My name is Ana",
       "extraWords": ["am", "the"],
-      "tip": "En inglés se dice \"mi nombre es\": My name is…"
+      "tip": "En inglés se dice \"mi nombre es\": My name is…",
+      "tipEn": "In English you say \"my name is\" (mi nombre es): My name is…"
     },
     {
       "id": "u-saludos-e03",
@@ -45,7 +52,8 @@
       "es": "Buenos días",
       "en": "Good morning",
       "alternatives": [],
-      "tip": "\"Morning\" se usa hasta el mediodía."
+      "tip": "\"Morning\" se usa hasta el mediodía.",
+      "tipEn": "\"Morning\" is used until noon."
     },
     {
       "id": "u-saludos-e04",
@@ -57,6 +65,7 @@
       "id": "u-saludos-e05",
       "type": "mc",
       "prompt": "¿Cómo se dice \"Buenas noches\"?",
+      "promptEn": "How do you say \"Buenas noches\"?",
       "options": [
         {
           "emoji": "🌙",
@@ -76,7 +85,8 @@
         }
       ],
       "answerIndex": 0,
-      "tip": "\"Good night\" se usa al despedirse por la noche."
+      "tip": "\"Good night\" se usa al despedirse por la noche.",
+      "tipEn": "\"Good night\" is used to say goodbye at night."
     },
     {
       "id": "u-saludos-e06",
@@ -106,7 +116,8 @@
       "es": "¿Cómo estás?",
       "en": "How are you",
       "extraWords": ["is", "do"],
-      "tip": "Pregunta clásica para saludar: How are you?"
+      "tip": "Pregunta clásica para saludar: How are you?",
+      "tipEn": "A classic question to greet someone: How are you?"
     },
     {
       "id": "u-saludos-e08",
@@ -120,12 +131,14 @@
       "es": "Mucho gusto",
       "en": "Nice to meet you",
       "alternatives": ["Pleased to meet you"],
-      "tip": "Se dice al conocer a alguien."
+      "tip": "Se dice al conocer a alguien.",
+      "tipEn": "You say it when you meet someone."
     },
     {
       "id": "u-saludos-e10",
       "type": "mc",
       "prompt": "¿Qué significa \"I am fine\"?",
+      "promptEn": "What does \"I am fine\" mean?",
       "options": [
         {
           "emoji": "😊",
@@ -145,7 +158,8 @@
         }
       ],
       "answerIndex": 0,
-      "tip": "\"Fine\" significa \"bien\"."
+      "tip": "\"Fine\" significa \"bien\".",
+      "tipEn": "\"Fine\" means \"bien\"."
     },
     {
       "id": "u-saludos-e11",
@@ -159,12 +173,14 @@
       "es": "Soy de España",
       "en": "I am from Spain",
       "extraWords": ["is", "at"],
-      "tip": "\"I am from\" + país indica tu origen."
+      "tip": "\"I am from\" + país indica tu origen.",
+      "tipEn": "\"I am from\" + country says where you come from."
     },
     {
       "id": "u-saludos-e13",
       "type": "mc",
       "prompt": "¿Cómo se dice \"Lo siento\"?",
+      "promptEn": "How do you say \"Lo siento\"?",
       "options": [
         {
           "emoji": "😔",
@@ -184,7 +200,8 @@
         }
       ],
       "answerIndex": 0,
-      "tip": "\"Sorry\" sirve para pedir disculpas."
+      "tip": "\"Sorry\" sirve para pedir disculpas.",
+      "tipEn": "\"Sorry\" is used to apologize."
     },
     {
       "id": "u-saludos-e14",
@@ -192,7 +209,8 @@
       "es": "Hasta luego",
       "en": "See you later",
       "alternatives": [],
-      "tip": "\"See you later\" literalmente: \"te veo más tarde\"."
+      "tip": "\"See you later\" literalmente: \"te veo más tarde\".",
+      "tipEn": "\"See you later\" literally: \"te veo más tarde\"."
     },
     {
       "id": "u-saludos-e15",
@@ -234,12 +252,14 @@
       "es": "Hasta mañana",
       "en": "See you tomorrow",
       "extraWords": ["today", "late"],
-      "tip": "\"Tomorrow\" = mañana."
+      "tip": "\"Tomorrow\" = mañana.",
+      "tipEn": "\"Tomorrow\" = mañana."
     },
     {
       "id": "u-saludos-e19",
       "type": "mc",
       "prompt": "¿Cómo se dice \"Gracias\"?",
+      "promptEn": "How do you say \"Gracias\"?",
       "options": [
         {
           "emoji": "🙏",
@@ -259,7 +279,8 @@
         }
       ],
       "answerIndex": 0,
-      "tip": "\"Thank you\" o simplemente \"Thanks\"."
+      "tip": "\"Thank you\" o simplemente \"Thanks\".",
+      "tipEn": "\"Thank you\" or just \"Thanks\"."
     },
     {
       "id": "u-saludos-e20",
@@ -267,7 +288,8 @@
       "es": "¿Cómo te llamas?",
       "en": "What is your name",
       "alternatives": ["What's your name", "What are you called"],
-      "tip": "Literalmente: \"¿Cuál es tu nombre?\""
+      "tip": "Literalmente: \"¿Cuál es tu nombre?\"",
+      "tipEn": "Literally: \"¿Cuál es tu nombre?\""
     }
   ],
   "lessons": [

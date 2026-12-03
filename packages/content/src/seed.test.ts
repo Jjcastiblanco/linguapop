@@ -258,7 +258,8 @@ describe('semilla: lectura corta', () => {
     expect(new Set(ejercicios.map((e) => e.id)).size).toBe(ejercicios.length);
     expect(ejercicios.every((e) => e.type === 'mc' && e.id.startsWith('read-'))).toBe(true);
     expect(ejercicios[0]).toMatchObject({
-      prompt: expect.stringContaining('En el texto: «Hello! My name is Ana.»'),
+      quote: 'Hello! My name is Ana.',
+      prompt: '¿Cómo se llama quien habla primero?',
     });
   });
 
@@ -296,5 +297,73 @@ describe('semilla: lectura corta', () => {
     );
     expect(unknown).toEqual(['zebra', 'giraffe', 'okapi']);
     expect(ratio).toBeLessThan(READING_MIN_COVERAGE);
+  });
+});
+
+describe('semilla: textos en inglés del modo inmersión', () => {
+  /** Opciones que no se traducen porque son nombres propios. */
+  const NOMBRES_PROPIOS = new Set(['Sofía', 'Ana', 'Luis']);
+
+  it('las unidades traen nombre y descripción en inglés', () => {
+    for (const u of seedUnits) {
+      expect(u.en?.name, u.id).toBeTruthy();
+      expect(u.en?.description, u.id).toBeTruthy();
+    }
+  });
+
+  it('todo enunciado y toda explicación de ejercicio tienen su inglés, con la misma palabra citada', () => {
+    const cita = (s: string) => /"([^"]+)"/.exec(s)?.[1];
+    for (const e of seedUnits.flatMap((u) => u.exercises)) {
+      if (e.tip !== undefined) expect(e.tipEn, e.id).toBeTruthy();
+      if (e.type !== 'mc') continue;
+      expect(e.promptEn, e.id).toBeTruthy();
+      expect(cita(e.promptEn!), e.id).toBe(cita(e.prompt));
+    }
+  });
+
+  it('las opciones de las unidades son respuestas en inglés o glosas: no llevan traducción', () => {
+    for (const e of seedUnits.flatMap((u) => u.exercises)) {
+      if (e.type === 'mc') for (const o of e.options) expect(o.textEn, e.id).toBeUndefined();
+    }
+  });
+
+  it('los temas de Nova traen título y pistas en inglés con la misma frase modelo', () => {
+    for (const d of seedDialogues) {
+      expect(d.en?.title, d.id).toBeTruthy();
+      for (const t of d.turns) {
+        expect(t.en?.hint, `${d.id}: ${t.hint}`).toBeTruthy();
+        expect(/"[^"]+"/.exec(t.en!.hint)?.[0]).toBe(/"[^"]+"/.exec(t.hint)?.[0]);
+      }
+    }
+  });
+
+  it('los logros traen nombre y descripción en inglés', () => {
+    for (const a of seedAchievements) {
+      expect(a.en?.name, a.id).toBeTruthy();
+      expect(a.en?.description, a.id).toBeTruthy();
+    }
+  });
+
+  it('las lecturas traen título, preguntas y opciones en inglés, salvo nombres propios', () => {
+    for (const text of seedReadings) {
+      expect(text.en?.title, text.id).toBeTruthy();
+      for (const q of text.questions) {
+        expect(q.en?.prompt, `${text.id}: ${q.prompt}`).toBeTruthy();
+        if (q.options.every((o) => NOMBRES_PROPIOS.has(o))) continue;
+        expect(q.en?.options, `${text.id}: ${q.prompt}`).toHaveLength(q.options.length);
+        expect(new Set(q.en!.options).size).toBe(q.options.length);
+      }
+    }
+  });
+
+  it('las preguntas de lectura llevan su inglés al ejercicio de repaso', () => {
+    const [primera, segunda] = readingExercises(seedReadings[0]!);
+    expect(primera).toMatchObject({ promptEn: seedReadings[0]!.questions[0]!.en!.prompt });
+    expect(primera?.type === 'mc' && primera.options.every((o) => o.textEn === undefined)).toBe(
+      true,
+    );
+    expect(segunda?.type === 'mc' && segunda.options.map((o) => o.textEn)).toEqual(
+      seedReadings[0]!.questions[1]!.en!.options,
+    );
   });
 });

@@ -32,10 +32,18 @@ export const PLACEMENT_SIZE = 12;
 export const REINFORCE_SIZE = 12;
 
 const WORD_TIP = 'Palabra que te costó en una llamada con Nova.';
+const WORD_TIP_EN = 'A word you struggled with in a call with Nova.';
 
 /** Ejercicios de una palabra a mejorar: decirla y escucharla. Comparten el id `w-palabra`. */
 function wordExercise(word: string, type: 'speak' | 'listen', es: string): Exercise {
-  return { id: `${WORD_EXERCISE_PREFIX}${word}`, type, en: word, es, tip: WORD_TIP };
+  return {
+    id: `${WORD_EXERCISE_PREFIX}${word}`,
+    type,
+    en: word,
+    es,
+    tip: WORD_TIP,
+    tipEn: WORD_TIP_EN,
+  };
 }
 
 function exerciseIndex(input: PracticeInput): Map<string, Exercise> {
@@ -74,6 +82,7 @@ export function toRecallExercise(e: Exercise): Exercise {
   if (!es || !answer) return e;
   const recall: Exercise = { id: e.id, type: 'write', es, en: answer, alternatives: [] };
   if (e.tip !== undefined) recall.tip = e.tip;
+  if (e.tipEn !== undefined) recall.tipEn = e.tipEn;
   return recall;
 }
 

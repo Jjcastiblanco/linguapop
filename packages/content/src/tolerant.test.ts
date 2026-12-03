@@ -65,3 +65,13 @@ describe('lectura tolerante del curso', () => {
     expect(parseCourseTolerant(raw).ok).toBe(false);
   });
 });
+
+describe('lectura tolerante: textos en inglés', () => {
+  it('conserva los textos en inglés del curso publicado', () => {
+    const r = parseCourseTolerant(copia());
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.course.achievements[0]!.en).toEqual(seedCourse.achievements[0]!.en);
+    expect(r.course.units[0]!.en).toEqual(seedCourse.units[0]!.en);
+  });
+});

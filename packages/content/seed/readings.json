@@ -4,6 +4,9 @@
     "unitId": "u-saludos",
     "kind": "dialogue",
     "title": "Conoces a Ana",
+    "en": {
+      "title": "You meet Ana"
+    },
     "lines": [
       "Hello! My name is Ana.",
       "Good morning, Ana. Nice to meet you.",
@@ -16,19 +19,30 @@
         "line": 0,
         "prompt": "¿Cómo se llama quien habla primero?",
         "options": ["Sofía", "Ana", "Luis"],
-        "answerIndex": 1
+        "answerIndex": 1,
+        "en": {
+          "prompt": "What is the name of the person who speaks first?"
+        }
       },
       {
         "line": 1,
         "prompt": "¿En qué momento del día se saludan?",
         "options": ["Por la noche", "Por la mañana", "Por la tarde"],
-        "answerIndex": 1
+        "answerIndex": 1,
+        "en": {
+          "prompt": "What time of day do they greet each other?",
+          "options": ["At night", "In the morning", "In the afternoon"]
+        }
       },
       {
         "line": 3,
         "prompt": "¿Cómo está la persona?",
         "options": ["Mal", "Con sueño", "Bien"],
-        "answerIndex": 2
+        "answerIndex": 2,
+        "en": {
+          "prompt": "How is the person?",
+          "options": ["Not well", "Sleepy", "Fine"]
+        }
       }
     ]
   },
@@ -37,25 +51,40 @@
     "unitId": "u-saludos",
     "kind": "message",
     "title": "Un mensaje de un amigo",
+    "en": {
+      "title": "A message from a friend"
+    },
     "lines": ["Hello, my friend!", "Good night, thank you.", "I am sorry.", "See you tomorrow."],
     "questions": [
       {
         "line": 3,
         "prompt": "¿Cuándo se ven?",
         "options": ["Ayer", "Mañana", "Hoy"],
-        "answerIndex": 1
+        "answerIndex": 1,
+        "en": {
+          "prompt": "When do they see each other?",
+          "options": ["Yesterday", "Tomorrow", "Today"]
+        }
       },
       {
         "line": 2,
         "prompt": "¿Qué hace la persona?",
         "options": ["Da las gracias", "Pide perdón", "Pregunta el nombre"],
-        "answerIndex": 1
+        "answerIndex": 1,
+        "en": {
+          "prompt": "What does the person do?",
+          "options": ["Says thank you", "Says sorry", "Asks for a name"]
+        }
       },
       {
         "line": 1,
         "prompt": "¿Cómo se despide por la noche?",
         "options": ["Buenos días", "Buenas tardes", "Buenas noches"],
-        "answerIndex": 2
+        "answerIndex": 2,
+        "en": {
+          "prompt": "How do they say goodbye at night?",
+          "options": ["Good morning", "Good afternoon", "Good night"]
+        }
       }
     ]
   },
@@ -64,6 +93,9 @@
     "unitId": "u-comida",
     "kind": "dialogue",
     "title": "En el restaurante",
+    "en": {
+      "title": "At the restaurant"
+    },
     "lines": [
       "A table for two, please.",
       "Can I have the menu?",
@@ -76,19 +108,31 @@
         "line": 0,
         "prompt": "¿Para cuántas personas es la mesa?",
         "options": ["Dos", "Una", "Tres"],
-        "answerIndex": 0
+        "answerIndex": 0,
+        "en": {
+          "prompt": "How many people is the table for?",
+          "options": ["Two", "One", "Three"]
+        }
       },
       {
         "line": 2,
         "prompt": "¿Qué pide para comer?",
         "options": ["Ensalada", "Pizza", "Sopa"],
-        "answerIndex": 2
+        "answerIndex": 2,
+        "en": {
+          "prompt": "What do they order to eat?",
+          "options": ["Salad", "Pizza", "Soup"]
+        }
       },
       {
         "line": 4,
         "prompt": "¿Qué pide al final?",
         "options": ["Agua", "El menú", "La cuenta"],
-        "answerIndex": 2
+        "answerIndex": 2,
+        "en": {
+          "prompt": "What do they ask for at the end?",
+          "options": ["Water", "The menu", "The bill"]
+        }
       }
     ]
   },
@@ -97,25 +141,40 @@
     "unitId": "u-comida",
     "kind": "message",
     "title": "Una nota sobre comida",
+    "en": {
+      "title": "A note about food"
+    },
     "lines": ["I am hungry.", "I want a coffee with milk.", "I do not eat meat.", "I like pizza."],
     "questions": [
       {
         "line": 1,
         "prompt": "¿Qué quiere tomar?",
         "options": ["Un jugo", "Un té", "Un café con leche"],
-        "answerIndex": 2
+        "answerIndex": 2,
+        "en": {
+          "prompt": "What do they want to drink?",
+          "options": ["A juice", "A tea", "A coffee with milk"]
+        }
       },
       {
         "line": 2,
         "prompt": "¿Qué no come?",
         "options": ["Pan", "Queso", "Carne"],
-        "answerIndex": 2
+        "answerIndex": 2,
+        "en": {
+          "prompt": "What don't they eat?",
+          "options": ["Bread", "Cheese", "Meat"]
+        }
       },
       {
         "line": 3,
         "prompt": "¿Qué le gusta?",
         "options": ["La pizza", "El arroz", "La ensalada"],
-        "answerIndex": 0
+        "answerIndex": 0,
+        "en": {
+          "prompt": "What do they like?",
+          "options": ["Pizza", "Rice", "Salad"]
+        }
       }
     ]
   },
@@ -124,6 +183,9 @@
     "unitId": "u-familia",
     "kind": "message",
     "title": "Mi familia",
+    "en": {
+      "title": "My family"
+    },
     "lines": [
       "This is my family.",
       "My mother is kind.",
@@ -136,19 +198,31 @@
         "line": 1,
         "prompt": "¿Cómo es su madre?",
         "options": ["Alta", "Graciosa", "Amable"],
-        "answerIndex": 2
+        "answerIndex": 2,
+        "en": {
+          "prompt": "What is their mother like?",
+          "options": ["Tall", "Funny", "Kind"]
+        }
       },
       {
         "line": 2,
         "prompt": "¿Cómo es su padre?",
         "options": ["Bajo", "Amable", "Alto"],
-        "answerIndex": 2
+        "answerIndex": 2,
+        "en": {
+          "prompt": "What is their father like?",
+          "options": ["Short", "Kind", "Tall"]
+        }
       },
       {
         "line": 3,
         "prompt": "¿Cuántos hermanos tiene?",
         "options": ["Dos", "Tres", "Uno"],
-        "answerIndex": 0
+        "answerIndex": 0,
+        "en": {
+          "prompt": "How many brothers do they have?",
+          "options": ["Two", "Three", "One"]
+        }
       }
     ]
   },
@@ -157,6 +231,9 @@
     "unitId": "u-familia",
     "kind": "dialogue",
     "title": "Hablando de la familia",
+    "en": {
+      "title": "Talking about family"
+    },
     "lines": [
       "How many people are in your family?",
       "My family is big.",
@@ -169,19 +246,31 @@
         "line": 1,
         "prompt": "¿Cómo es su familia?",
         "options": ["Pequeña", "De dos personas", "Grande"],
-        "answerIndex": 2
+        "answerIndex": 2,
+        "en": {
+          "prompt": "What is their family like?",
+          "options": ["Small", "Two people", "Big"]
+        }
       },
       {
         "line": 2,
         "prompt": "¿Quién está aquí?",
         "options": ["Su abuela", "Su tía", "Su hermana"],
-        "answerIndex": 0
+        "answerIndex": 0,
+        "en": {
+          "prompt": "Who is here?",
+          "options": ["Their grandmother", "Their aunt", "Their sister"]
+        }
       },
       {
         "line": 4,
         "prompt": "¿Cómo es su primo?",
         "options": ["Muy alto", "Muy gracioso", "Muy amable"],
-        "answerIndex": 1
+        "answerIndex": 1,
+        "en": {
+          "prompt": "What is their cousin like?",
+          "options": ["Very tall", "Very funny", "Very kind"]
+        }
       }
     ]
   },
@@ -190,6 +279,9 @@
     "unitId": "u-viajes",
     "kind": "dialogue",
     "title": "En la estación",
+    "en": {
+      "title": "At the station"
+    },
     "lines": [
       "Where is the bus station?",
       "Turn left at the corner.",
@@ -202,19 +294,31 @@
         "line": 1,
         "prompt": "¿Hacia dónde hay que girar?",
         "options": ["A la derecha", "Todo recto", "A la izquierda"],
-        "answerIndex": 2
+        "answerIndex": 2,
+        "en": {
+          "prompt": "Which way do you turn?",
+          "options": ["Right", "Straight ahead", "Left"]
+        }
       },
       {
         "line": 0,
         "prompt": "¿Qué busca?",
         "options": ["El aeropuerto", "La estación de autobuses", "El hotel"],
-        "answerIndex": 1
+        "answerIndex": 1,
+        "en": {
+          "prompt": "What are they looking for?",
+          "options": ["The airport", "The bus station", "The hotel"]
+        }
       },
       {
         "line": 3,
         "prompt": "¿Qué billete pide?",
         "options": ["De ida y vuelta", "De ida", "Para dos personas"],
-        "answerIndex": 1
+        "answerIndex": 1,
+        "en": {
+          "prompt": "What ticket do they ask for?",
+          "options": ["Round trip", "One-way", "For two people"]
+        }
       }
     ]
   },
@@ -223,6 +327,9 @@
     "unitId": "u-viajes",
     "kind": "message",
     "title": "Un mensaje de viaje",
+    "en": {
+      "title": "A travel message"
+    },
     "lines": [
       "Welcome to the hotel.",
       "My flight arrives at three.",
@@ -234,19 +341,31 @@
         "line": 1,
         "prompt": "¿A qué hora llega su vuelo?",
         "options": ["A las ocho", "A las tres", "A las diez"],
-        "answerIndex": 1
+        "answerIndex": 1,
+        "en": {
+          "prompt": "What time does their flight arrive?",
+          "options": ["At eight", "At three", "At ten"]
+        }
       },
       {
         "line": 2,
         "prompt": "¿A qué hora sale el tren?",
         "options": ["A las tres", "A las ocho", "A la una"],
-        "answerIndex": 1
+        "answerIndex": 1,
+        "en": {
+          "prompt": "What time does the train leave?",
+          "options": ["At three", "At eight", "At one"]
+        }
       },
       {
         "line": 3,
         "prompt": "¿Adónde van mañana?",
         "options": ["A la playa", "Al aeropuerto", "Al hotel"],
-        "answerIndex": 0
+        "answerIndex": 0,
+        "en": {
+          "prompt": "Where are they going tomorrow?",
+          "options": ["To the beach", "To the airport", "To the hotel"]
+        }
       }
     ]
   },
@@ -255,6 +374,9 @@
     "unitId": "u-trabajo",
     "kind": "message",
     "title": "Mi día en la oficina",
+    "en": {
+      "title": "My day at the office"
+    },
     "lines": [
       "I work in an office.",
       "I work from nine to five.",
@@ -267,19 +389,31 @@
         "line": 1,
         "prompt": "¿A qué hora termina de trabajar?",
         "options": ["A las cinco", "A las diez", "A las nueve"],
-        "answerIndex": 0
+        "answerIndex": 0,
+        "en": {
+          "prompt": "What time do they finish work?",
+          "options": ["At five", "At ten", "At nine"]
+        }
       },
       {
         "line": 2,
         "prompt": "¿Cómo es su jefe?",
         "options": ["Amable", "Difícil", "Alto"],
-        "answerIndex": 0
+        "answerIndex": 0,
+        "en": {
+          "prompt": "What is their boss like?",
+          "options": ["Kind", "Difficult", "Tall"]
+        }
       },
       {
         "line": 3,
         "prompt": "¿Cuándo es la reunión?",
         "options": ["A las diez", "A las cinco", "A las nueve"],
-        "answerIndex": 0
+        "answerIndex": 0,
+        "en": {
+          "prompt": "When is the meeting?",
+          "options": ["At ten", "At five", "At nine"]
+        }
       }
     ]
   },
@@ -288,6 +422,9 @@
     "unitId": "u-trabajo",
     "kind": "dialogue",
     "title": "Buscando trabajo",
+    "en": {
+      "title": "Looking for a job"
+    },
     "lines": [
       "I need a job.",
       "I am looking for a new job.",
@@ -300,19 +437,31 @@
         "line": 2,
         "prompt": "¿Cuándo es la entrevista?",
         "options": ["Hoy", "Ayer", "Mañana"],
-        "answerIndex": 2
+        "answerIndex": 2,
+        "en": {
+          "prompt": "When is the interview?",
+          "options": ["Today", "Yesterday", "Tomorrow"]
+        }
       },
       {
         "line": 1,
         "prompt": "¿Qué busca?",
         "options": ["Un coche", "Un trabajo nuevo", "Un hotel"],
-        "answerIndex": 1
+        "answerIndex": 1,
+        "en": {
+          "prompt": "What are they looking for?",
+          "options": ["A car", "A new job", "A hotel"]
+        }
       },
       {
         "line": 4,
         "prompt": "¿Qué agradece?",
         "options": ["El billete", "El café", "La ayuda"],
-        "answerIndex": 2
+        "answerIndex": 2,
+        "en": {
+          "prompt": "What are they thankful for?",
+          "options": ["The ticket", "The coffee", "The help"]
+        }
       }
     ]
   }
