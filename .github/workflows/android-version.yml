@@ -1,0 +1,317 @@
+name: Android versión
+
+# Compila el APK de versión firmado con la llave de versión, apuntando a producción, y lo adjunta a
+# la versión de GitHub de la etiqueta. Se dispara al empujar una etiqueta `v<mayor>.<menor>.<parche>`
+# que apunta a un commit de `main` (o a mano, desde `main`, con una etiqueta que ya existe). La
+# compilación usa el entorno `production`: sus variables, la llave como secretos de ese entorno y la
+# aprobación de su revisor. Nunca se publica en Google Play.
+#
+# `versionName` = la etiqueta sin `v`; `versionCode` = mayor×10000 + menor×100 + parche, así cada
+# etiqueta nueva se instala encima de la anterior y conserva el progreso.
+#
+# Pasos de la persona, una sola vez (la llave y sus contraseñas nunca van al repositorio):
+#   1. Generar la llave y guardar un respaldo fuera del equipo (si se pierde, ninguna versión nueva se
+#      podrá instalar encima de las anteriores):
+#        keytool -genkeypair -v -keystore linguapop-release.jks -alias linguapop \
+#          -keyalg RSA -keysize 4096 -validity 10000
+#   2. Subir los cuatro secretos al entorno `production`:
+#        gh secret set ANDROID_RELEASE_KEYSTORE_BASE64 --env production < <(base64 -w0 linguapop-release.jks)
+#        gh secret set ANDROID_RELEASE_KEYSTORE_PASSWORD --env production
+#        gh secret set ANDROID_RELEASE_KEY_ALIAS --env production --body linguapop
+#        gh secret set ANDROID_RELEASE_KEY_PASSWORD --env production
+#   3. Registrar la SHA-1 en Google Cloud: `keytool -list -v -keystore linguapop-release.jks -alias linguapop`
+#      (o la que imprime este flujo en las notas) en un cliente OAuth de tipo Android con el paquete
+#      `app.linguapop.mobile`. El ID del cliente web (`GOOGLE_WEB_CLIENT_ID`) no cambia.
+#   4. Empujar la etiqueta (`git tag v1.0.0 origin/main && git push origin v1.0.0`), aprobar el entorno
+#      y descargar el APK de la versión. El APK de depuración comparte `applicationId` con otra firma:
+#      desinstálalo una vez antes de instalar este.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      etiqueta:
+        description: 'Etiqueta existente (vX.Y.Z) en un commit de main'
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-version-${{ inputs.etiqueta || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  # Sin entorno ni secretos: lo que se puede rechazar se rechaza antes de pedir la aprobación.
+  validar:
+    name: validar-etiqueta
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      etiqueta: ${{ steps.version.outputs.etiqueta }}
+      nombre: ${{ steps.version.outputs.nombre }}
+      codigo: ${{ steps.version.outputs.codigo }}
+      commit: ${{ steps.commit.outputs.commit }}
+    steps:
+      - name: Calcular la versión desde la etiqueta
+        id: version
+        env:
+          EVENTO: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          ETIQUETA: ${{ inputs.etiqueta || github.ref_name }}
+        run: |
+          if [ "$EVENTO" = "workflow_dispatch" ] && [ "$REF" != "refs/heads/main" ]; then
+            echo "::error::Lánzalo desde main: el flujo de una versión no se ejecuta desde otra rama ($REF)."
+            exit 1
+          fi
+          if ! [[ "$ETIQUETA" =~ ^v(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]?)\.(0|[1-9][0-9]?)$ ]]; then
+            echo "::error::La etiqueta «$ETIQUETA» no es vX.Y.Z (mayor hasta 999, menor y parche hasta 99, sin sufijos): no se compila."
+            exit 1
+          fi
+          mayor="${BASH_REMATCH[1]}"; menor="${BASH_REMATCH[2]}"; parche="${BASH_REMATCH[3]}"
+          codigo=$((mayor * 10000 + menor * 100 + parche))
+          if [ "$codigo" -lt 1 ]; then
+            echo "::error::v0.0.0 daría versionCode 0; Android exige al menos 1."
+            exit 1
+          fi
+          echo "etiqueta=$ETIQUETA" >> "$GITHUB_OUTPUT"
+          echo "nombre=${ETIQUETA#v}" >> "$GITHUB_OUTPUT"
+          echo "codigo=$codigo" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          ref: refs/tags/${{ steps.version.outputs.etiqueta }}
+
+      - name: Comprobar que la etiqueta está en main
+        id: commit
+        env:
+          ETIQUETA: ${{ steps.version.outputs.etiqueta }}
+        run: |
+          commit="$(git rev-parse "refs/tags/$ETIQUETA^{commit}")"
+          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          if ! git merge-base --is-ancestor "$commit" origin/main; then
+            echo "::error::La etiqueta $ETIQUETA apunta a $commit, que no está en main: no se compila."
+            exit 1
+          fi
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "Etiqueta $ETIQUETA → $commit (en main)."
+
+  build:
+    name: build-apk-version
+    needs: validar
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # Variables y llave de producción; el revisor del entorno aprueba cada compilación.
+    environment: production
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ needs.validar.outputs.etiqueta }}
+      # Si la etiqueta se movió mientras se esperaba la aprobación, no se compila otro commit.
+      - name: Comprobar que se compila el commit validado
+        env:
+          COMMIT: ${{ needs.validar.outputs.commit }}
+        run: |
+          if [ "$(git rev-parse HEAD)" != "$COMMIT" ]; then
+            echo "::error::La etiqueta ya no apunta a $COMMIT (validado en main): vuelve a lanzar el flujo."
+            exit 1
+          fi
+
+      # Una variable que falta en el entorno cae en la del repositorio, que apunta a staging: sin esta
+      # comprobación el APK de versión podría salir hablando con la base de staging.
+      - name: Comprobar que el APK apunta a la base de producción
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+          SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
+          GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
+          TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
+        run: |
+          # Un APK de versión sin cuentas, sin Google o sin captcha no se publica.
+          faltan=()
+          [ -n "$SUPABASE_ANON_KEY" ] || faltan+=(SUPABASE_ANON_KEY)
+          [ -n "$GOOGLE_WEB_CLIENT_ID" ] || faltan+=(GOOGLE_WEB_CLIENT_ID)
+          [ -n "$TURNSTILE_SITE_KEY" ] || faltan+=(TURNSTILE_SITE_KEY)
+          if [ "${#faltan[@]}" -gt 0 ]; then
+            echo "::error::Faltan variables en el entorno production: ${faltan[*]}."
+            exit 1
+          fi
+          if [ -z "$SUPABASE_PROJECT_REF" ]; then
+            echo "::error::Falta la variable SUPABASE_PROJECT_REF en el entorno production."
+            exit 1
+          fi
+          if [ "$SUPABASE_URL" != "https://$SUPABASE_PROJECT_REF.supabase.co" ]; then
+            echo "::error::SUPABASE_URL no es la base del entorno production (https://$SUPABASE_PROJECT_REF.supabase.co). Defínela como variable del entorno, no del repositorio."
+            exit 1
+          fi
+
+      # Nunca un APK de versión sin firmar ni con llave temporal: sin los cuatro secretos, no se compila.
+      - name: Comprobar los secretos de la llave de versión
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEY_PASSWORD }}
+        run: |
+          faltan=()
+          [ -n "$KEYSTORE_BASE64" ] || faltan+=(ANDROID_RELEASE_KEYSTORE_BASE64)
+          [ -n "$KEYSTORE_PASSWORD" ] || faltan+=(ANDROID_RELEASE_KEYSTORE_PASSWORD)
+          [ -n "$KEY_ALIAS" ] || faltan+=(ANDROID_RELEASE_KEY_ALIAS)
+          [ -n "$KEY_PASSWORD" ] || faltan+=(ANDROID_RELEASE_KEY_PASSWORD)
+          if [ "${#faltan[@]}" -gt 0 ]; then
+            echo "::error::Faltan secretos de la llave de versión en el entorno production: ${faltan[*]}. No se compila un APK de versión sin firmar."
+            exit 1
+          fi
+
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      # El servidor trae Java 17 por defecto y `@capacitor/android` exige 21.
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('apps/app/android/**/*.gradle*', 'apps/app/android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-${{ runner.os }}-
+      - run: pnpm install --frozen-lockfile
+
+      # La URL y la clave anónima de Supabase, el ID del cliente web de Google y la clave de Turnstile
+      # son públicos (AD-9, C4): el APK no lleva secretos.
+      - name: Compilar la app en modo native y sincronizar Capacitor
+        run: pnpm --filter @linguapop/app cap:sync
+        env:
+          VITE_SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
+          VITE_GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
+          VITE_TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
+      - name: Comprobar que cap sync no deja cambios sin commitear
+        run: |
+          if [ -n "$(git status --porcelain apps/app/android)" ]; then
+            echo "::error::cap sync cambió archivos versionados de apps/app/android; haz commit de esos cambios."
+            git status --porcelain apps/app/android
+            exit 1
+          fi
+
+      # La llave vive solo en el directorio temporal del servidor y se borra al final.
+      - name: Preparar la llave de versión
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_BASE64 }}
+        run: |
+          umask 077
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          if [ ! -s "$RUNNER_TEMP/release.jks" ]; then
+            echo "::error::ANDROID_RELEASE_KEYSTORE_BASE64 no decodifica a una llave."
+            exit 1
+          fi
+
+      - name: Compilar el APK de versión
+        working-directory: apps/app/android
+        env:
+          APP_VERSION_NAME: ${{ needs.validar.outputs.nombre }}
+          APP_VERSION_CODE: ${{ needs.validar.outputs.codigo }}
+          RELEASE_KEYSTORE_FILE: ${{ runner.temp }}/release.jks
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.ANDROID_RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEY_PASSWORD }}
+        run: ./gradlew assembleRelease --no-daemon
+
+      - name: Borrar la llave del servidor
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks"
+
+      - name: Comprobar el APK
+        env:
+          ETIQUETA: ${{ needs.validar.outputs.etiqueta }}
+          NOMBRE: ${{ needs.validar.outputs.nombre }}
+          CODIGO: ${{ needs.validar.outputs.codigo }}
+          COMMIT: ${{ needs.validar.outputs.commit }}
+        run: |
+          # Solo existe `app-release.apk` si Gradle lo firmó; sin firma saldría `app-release-unsigned.apk`.
+          apk=apps/app/android/app/build/outputs/apk/release/app-release.apk
+          if [ ! -f "$apk" ]; then
+            echo "::error::No hay APK de versión firmado ($apk)."
+            ls -la apps/app/android/app/build/outputs/apk/release/ || true
+            exit 1
+          fi
+          herramientas="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          badging="$("$herramientas/aapt2" dump badging "$apk")"
+          paquete="$(echo "$badging" | sed -n "s/^package: name='\([^']*\)'.*/\1/p" | head -1)"
+          nombre="$(echo "$badging" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p" | head -1)"
+          codigo="$(echo "$badging" | sed -n "s/.*versionCode='\([^']*\)'.*/\1/p" | head -1)"
+          if [ "$paquete" != "app.linguapop.mobile" ]; then
+            echo "::error::El paquete del APK ($paquete) no es app.linguapop.mobile."
+            exit 1
+          fi
+          if [ "$nombre" != "$NOMBRE" ] || [ "$codigo" != "$CODIGO" ]; then
+            echo "::error::El APK dice versionName $nombre y versionCode $codigo; se esperaba $NOMBRE y $CODIGO."
+            exit 1
+          fi
+          # `apksigner verify` falla si el APK no está firmado o la firma no es válida.
+          certificados="$("$herramientas/apksigner" verify --verbose --print-certs "$apk")"
+          if echo "$certificados" | grep -q 'CN=Android Debug'; then
+            echo "::error::El APK está firmado con una llave de depuración, no con la de versión."
+            exit 1
+          fi
+          a_huella() { tr 'a-f' 'A-F' | sed 's/../&:/g; s/:$//'; }
+          sha256="$(echo "$certificados" | sed -n 's/.*certificate SHA-256 digest: //p' | head -1 | a_huella)"
+          sha1="$(echo "$certificados" | sed -n 's/.*certificate SHA-1 digest: //p' | head -1 | a_huella)"
+          if [ -z "$sha256" ] || [ -z "$sha1" ]; then
+            echo "::error::apksigner no devolvió las huellas del certificado."
+            exit 1
+          fi
+          mkdir -p salida
+          cp "$apk" "salida/linguapop-$NOMBRE.apk"
+          {
+            echo "APK de LinguaPop $NOMBRE para Android 13 o superior. Apunta a producción."
+            echo
+            echo "- Etiqueta: \`$ETIQUETA\` (commit \`$COMMIT\`)"
+            echo "- versionName: \`$nombre\` · versionCode: \`$codigo\`"
+            echo "- Huella SHA-256 del certificado: \`$sha256\`"
+            echo "- Huella SHA-1 del certificado (cliente Android de Google): \`$sha1\`"
+            echo "- Compilación: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            echo
+            echo "No lleva secretos. Se instala encima de una versión anterior y conserva el progreso. Si tienes el APK de depuración, desinstálalo una vez: comparte paquete y tiene otra firma."
+          } > salida/notas.md
+          cat salida/notas.md >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android-version
+          path: salida/
+          retention-days: 14
+
+  publish:
+    name: publish-apk-version
+    needs: [validar, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      ETIQUETA: ${{ needs.validar.outputs.etiqueta }}
+      NOMBRE: ${{ needs.validar.outputs.nombre }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: android-version
+          path: salida
+      - name: Crear o actualizar la versión de la etiqueta
+        run: |
+          apk="salida/linguapop-$NOMBRE.apk"
+          if gh release view "$ETIQUETA" >/dev/null 2>&1; then
+            gh release upload "$ETIQUETA" "$apk" --clobber
+            gh release edit "$ETIQUETA" --title "$ETIQUETA" --notes-file salida/notas.md
+          else
+            gh release create "$ETIQUETA" "$apk" --verify-tag --title "$ETIQUETA" --notes-file salida/notas.md
+          fi

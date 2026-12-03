@@ -7,8 +7,10 @@ android {
         applicationId "app.linguapop.mobile"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        // El CI fija la versión de cada compilación (`versionName` lleva el SHA del commit y
-        // `versionCode` sube con cada ejecución); en local quedan los valores por defecto.
+        // El CI fija la versión de cada compilación. Depuración (`android.yml`): `versionName` lleva
+        // el SHA del commit y `versionCode` sube con cada ejecución. Versión (`android-version.yml`):
+        // `versionName` es la etiqueta sin `v` y `versionCode` = mayor×10000 + menor×100 + parche.
+        // En local quedan los valores por defecto.
         versionCode Integer.parseInt(System.getenv('APP_VERSION_CODE') ?: '1')
         versionName System.getenv('APP_VERSION_NAME') ?: '1.0'
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
@@ -30,12 +32,26 @@ android {
                 keyPassword System.getenv('DEBUG_KEY_PASSWORD')
             }
         }
+        release {
+            // Llave de versión: solo la entrega el flujo `android-version.yml` desde el entorno
+            // `production`. Sin ella (en local) `assembleRelease` sale sin firmar.
+            def keystore = System.getenv('RELEASE_KEYSTORE_FILE')
+            if (keystore) {
+                storeFile file(keystore)
+                storePassword System.getenv('RELEASE_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('RELEASE_KEY_ALIAS')
+                keyPassword System.getenv('RELEASE_KEY_PASSWORD')
+            }
+        }
     }
     buildTypes {
         debug {
             signingConfig signingConfigs.debug
         }
         release {
+            if (System.getenv('RELEASE_KEYSTORE_FILE')) {
+                signingConfig signingConfigs.release
+            }
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
