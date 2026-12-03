@@ -9,7 +9,7 @@ import {
   type PracticeKind,
 } from '@linguapop/domain';
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import { useProgress, useServices } from '../../composition/context';
 import { t, type TextKey } from '../../i18n';
 import { Modal } from '../../ui/Modal';
@@ -37,6 +37,7 @@ export function PracticeScreen() {
   const { composition, lesson } = services;
   const progress = useProgress((s) => s.progress);
   const navigate = useNavigate();
+  const location = useLocation();
   const [notice, setNotice] = useState('');
   const [proFor, setProFor] = useState<TextKey | null>(null);
   const [picking, setPicking] = useState(false);
@@ -54,7 +55,8 @@ export function PracticeScreen() {
   const shieldUsed = progress.streak.shieldMonth === monthKey(today);
   const words = Object.keys(progress.words);
 
-  function start(request: PracticeKind, feature: TextKey) {
+  /** `replace`: la sesión ocupa la entrada de esta pantalla en el historial (llegada desde «Saltar»). */
+  function start(request: PracticeKind, feature: TextKey, { replace = false } = {}) {
     setNotice('');
     setPicking(false);
     const result = practiceConfig(
@@ -65,10 +67,11 @@ export function PracticeScreen() {
     if (!result.ok) {
       if (result.reason === 'pro-required') setProFor(feature);
       else setNotice(NOTICE[result.reason] ? t(NOTICE[result.reason]!) : '');
+      if (replace) navigate(location.pathname, { replace: true, state: null });
       return;
     }
     lesson.getState().start(result.config);
-    navigate(PRACTICE_SESSION_PATH);
+    navigate(PRACTICE_SESSION_PATH, { replace });
   }
 
   async function activatePro() {
@@ -81,6 +84,17 @@ export function PracticeScreen() {
     const outcome = await buyItem(services, item);
     setNotice(t(BUY_NOTICE[outcome]));
   }
+
+  // El enlace «Saltar» de una unidad en Aprender llega con la unidad en el estado de la ruta y se
+  // inicia su prueba de nivel, con la misma puerta PRO que la tarjeta de esta pantalla. La entrada
+  // del historial se reemplaza (por la sesión, o por Practicar sin el estado) para que Atrás no la
+  // repita; una sola navegación, porque una segunda seguida cancelaría la primera.
+  const placementUnit = (location.state as { placement?: unknown } | null)?.placement;
+  useEffect(() => {
+    if (typeof placementUnit !== 'string' || !units.some((u) => u.id === placementUnit)) return;
+    start({ kind: 'placement', unitId: placementUnit }, 'practice.placement', { replace: true });
+    // Solo al llegar con el estado; `start` cambia en cada render.
+  }, [placementUnit]);
 
   const shieldText = !pro ? 'shield.free' : shieldUsed ? 'shield.used' : 'shield.available';
 
