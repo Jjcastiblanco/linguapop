@@ -40,7 +40,7 @@
         "options": ["Mal", "Con sueño", "Bien"],
         "answerIndex": 2,
         "en": {
-          "prompt": "How is the person?",
+          "prompt": "How is the person feeling?",
           "options": ["Not well", "Sleepy", "Fine"]
         }
       }
@@ -316,7 +316,7 @@
         "options": ["De ida y vuelta", "De ida", "Para dos personas"],
         "answerIndex": 1,
         "en": {
-          "prompt": "What ticket do they ask for?",
+          "prompt": "What kind of ticket do they ask for?",
           "options": ["Round trip", "One-way", "For two people"]
         }
       }
@@ -460,7 +460,7 @@
         "answerIndex": 2,
         "en": {
           "prompt": "What are they thankful for?",
-          "options": ["The ticket", "The coffee", "The help"]
+          "options": ["The ticket", "The coffee", "Help"]
         }
       }
     ]

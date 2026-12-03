@@ -174,7 +174,7 @@
     "description": "Cumple la meta de XP del día",
     "en": {
       "name": "Daily goal",
-      "description": "Reach the day's XP goal"
+      "description": "Reach your daily XP goal"
     },
     "condition": {
       "stat": "dailyGoalReached",
@@ -188,7 +188,7 @@
     "description": "10 aciertos en el desafío",
     "en": {
       "name": "Speedster",
-      "description": "10 correct in the challenge"
+      "description": "10 correct answers in the challenge"
     },
     "condition": {
       "stat": "timedBest",

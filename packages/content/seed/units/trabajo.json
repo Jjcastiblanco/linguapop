@@ -86,7 +86,7 @@
       ],
       "answerIndex": 0,
       "tip": "\"Doctor\" se escribe casi igual.",
-      "tipEn": "\"Doctor\" is spelled almost the same."
+      "tipEn": "\"Doctor\" is spelled almost the same as in Spanish."
     },
     {
       "id": "u-trabajo-e06",
@@ -253,7 +253,7 @@
       "en": "I have an interview tomorrow",
       "extraWords": ["am", "today"],
       "tip": "\"An interview\": \"an\" antes de vocal.",
-      "tipEn": "\"An interview\": \"an\" before a vowel."
+      "tipEn": "\"An interview\": \"an\" before a vowel sound."
     },
     {
       "id": "u-trabajo-e19",

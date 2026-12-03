@@ -7,7 +7,7 @@
   "description": "Moverte por el mundo",
   "en": {
     "name": "Travel",
-    "description": "Get around the world"
+    "description": "Travel around the world"
   },
   "exercises": [
     {
@@ -210,7 +210,7 @@
       "en": "How much is it",
       "alternatives": ["How much does it cost"],
       "tip": "Ambas formas se usan en tiendas.",
-      "tipEn": "Both forms are used in shops."
+      "tipEn": "You can say \"How much is it?\" or \"How much does it cost?\""
     },
     {
       "id": "u-viajes-e15",
