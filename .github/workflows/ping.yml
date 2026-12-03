@@ -1,0 +1,56 @@
+name: Ping
+
+# Mantiene activos los proyectos de Supabase del plan gratis, que se pausan tras unos 7 días sin
+# actividad (épica 8, R3): una lectura diaria con la clave anónima a cada base. No usa entornos:
+# `production` pide aprobación y la detendría cada día; la URL y la clave anónima son públicas
+# (AD-9, C4: van también dentro de la web y del APK).
+#
+# GitHub desactiva los flujos programados de un repositorio público tras 60 días sin actividad en
+# él y avisa por correo; para reactivarlo: Actions → Ping → «Enable workflow» (o
+# `gh workflow enable ping.yml`).
+on:
+  schedule:
+    - cron: '23 7 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ping
+  cancel-in-progress: false
+
+jobs:
+  ping:
+    name: ping-${{ matrix.entorno }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - entorno: produccion
+            url: https://bpctazsycowgtwppzxnx.supabase.co
+            clave: sb_publishable_R8WsCKoKOIyi8qtm1C_yUQ_Ib_cyVue
+          - entorno: staging
+            url: https://yeiojwszjiboohiooseb.supabase.co
+            clave: sb_publishable_xaPKYswer3ELkVG7Zct1yw_R1iIZBjV
+    steps:
+      - name: Leer el contenido publicado
+        env:
+          URL: ${{ matrix.url }}
+          CLAVE: ${{ matrix.clave }}
+          ENTORNO: ${{ matrix.entorno }}
+        run: |
+          # Una lectura real de la base (no solo la pasarela): la tabla del último contenido publicado.
+          respuesta="$(curl -sS --retry 3 --retry-delay 20 --retry-all-errors --max-time 30 \
+            -w '\n%{http_code}' \
+            -H "apikey: $CLAVE" -H "Authorization: Bearer $CLAVE" \
+            "$URL/rest/v1/content_latest?select=schema_version&limit=1")"
+          codigo="$(echo "$respuesta" | tail -1)"
+          cuerpo="$(echo "$respuesta" | sed '$d')"
+          if [ "$codigo" != "200" ] || ! echo "$cuerpo" | grep -q '"schema_version"'; then
+            echo "::error::La base de $ENTORNO no respondió bien (HTTP $codigo): $cuerpo. Si está pausada, reactívala en el panel de Supabase."
+            exit 1
+          fi
+          echo "Base de $ENTORNO activa: $cuerpo" >> "$GITHUB_STEP_SUMMARY"
