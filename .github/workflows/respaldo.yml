@@ -1,0 +1,137 @@
+name: Respaldo
+
+# Exporte semanal cifrado de la base de producción (épica 8, R4). Vuelca roles, esquema y datos con
+# `supabase db dump` por el session pooler, los empaqueta, los cifra con `age` para la llave pública
+# de la persona y sube solo el `.age` como artefacto (90 días). Lo sin cifrar vive en el directorio
+# temporal del ejecutor, no se imprime ni se sube y se borra al final.
+#
+# Entorno `respaldo-produccion` (sin revisor, limitado a main; `production` pediría aprobación cada
+# semana): secreto SUPABASE_DB_PASSWORD y variables SUPABASE_PROJECT_REF, SUPABASE_POOLER_HOST y
+# AGE_RECIPIENT (la llave pública `age1…`; la privada solo la tiene la persona).
+#
+# GitHub desactiva los flujos programados de un repositorio público tras 60 días sin actividad y
+# avisa por correo; entonces no hay copias nuevas y las viejas caducan a los 90 días. Reactivarlo:
+# Actions → Respaldo → «Enable workflow» (o `gh workflow enable respaldo.yml`).
+#
+# Descifrar: `age -d -i respaldo-age.txt respaldo-<fecha>.tar.gz.age | tar xz` (restauración: 8.4).
+on:
+  schedule:
+    - cron: '41 5 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: respaldo
+  cancel-in-progress: false
+
+jobs:
+  exportar:
+    name: exportar-produccion
+    # Solo desde main: el entorno respaldo-produccion solo admite main, así que un «Run workflow»
+    # desde otra rama falla sin leer la contraseña.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: respaldo-produccion
+    steps:
+      - name: Comprobar credenciales y llave
+        env:
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+          SUPABASE_POOLER_HOST: ${{ vars.SUPABASE_POOLER_HOST }}
+          AGE_RECIPIENT: ${{ vars.AGE_RECIPIENT }}
+        run: |
+          faltan=()
+          [ -n "$SUPABASE_DB_PASSWORD" ] || faltan+=(SUPABASE_DB_PASSWORD)
+          [ -n "$SUPABASE_PROJECT_REF" ] || faltan+=(SUPABASE_PROJECT_REF)
+          [ -n "$SUPABASE_POOLER_HOST" ] || faltan+=(SUPABASE_POOLER_HOST)
+          [ -n "$AGE_RECIPIENT" ] || faltan+=(AGE_RECIPIENT)
+          if [ "${#faltan[@]}" -gt 0 ]; then
+            echo "::error::Faltan en el entorno respaldo-produccion: ${faltan[*]}. No se exporta."
+            exit 1
+          fi
+          if ! printf '%s' "$SUPABASE_PROJECT_REF" | grep -Eq '^[a-z0-9]{20}$'; then
+            echo "::error::SUPABASE_PROJECT_REF no parece un identificador de proyecto (20 letras minúsculas y números)."
+            exit 1
+          fi
+          if ! printf '%s' "$SUPABASE_POOLER_HOST" | grep -Eq '^aws-[0-9]+-[a-z0-9-]+\.pooler\.supabase\.com$'; then
+            echo "::error::SUPABASE_POOLER_HOST debe ser el host del session pooler (aws-N-<región>.pooler.supabase.com)."
+            exit 1
+          fi
+          if ! printf '%s' "$AGE_RECIPIENT" | grep -Eq '^age1[0-9a-z]{58}$'; then
+            echo "::error::AGE_RECIPIENT no es una llave pública de age (age1… de 62 caracteres). Nunca pongas la privada (AGE-SECRET-KEY-…)."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Instalar age
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends age
+
+      # La contraseña va codificada en la URL y se oculta también codificada (GitHub solo enmascara el
+      # valor literal del secreto), como en migraciones.yml. `supabase db dump` corre pg_dump en Docker.
+      - name: Volcar, empaquetar y cifrar
+        id: volcado
+        env:
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+          SUPABASE_POOLER_HOST: ${{ vars.SUPABASE_POOLER_HOST }}
+          AGE_RECIPIENT: ${{ vars.AGE_RECIPIENT }}
+        run: |
+          set -euo pipefail
+          umask 077
+          clave=$(node -e 'process.stdout.write(encodeURIComponent(process.env.SUPABASE_DB_PASSWORD))')
+          echo "::add-mask::$clave"
+          url="postgresql://postgres.$SUPABASE_PROJECT_REF:$clave@$SUPABASE_POOLER_HOST:5432/postgres"
+          fecha="$(date -u +%Y-%m-%d)"
+          dir="$RUNNER_TEMP/respaldo-$fecha"
+          mkdir -p "$dir" salida
+          pnpm -s supabase db dump --db-url "$url" -f "$dir/roles.sql" --role-only > /dev/null
+          pnpm -s supabase db dump --db-url "$url" -f "$dir/schema.sql" > /dev/null
+          pnpm -s supabase db dump --db-url "$url" -f "$dir/data.sql" --use-copy --data-only > /dev/null
+          for f in roles schema data; do
+            if [ ! -s "$dir/$f.sql" ]; then
+              echo "::error::El volcado $f.sql salió vacío."
+              exit 1
+            fi
+          done
+          archivo="salida/respaldo-$fecha.tar.gz.age"
+          tar -C "$RUNNER_TEMP" -czf - "respaldo-$fecha" | age -r "$AGE_RECIPIENT" -o "$archivo"
+          {
+            echo "Respaldo cifrado de producción del $fecha (solo se abre con la llave privada de age)."
+            echo
+            for f in roles schema data; do
+              echo "- $f.sql: $(wc -c < "$dir/$f.sql") bytes"
+            done
+            echo "- $(basename "$archivo"): $(wc -c < "$archivo") bytes"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "fecha=$fecha" >> "$GITHUB_OUTPUT"
+
+      - name: Borrar lo que no está cifrado
+        if: always()
+        run: rm -rf "$RUNNER_TEMP"/respaldo-*
+
+      - name: Comprobar que solo sale el archivo cifrado
+        run: |
+          if [ "$(ls salida | wc -l)" != "1" ] || ! ls salida/*.age >/dev/null 2>&1; then
+            echo "::error::La carpeta de salida debe tener solo el .age."
+            ls -la salida
+            exit 1
+          fi
+          if ! head -c 21 salida/*.age | grep -q 'age-encryption.org/v1'; then
+            echo "::error::El archivo de salida no tiene la cabecera de age."
+            exit 1
+          fi
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: respaldo-produccion-${{ steps.volcado.outputs.fecha }}
+          path: salida/
+          retention-days: 90
+          if-no-files-found: error
