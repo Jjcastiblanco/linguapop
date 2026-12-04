@@ -468,6 +468,7 @@ describe('hablar', () => {
 });
 
 describe('la primera lección real de Saludos', () => {
+  // Recorre la lección entera por la interfaz: ~1 s sola y más de 5 s con la máquina cargada (Docker).
   it('se completa entera desde la interfaz con los seis tipos de ejercicio', async () => {
     const speak = ejercicio(SPEAK) as Extract<Exercise, { type: 'speak' }>;
     const { eventos } = await abrir(null, { oidos: [{ kind: 'heard', alternatives: [speak.en] }] });
@@ -508,5 +509,5 @@ describe('la primera lección real de Saludos', () => {
     expect(respuestas).toHaveLength(10);
     expect(respuestas.every((x) => (x.payload as { correct: boolean }).correct)).toBe(true);
     expect(eventos().filter((x) => x.type === 'session_completed@1')).toHaveLength(1);
-  });
+  }, 20_000);
 });
