@@ -159,6 +159,7 @@
     {
       "nova": "Good morning! How can I help you today?",
       "accepted": [
+        "more towels please",
         "can i have *",
         "could i have *",
         "can i get *",
@@ -167,7 +168,6 @@
         "could you *",
         "i need *",
         "i would like *",
-        "more towels please",
         "* towels",
         "* towel",
         "a taxi please",

@@ -133,10 +133,10 @@
     {
       "nova": "Welcome! What is the purpose of your visit?",
       "accepted": [
+        "i am a tourist",
         "i am here on *",
         "i am here for *",
         "i am on *",
-        "i am a tourist",
         "i am visiting *",
         "i am here to *",
         "on vacation",
