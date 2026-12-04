@@ -30,6 +30,11 @@ describe('proyecto Android (AD-16, AD-18, AD-24)', () => {
     expect(leer('android/app/build.gradle')).toContain('app.linguapop.mobile');
   });
 
+  it('no quedan archivos de la plantilla de Capacitor (com.getcapacitor.myapp)', () => {
+    const versionados = execSync('git ls-files android', { cwd: app, encoding: 'utf8' });
+    expect(versionados).not.toMatch(/com\/getcapacitor\/myapp/);
+  });
+
   it('el manifest declara el micrófono y la visibilidad de los servicios de voz', () => {
     const manifest = leer('android/app/src/main/AndroidManifest.xml');
     expect(manifest).toContain('android.permission.RECORD_AUDIO');
