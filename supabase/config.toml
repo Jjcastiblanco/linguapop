@@ -386,7 +386,8 @@ inspector_port = 8083
 deno_version = 2
 
 # Solo para el entorno local (`supabase start` y el CI): la función `nova` usa el proveedor falso y nunca llama a
-# Workers AI. En staging y producción los secretos los fija `.github/workflows/funciones.yml`.
+# Workers AI. `supabase secrets set` también sube esta sección a staging y producción, pero allí la función ignora el
+# proveedor falso (`providerFromEnv`); sus secretos reales los fija `.github/workflows/funciones.yml`.
 [edge_runtime.secrets]
 NOVA_PROVIDER = "fake"
 

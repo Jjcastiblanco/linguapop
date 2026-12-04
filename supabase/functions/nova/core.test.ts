@@ -289,6 +289,19 @@ describe('proveedor', () => {
 
   it('sin CF_ACCOUNT_ID o CF_API_TOKEN no hay proveedor', () => {
     expect(providerFromEnv(() => undefined)).toBeNull();
+    // En un proyecto alojado el falso nunca se usa: sin claves no hay proveedor, con claves es Workers AI.
+    const alojado = {
+      NOVA_PROVIDER: 'fake',
+      SUPABASE_URL: 'https://abcdefghijklmnopqrst.supabase.co',
+    };
+    expect(providerFromEnv((n) => (alojado as Record<string, string>)[n])).toBeNull();
+    const conClaves = { ...alojado, CF_ACCOUNT_ID: 'c', CF_API_TOKEN: 't' };
+    const real = providerFromEnv((n) => (conClaves as Record<string, string>)[n]);
+    expect(real).not.toBeNull();
+    expect(real).not.toBe(fakeProvider);
+    expect(
+      providerFromEnv((n) => ({ NOVA_PROVIDER: 'fake', SUPABASE_URL: 'http://kong:8000' })[n]),
+    ).toBe(fakeProvider);
     expect(providerFromEnv((n) => ({ CF_ACCOUNT_ID: 'cuenta' })[n])).toBeNull();
     expect(
       providerFromEnv((n) => ({ CF_API_TOKEN: 'token', NOVA_PROVIDER: 'otro' })[n]),
