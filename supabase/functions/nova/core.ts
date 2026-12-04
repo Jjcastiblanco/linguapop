@@ -24,6 +24,10 @@ export const TOPICS: Readonly<Record<string, string>> = {
   't-hablar-de-la-familia': 'talking about your family',
   't-hablar-del-trabajo': 'talking about work and jobs',
   't-planear-un-viaje': 'planning a trip',
+  't-aeropuerto-y-migracion':
+    'at the airport: check-in, luggage, boarding and passport control (purpose of the visit, length of stay, where you are staying)',
+  't-hotel-y-alojamiento':
+    'at a hotel: checking in with a reservation, asking reception for things, reporting a problem with the room and checking out',
 };
 
 /** Nivel estimado de la app (`estimatedLevel` del dominio) y cómo se le describe al modelo. */

@@ -1,0 +1,256 @@
+{
+  "id": "t-aeropuerto-y-migracion",
+  "unitId": "u-viajes",
+  "title": "Aeropuerto y migración",
+  "en": {
+    "title": "Airport and immigration"
+  },
+  "emoji": "🛂",
+  "intro": "Next, please! Today I'm the whole airport: check-in, gate and passport control. Busy day.",
+  "outro": "Welcome to the country! Enjoy your trip. And try the local snacks.",
+  "turns": [
+    {
+      "nova": "Good morning! Can I see your passport, please?",
+      "accepted": [
+        "here you are",
+        "here it is",
+        "here is my passport",
+        "this is my passport",
+        "my passport",
+        "sure",
+        "of course",
+        "yes",
+        "yes here *",
+        "sure here *",
+        "of course here *",
+        "here you go",
+        "sure here you go",
+        "of course here you go",
+        "heres *",
+        "yes heres *"
+      ],
+      "hint": "Di: \"Here you are.\"",
+      "en": {
+        "hint": "Say: \"Here you are.\""
+      },
+      "comment": "Thanks. Nice photo. Very serious face."
+    },
+    {
+      "nova": "Do you have any bags to check?",
+      "accepted": [
+        "yes one bag",
+        "one bag",
+        "two bags",
+        "one suitcase",
+        "yes one *",
+        "yes two *",
+        "yes i have *",
+        "i have *",
+        "yes this one",
+        "just this one",
+        "just *",
+        "only *",
+        "no",
+        "no i do not",
+        "no just *",
+        "no only *",
+        "yes",
+        "one",
+        "two",
+        "nope",
+        "no bags"
+      ],
+      "hint": "Di: \"Yes, one bag.\"",
+      "en": {
+        "hint": "Say: \"Yes, one bag.\""
+      },
+      "comment": "Got it. Bags or no bags, you are ready to fly."
+    },
+    {
+      "nova": "Window or aisle seat?",
+      "accepted": [
+        "a window seat",
+        "an aisle seat",
+        "window",
+        "aisle",
+        "the window",
+        "the aisle",
+        "window please",
+        "aisle please",
+        "i would like *",
+        "i want *",
+        "i prefer *",
+        "can i have *",
+        "* please",
+        "i do not mind",
+        "any seat",
+        "it does not matter",
+        "does not matter",
+        "* is fine",
+        "either"
+      ],
+      "hint": "Di: \"A window seat, please.\"",
+      "en": {
+        "hint": "Say: \"A window seat, please.\""
+      },
+      "comment": "Done. Your seat is ready. Nap mode: on."
+    },
+    {
+      "nova": "Here is your boarding pass. Do you have any questions?",
+      "accepted": [
+        "what time is boarding",
+        "what time do we board",
+        "what time *",
+        "when is boarding",
+        "when do we board",
+        "when is *",
+        "where is the gate",
+        "where is my gate",
+        "where is gate *",
+        "where is *",
+        "which gate *",
+        "is the flight on time",
+        "is it on time",
+        "no thank you",
+        "no thanks",
+        "no",
+        "which gate",
+        "what gate *",
+        "what is the gate *",
+        "how long *",
+        "is it *",
+        "is the flight *",
+        "wheres *",
+        "whens *"
+      ],
+      "hint": "Di: \"What time is boarding?\"",
+      "en": {
+        "hint": "Say: \"What time is boarding?\""
+      },
+      "comment": "Boarding is at nine, gate twelve. Do not get lost in the duty free."
+    },
+    {
+      "nova": "Welcome! What is the purpose of your visit?",
+      "accepted": [
+        "i am here on *",
+        "i am here for *",
+        "i am on *",
+        "i am a tourist",
+        "i am visiting *",
+        "i am here to *",
+        "on vacation",
+        "on holiday",
+        "vacation",
+        "holiday",
+        "for vacation",
+        "tourism",
+        "for tourism",
+        "business",
+        "for business",
+        "for work",
+        "work",
+        "to visit *",
+        "to see *",
+        "to study",
+        "study",
+        "for *",
+        "pleasure",
+        "sightseeing",
+        "visiting *",
+        "family *"
+      ],
+      "hint": "Di: \"I am here on vacation.\"",
+      "en": {
+        "hint": "Say: \"I am here on vacation.\""
+      },
+      "comment": "Great. Have fun, and try to rest a little too."
+    },
+    {
+      "nova": "How long are you staying?",
+      "accepted": [
+        "for * weeks",
+        "for * days",
+        "for a week",
+        "for a month",
+        "for * months",
+        "* weeks",
+        "* days",
+        "* week",
+        "* month",
+        "a week",
+        "one week",
+        "a month",
+        "a weekend",
+        "i am staying *",
+        "i will stay *",
+        "i stay *",
+        "until *",
+        "* nights",
+        "* night",
+        "for * nights"
+      ],
+      "hint": "Di: \"For two weeks.\"",
+      "en": {
+        "hint": "Say: \"For two weeks.\""
+      },
+      "comment": "Perfect. Enough time to try all the food."
+    },
+    {
+      "nova": "Where are you staying?",
+      "accepted": [
+        "at a hotel",
+        "in a hotel",
+        "at the *",
+        "at a *",
+        "in a *",
+        "at my *",
+        "with my *",
+        "with friends",
+        "with family",
+        "i am staying at *",
+        "i am staying in *",
+        "i am staying with *",
+        "i stay at *",
+        "i stay in *",
+        "a hotel",
+        "hotel",
+        "the * hotel",
+        "in *",
+        "at *",
+        "near *",
+        "downtown"
+      ],
+      "hint": "Di: \"At a hotel near the beach.\"",
+      "en": {
+        "hint": "Say: \"At a hotel near the beach.\""
+      },
+      "comment": "Nice. I hope it has a pool."
+    },
+    {
+      "nova": "Do you have anything to declare?",
+      "accepted": [
+        "no nothing to declare",
+        "nothing to declare",
+        "i have nothing to declare",
+        "no i have nothing",
+        "no nothing",
+        "nothing",
+        "no i do not",
+        "no i do not have *",
+        "no thank you",
+        "no sir",
+        "no",
+        "just *",
+        "only *",
+        "yes i have *",
+        "yes *",
+        "nope"
+      ],
+      "hint": "Di: \"No, nothing to declare.\"",
+      "en": {
+        "hint": "Say: \"No, nothing to declare.\""
+      },
+      "comment": "Great. Stamp, stamp. You are in!"
+    }
+  ]
+}

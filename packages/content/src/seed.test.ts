@@ -102,9 +102,17 @@ describe('semilla: unidades', () => {
 });
 
 describe('semilla: temas de Nova', () => {
-  it('son 5, uno por unidad, con 8 turnos y respuestas aceptadas', () => {
-    expect(seedDialogues).toHaveLength(5);
-    expect(seedDialogues.map((d) => d.unitId)).toEqual(UNIDADES);
+  it('son 7, en el orden del camino, con 8 turnos y respuestas aceptadas', () => {
+    expect(seedDialogues.map((d) => d.id)).toEqual([
+      't-presentarse',
+      't-pedir-comida',
+      't-hablar-de-la-familia',
+      't-planear-un-viaje',
+      't-aeropuerto-y-migracion',
+      't-hotel-y-alojamiento',
+      't-hablar-del-trabajo',
+    ]);
+    expect([...new Set(seedDialogues.map((d) => d.unitId))]).toEqual(UNIDADES);
     for (const d of seedDialogues) {
       expect(d.turns).toHaveLength(8);
       for (const t of d.turns) expect(t.accepted.length).toBeGreaterThan(0);

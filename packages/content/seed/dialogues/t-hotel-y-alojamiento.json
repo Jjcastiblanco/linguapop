@@ -1,0 +1,263 @@
+{
+  "id": "t-hotel-y-alojamiento",
+  "unitId": "u-viajes",
+  "title": "Hotel y alojamiento",
+  "en": {
+    "title": "Hotel and accommodation"
+  },
+  "emoji": "🏨",
+  "intro": "Welcome to Hotel Nova! Five stars. Okay, three. I'm at the front desk.",
+  "outro": "Thanks for staying with us. Come back soon. The towels stay here, though!",
+  "turns": [
+    {
+      "nova": "Good evening! Do you have a reservation?",
+      "accepted": [
+        "yes i have a reservation",
+        "i have a reservation",
+        "yes i do",
+        "yes",
+        "yes please",
+        "yes under *",
+        "yes it is under *",
+        "it is under *",
+        "a reservation for *",
+        "yes for *",
+        "yes my name is *",
+        "yes i booked *",
+        "i booked *",
+        "i have a booking",
+        "no",
+        "no i do not",
+        "the name is *",
+        "yes the name is *",
+        "my name is *"
+      ],
+      "hint": "Di: \"Yes, I have a reservation.\"",
+      "en": {
+        "hint": "Say: \"Yes, I have a reservation.\""
+      },
+      "comment": "Let me check… Good news: we have a room for you."
+    },
+    {
+      "nova": "How many nights are you staying?",
+      "accepted": [
+        "* nights",
+        "* night",
+        "for * nights",
+        "for * night",
+        "one night",
+        "just one night",
+        "a week",
+        "for a week",
+        "* weeks",
+        "for * weeks",
+        "i am staying *",
+        "i will stay *",
+        "until *",
+        "two",
+        "three",
+        "four",
+        "just *",
+        "only *"
+      ],
+      "hint": "Di: \"Three nights.\"",
+      "en": {
+        "hint": "Say: \"Three nights.\""
+      },
+      "comment": "Lovely. I am already counting the breakfasts."
+    },
+    {
+      "nova": "Can I see your passport or ID, please?",
+      "accepted": [
+        "here you are",
+        "here it is",
+        "here is my passport",
+        "here is my id",
+        "this is my *",
+        "sure",
+        "of course",
+        "yes",
+        "yes here *",
+        "sure here *",
+        "of course here *",
+        "here you go",
+        "sure here you go",
+        "of course here you go",
+        "heres *",
+        "yes heres *"
+      ],
+      "hint": "Di: \"Sure, here you are.\"",
+      "en": {
+        "hint": "Say: \"Sure, here you are.\""
+      },
+      "comment": "Thank you. Your photo is better than mine."
+    },
+    {
+      "nova": "Here is your key. Room 305. Anything else?",
+      "accepted": [
+        "what is the wifi password",
+        "what is the password",
+        "* wifi *",
+        "* wifi",
+        "* password",
+        "what time is breakfast",
+        "what time is *",
+        "when is breakfast",
+        "where is *",
+        "is there *",
+        "do you have *",
+        "can i have *",
+        "can i get *",
+        "could i have *",
+        "i need *",
+        "i would like *",
+        "no thank you",
+        "no thanks",
+        "no that is all",
+        "that is all",
+        "no",
+        "is breakfast *",
+        "is * included",
+        "when is *",
+        "thank you",
+        "thanks",
+        "no that is it",
+        "wheres *",
+        "whens *"
+      ],
+      "hint": "Di: \"What is the wifi password?\"",
+      "en": {
+        "hint": "Say: \"What is the wifi password?\""
+      },
+      "comment": "Sure! It is all on this little card. And no, the wifi password is not 'password'."
+    },
+    {
+      "nova": "Hello, reception. What is the problem with your room?",
+      "accepted": [
+        "there is no hot water",
+        "there is no *",
+        "* no hot water",
+        "the shower does not work",
+        "the * does not work",
+        "the * is not working",
+        "the * is broken",
+        "* does not work",
+        "* is not working",
+        "* is broken",
+        "* is dirty",
+        "* is very noisy",
+        "it is too *",
+        "i have a problem *",
+        "there is a problem *",
+        "i do not have *",
+        "i need *",
+        "there is a problem",
+        "* is too *"
+      ],
+      "hint": "Di: \"There is no hot water.\"",
+      "en": {
+        "hint": "Say: \"There is no hot water.\""
+      },
+      "comment": "Oh no! Someone is on the way. With tools, not a bucket."
+    },
+    {
+      "nova": "Good morning! How can I help you today?",
+      "accepted": [
+        "can i have *",
+        "could i have *",
+        "can i get *",
+        "can you *",
+        "could you *",
+        "i need *",
+        "i would like *",
+        "more towels please",
+        "* towels",
+        "* towel",
+        "a taxi please",
+        "* taxi",
+        "where is *",
+        "what time is *",
+        "is there *",
+        "do you have *",
+        "* please",
+        "i lost *",
+        "my * does not work",
+        "can i *",
+        "wheres *"
+      ],
+      "hint": "Di: \"Can I have more towels, please?\"",
+      "en": {
+        "hint": "Say: \"Can I have more towels, please?\""
+      },
+      "comment": "Of course. Right away. Five-star service!"
+    },
+    {
+      "nova": "Are you checking out today?",
+      "accepted": [
+        "yes i would like to check out",
+        "i would like to check out",
+        "i want to check out",
+        "yes i am checking out",
+        "yes i am",
+        "yes",
+        "yes please",
+        "yes here is the key",
+        "here is the key",
+        "here is my key",
+        "yes here *",
+        "check out please",
+        "no",
+        "not today",
+        "no tomorrow",
+        "tomorrow",
+        "yeah",
+        "no i am leaving *",
+        "no i am staying *",
+        "i am leaving *",
+        "heres *",
+        "yes heres *"
+      ],
+      "hint": "Di: \"Yes, I would like to check out.\"",
+      "en": {
+        "hint": "Say: \"Yes, I would like to check out.\""
+      },
+      "comment": "Okay. Did you take the robe? Just checking."
+    },
+    {
+      "nova": "How was your stay?",
+      "accepted": [
+        "it was great",
+        "it was *",
+        "great",
+        "very good",
+        "good",
+        "excellent",
+        "perfect",
+        "wonderful",
+        "very nice",
+        "nice",
+        "i loved it",
+        "i liked it",
+        "i love *",
+        "i liked *",
+        "thank you *",
+        "great thank you",
+        "not bad",
+        "amazing",
+        "lovely",
+        "fantastic",
+        "awesome",
+        "okay",
+        "ok",
+        "fine *",
+        "very *",
+        "i had *"
+      ],
+      "hint": "Di: \"It was great, thank you.\"",
+      "en": {
+        "hint": "Say: \"It was great, thank you.\""
+      },
+      "comment": "Aww, thanks. Five stars for you too."
+    }
+  ]
+}
