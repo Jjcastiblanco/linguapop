@@ -17,7 +17,7 @@
     "db:stop": "supabase stop",
     "db:reset": "supabase db reset",
     "db:test": "supabase test db",
-    "db:test:auth": "sh -c 'eval \"$(supabase status -o env)\" && SUPABASE_TEST_URL=$API_URL SUPABASE_TEST_ANON_KEY=$ANON_KEY vitest run integration'",
+    "db:test:auth": "sh -c 'eval \"$(supabase status -o env)\" && SUPABASE_TEST_URL=$API_URL SUPABASE_TEST_ANON_KEY=$ANON_KEY SUPABASE_TEST_SERVICE_KEY=$SERVICE_ROLE_KEY vitest run --no-file-parallelism integration'",
     "audio:generar": "node scripts/generar-audio.mjs",
     "verificar:alta": "node scripts/verificar-alta-segura.mjs",
     "contenido": "node --import ./scripts/lib/registrar.mjs scripts/publicar-contenido.mjs"
