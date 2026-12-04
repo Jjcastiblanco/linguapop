@@ -1,5 +1,11 @@
 import { createClient } from '@supabase/supabase-js';
-import type { Auth, ContentRemote, LeagueRemote, ProgressRemote } from '@linguapop/domain';
+import type {
+  Auth,
+  ContentRemote,
+  DialogueAgent,
+  LeagueRemote,
+  ProgressRemote,
+} from '@linguapop/domain';
 import {
   createSupabaseAuth,
   unavailableAuth,
@@ -13,6 +19,11 @@ import {
   unavailableContentRemote,
   type ContentClientLike,
 } from './supabase-content-remote';
+import {
+  createSupabaseDialogueAgent,
+  unavailableDialogueAgent,
+  type FunctionsClientLike,
+} from './supabase-dialogue-agent';
 import {
   createSupabaseLeagueRemote,
   unavailableLeagueRemote,
@@ -39,6 +50,7 @@ export function createSupabaseServices(
   progressRemote: ProgressRemote;
   contentRemote: ContentRemote;
   leagueRemote: LeagueRemote;
+  dialogueAgent: DialogueAgent;
 } {
   if (!url || !anonKey) {
     return {
@@ -46,6 +58,7 @@ export function createSupabaseServices(
       progressRemote: unavailableRemote,
       contentRemote: unavailableContentRemote,
       leagueRemote: unavailableLeagueRemote,
+      dialogueAgent: unavailableDialogueAgent,
     };
   }
   const googleOption: GoogleOption | undefined = nativeGoogle
@@ -71,5 +84,6 @@ export function createSupabaseServices(
     progressRemote: createSupabaseProgressRemote(client as unknown as EventsClientLike),
     contentRemote: createSupabaseContentRemote(client as unknown as ContentClientLike),
     leagueRemote: createSupabaseLeagueRemote(client as unknown as LeagueClientLike),
+    dialogueAgent: createSupabaseDialogueAgent(client as unknown as FunctionsClientLike),
   };
 }

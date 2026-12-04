@@ -1,9 +1,17 @@
 // @vitest-environment jsdom
 import { seedCourse, type Course, type DialogueTopic } from '@linguapop/content';
-import type { ListenResult, PendingEvent, Speech } from '@linguapop/domain';
+import type {
+  Account,
+  Auth,
+  DialogueAgent,
+  ListenResult,
+  PendingEvent,
+  Speech,
+} from '@linguapop/domain';
 import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { CompositionOverrides } from '../../composition';
 import { RING_MS } from '../../stores';
 import { crearServicios, memoria, relojFalso, renderApp } from '../../test/helpers';
 
@@ -85,6 +93,7 @@ async function abrir(opts: {
   guion?: ListenResult[];
   caps?: { canSpeak: boolean; canListen: boolean };
   retener?: string;
+  extra?: CompositionOverrides;
 }) {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
   const voz = vozFalsa(opts.guion ?? [], opts.caps, opts.retener);
@@ -94,6 +103,7 @@ async function abrir(opts: {
     clock,
     course: curso,
     speech: voz.speech,
+    ...opts.extra,
   });
   const previos: PendingEvent[] = [
     ...(opts.plan ? [{ type: 'settings_changed@1', payload: { plan: opts.plan } } as const] : []),
@@ -367,5 +377,86 @@ describe('con el modo inmersión', () => {
     expect(voz.dichas.some((d) => d.text === "Okay, here's a hint. Try saying: My name is")).toBe(
       true,
     );
+  });
+});
+
+describe('conversación libre con Nova (épica 14)', () => {
+  const ANA: Account = { id: 'u1', email: 'ana@prueba.test' };
+  const authCon = (cuenta: Account | null): Auth => ({
+    available: () => true,
+    account: () => cuenta,
+    subscribe: () => () => undefined,
+    signUp: vi.fn(),
+    signIn: vi.fn(),
+    signOut: vi.fn(),
+    googleAvailable: () => false,
+    signInWithGoogle: vi.fn(),
+    deleteAccount: vi.fn(),
+  });
+  const agenteFalso = () => {
+    const reply = vi.fn<DialogueAgent['reply']>(async () => ({
+      text: 'Nice! Where do you live?',
+      remaining: 19,
+    }));
+    return { reply };
+  };
+  const completa = () => [oyo('my name is ana'), oyo('i am fine'), oyo('i am from spain')];
+  const BOTON = 'Seguir hablando con Nova';
+
+  async function terminar(extra: CompositionOverrides, guion = completa()) {
+    const colgar = guion.length === 0; // la voz falsa consume el guion
+    const ctx = await abrir({ antes: SALUDOS_HECHO, guion, extra });
+    await llamar(ctx);
+    if (colgar) await ctx.user.click(screen.getByRole('button', { name: 'Colgar' }));
+    await ver(() => screen.getByRole('heading', { name: 'Llamada terminada' }));
+    return ctx;
+  }
+
+  it('con cuenta y la IA encendida, el resumen ofrece seguir y Nova contesta sin dar XP', async () => {
+    const agente = agenteFalso();
+    const ctx = await terminar({ auth: authCon(ANA), novaIa: true, dialogueAgent: agente });
+    const eventosAntes = ctx.services.progress.getState().events.length;
+    const xpAntes = progreso(ctx).xp;
+
+    await ctx.user.click(screen.getByRole('button', { name: new RegExp(BOTON) }));
+    expect(
+      screen.getByRole('heading', { name: 'Conversación libre con Nova' }),
+    ).toBeInTheDocument();
+    await ctx.user.type(
+      screen.getByRole('textbox', { name: 'Escribe tu respuesta en inglés…' }),
+      'i live in bogota',
+    );
+    await ctx.user.click(screen.getByRole('button', { name: 'Enviar' }));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
+
+    const log = screen.getByTestId('free-talk-log');
+    expect(within(log).getByText('i live in bogota')).toBeInTheDocument();
+    expect(within(log).getByText('Nice! Where do you live?')).toBeInTheDocument();
+    expect(agente.reply).toHaveBeenCalledWith({
+      topicId: 't-uno',
+      level: 'a1-progress',
+      history: [],
+      userText: 'i live in bogota',
+    });
+    expect(ctx.services.progress.getState().events).toHaveLength(eventosAntes);
+    expect(progreso(ctx).xp).toBe(xpAntes);
+
+    await ctx.user.click(screen.getByRole('button', { name: 'Terminar' }));
+    expect(screen.getByRole('heading', { name: 'Llamada terminada' })).toBeInTheDocument();
+  });
+
+  it('sin la IA encendida (producción) el botón no aparece', async () => {
+    await terminar({ auth: authCon(ANA), novaIa: false, dialogueAgent: agenteFalso() });
+    expect(screen.queryByRole('button', { name: new RegExp(BOTON) })).not.toBeInTheDocument();
+  });
+
+  it('sin cuenta el botón no aparece', async () => {
+    await terminar({ auth: authCon(null), novaIa: true, dialogueAgent: agenteFalso() });
+    expect(screen.queryByRole('button', { name: new RegExp(BOTON) })).not.toBeInTheDocument();
+  });
+
+  it('si se colgó antes de terminar el guion el botón no aparece', async () => {
+    await terminar({ auth: authCon(ANA), novaIa: true, dialogueAgent: agenteFalso() }, []);
+    expect(screen.queryByRole('button', { name: new RegExp(BOTON) })).not.toBeInTheDocument();
   });
 });

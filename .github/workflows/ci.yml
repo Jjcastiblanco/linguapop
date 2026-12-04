@@ -43,8 +43,9 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # El edge runtime sirve la función `nova` con el proveedor falso (`supabase/config.toml`).
       - name: Arrancar solo lo necesario de Supabase
-        run: pnpm exec supabase start -x realtime,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+        run: pnpm exec supabase start -x realtime,imgproxy,mailpit,postgres-meta,studio,logflare,vector,supavisor
       - run: pnpm db:test
       - name: Cuentas contra la base local
         run: pnpm db:test:auth

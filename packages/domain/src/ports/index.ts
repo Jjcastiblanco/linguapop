@@ -9,7 +9,8 @@ export type {
 export type { Clock } from './clock';
 export type { ContentRemote, ContentSnapshot } from './content-remote';
 export type { ContentSource } from './content-source';
-export type { DialogueAgent, DialogueMessage } from './dialogue-agent';
+export type { DialogueAgent, DialogueFailure, DialogueMessage } from './dialogue-agent';
+export { DialogueAgentError } from './dialogue-agent';
 export type { LeagueRemote, LeagueStanding } from './league-remote';
 export type { LocalStore } from './local-store';
 export type { ProgressRemote, PullResult, PushOutcome } from './progress-remote';

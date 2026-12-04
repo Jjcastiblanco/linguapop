@@ -56,7 +56,7 @@ const contenido: ContentSource = {
       achievements: [],
     }) as unknown as Course,
 };
-const agente: DialogueAgent = { reply: async () => ({ text: 'Hello!' }) };
+const agente: DialogueAgent = { reply: async () => ({ text: 'Hello!', remaining: 19 }) };
 
 describe('puertos del dominio', () => {
   it('el reloj y el azar son inyectables', () => {
@@ -95,6 +95,9 @@ describe('puertos del dominio', () => {
     sonido.play('ok');
     expect(sonidos).toEqual(['ok']);
     expect((await contenido.load()).from).toBe('es');
-    expect((await agente.reply({ topicId: 't', history: [], userText: 'hi' })).text).toBe('Hello!');
+    expect(await agente.reply({ topicId: 't', level: 'a1', history: [], userText: 'hi' })).toEqual({
+      text: 'Hello!',
+      remaining: 19,
+    });
   });
 });
