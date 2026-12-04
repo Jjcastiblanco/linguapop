@@ -59,6 +59,8 @@ jobs:
           VITE_SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
           VITE_GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
           VITE_TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
+          # `NOVA_IA=on` ofrece la conversación libre con Nova; la clave del proveedor nunca va al APK.
+          VITE_NOVA_IA: ${{ vars.NOVA_IA }}
       - name: Comprobar que cap sync no deja cambios sin commitear
         run: |
           if [ -n "$(git status --porcelain apps/app/android)" ]; then

@@ -5,6 +5,7 @@ import type {
   Clock,
   ContentRemote,
   ContentSource,
+  DialogueAgent,
   LeagueRemote,
   ProgressRemote,
   Random,
@@ -49,6 +50,10 @@ export type Composition = {
   progressRemote: ProgressRemote;
   /** La liga semanal real; sin Supabase configurado la pantalla usa la simulada. */
   leagueRemote: LeagueRemote;
+  /** Conversación libre con Nova por la función `nova`; sin Supabase configurado no está disponible. */
+  dialogueAgent: DialogueAgent;
+  /** Ofrecer «Seguir hablando con Nova» al terminar un tema (`VITE_NOVA_IA=on`, hoy solo en staging). */
+  novaIa: boolean;
   /** Estructura del contenido que el pliegue de eventos necesita. */
   progressContext: ProgressContext;
   /** Zona horaria del dispositivo, para decidir qué es "hoy". */
@@ -76,6 +81,8 @@ export type CompositionOverrides = Partial<
     | 'captchaSiteKey'
     | 'progressRemote'
     | 'leagueRemote'
+    | 'dialogueAgent'
+    | 'novaIa'
     | 'store'
     | 'contentVersion'
   >
@@ -97,7 +104,7 @@ export function createComposition(overrides: CompositionOverrides = {}): Composi
   const course = overrides.course ?? seedCourse;
   // Un solo cliente de Supabase para las cuentas, la copia del progreso y la liga; solo se crea si hace falta.
   const supabase =
-    overrides.auth && overrides.progressRemote && overrides.leagueRemote
+    overrides.auth && overrides.progressRemote && overrides.leagueRemote && overrides.dialogueAgent
       ? null
       : createSupabaseServices({
           url: import.meta.env.VITE_SUPABASE_URL,
@@ -124,6 +131,8 @@ export function createComposition(overrides: CompositionOverrides = {}): Composi
         : import.meta.env.VITE_TURNSTILE_SITE_KEY || null,
     progressRemote: overrides.progressRemote ?? supabase!.progressRemote,
     leagueRemote: overrides.leagueRemote ?? supabase!.leagueRemote,
+    dialogueAgent: overrides.dialogueAgent ?? supabase!.dialogueAgent,
+    novaIa: overrides.novaIa ?? import.meta.env.VITE_NOVA_IA === 'on',
     progressContext: { units, achievements: course.achievements },
     timeZone: overrides.timeZone ?? deviceTimeZone(),
     contentVersion: overrides.contentVersion ?? 0,
@@ -169,6 +178,7 @@ export async function composeWithContent(
     auth: supabase.auth,
     progressRemote: supabase.progressRemote,
     leagueRemote: supabase.leagueRemote,
+    dialogueAgent: supabase.dialogueAgent,
     ...overrides,
     store,
     course,

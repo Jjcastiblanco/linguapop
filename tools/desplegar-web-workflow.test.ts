@@ -61,7 +61,7 @@ describe('despliegue de la web (staging y producción)', () => {
     expect(pasos[guardia]!.run).toContain('exit 1');
   });
 
-  it('la construcción lee la base, la clave y Turnstile de las variables, no de secretos', () => {
+  it('la construcción lee la base, la clave, Turnstile y Nova con IA de las variables, no de secretos', () => {
     const construir = reusable.flujo.jobs.deploy!.steps!.find((p) =>
       p.run?.includes('@linguapop/app build'),
     )!;
@@ -69,6 +69,7 @@ describe('despliegue de la web (staging y producción)', () => {
       VITE_SUPABASE_URL: '${{ vars.SUPABASE_URL }}',
       VITE_SUPABASE_ANON_KEY: '${{ vars.SUPABASE_ANON_KEY }}',
       VITE_TURNSTILE_SITE_KEY: '${{ vars.TURNSTILE_SITE_KEY }}',
+      VITE_NOVA_IA: '${{ vars.NOVA_IA }}',
     });
   });
 

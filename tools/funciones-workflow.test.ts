@@ -1,0 +1,134 @@
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { load } from 'js-yaml';
+import { describe, expect, it } from 'vitest';
+
+type Paso = { name?: string; env?: Record<string, string>; run?: string; if?: string };
+type Flujo = {
+  on: { push?: { branches?: string[]; paths?: string[] }; workflow_dispatch?: unknown };
+  jobs: Record<string, { environment?: string; steps: Paso[] }>;
+};
+
+const RAIZ = resolve(import.meta.dirname, '..');
+const texto = readFileSync(join(RAIZ, '.github/workflows/funciones.yml'), 'utf8');
+const flujo = load(texto) as Flujo;
+const pasos = flujo.jobs.publicar!.steps;
+const paso = (nombre: string) => pasos.find((p) => p.name === nombre)!;
+
+/** Corre el guion de un paso con bash y estas variables; devuelve código, salida y lo escrito en GITHUB_OUTPUT. */
+function correr(guion: string, env: Record<string, string>) {
+  const salidaGh = join(mkdtempSync(join(tmpdir(), 'funciones-')), 'output');
+  try {
+    const salida = execFileSync('bash', ['-e', '-c', `touch "$GITHUB_OUTPUT"; ${guion}`], {
+      env: { PATH: process.env.PATH ?? '', GITHUB_OUTPUT: salidaGh, ...env },
+      encoding: 'utf8',
+    });
+    return { codigo: 0, salida, outputs: readFileSync(salidaGh, 'utf8') };
+  } catch (e) {
+    const err = e as { status: number; stdout: string };
+    return { codigo: err.status, salida: err.stdout, outputs: '' };
+  }
+}
+
+describe('publicación de las funciones de Supabase (épica 14)', () => {
+  it('staging en cada cambio de funciones en main; producción solo a mano', () => {
+    expect(flujo.on.push?.branches).toEqual(['main']);
+    expect(flujo.on.push?.paths).toContain('supabase/functions/**');
+    expect(flujo.on.push?.paths).toContain('supabase/config.toml');
+    expect(flujo.on).toHaveProperty('workflow_dispatch');
+    expect(flujo.jobs.publicar!.environment).toBe(
+      "${{ github.event.inputs.entorno || 'staging' }}",
+    );
+  });
+
+  it('fija los secretos de Cloudflare desde un archivo temporal y publica nova', () => {
+    const secretos = paso('Fijar los secretos del proveedor');
+    expect(secretos.env).toMatchObject({
+      CF_API_TOKEN: '${{ secrets.CF_API_TOKEN }}',
+      CF_ACCOUNT_ID: '${{ vars.CF_ACCOUNT_ID }}',
+    });
+    expect(secretos.run).toContain(
+      'supabase secrets set --project-ref "$SUPABASE_PROJECT_REF" --env-file',
+    );
+    expect(secretos.run).toContain('umask 077');
+    expect(secretos.run).not.toMatch(/NOVA_PROVIDER/);
+    expect(paso('Publicar la función nova').run).toContain('supabase functions deploy nova');
+  });
+
+  it('ningún guion interpola secretos ni variables: llegan por el entorno del paso', () => {
+    expect(texto).not.toMatch(/run:[^\n]*\$\{\{/);
+    for (const p of pasos) expect(p.run ?? '', p.name).not.toMatch(/\$\{\{/);
+  });
+
+  it('el token de Cloudflare solo llega a los pasos de credenciales y de secretos', () => {
+    const conToken = pasos.filter((p) => p.env?.CF_API_TOKEN).map((p) => p.name);
+    expect(conToken).toEqual(['Comprobar credenciales', 'Fijar los secretos del proveedor']);
+  });
+
+  describe('comprobación de credenciales', () => {
+    const guion = paso('Comprobar credenciales').run!;
+    const buenas = {
+      SUPABASE_ACCESS_TOKEN: 'token',
+      SUPABASE_PROJECT_REF: 'bpctazsycowgtwppzxnx',
+      CF_API_TOKEN: 'cf',
+      CF_ACCOUNT_ID: 'cuenta',
+    };
+
+    it('con todo sigue y fija el proveedor', () => {
+      const r = correr(guion, buenas);
+      expect(r.codigo).toBe(0);
+      expect(r.outputs).toContain('listas=true');
+      expect(r.outputs).toContain('proveedor=true');
+    });
+
+    it.each(['SUPABASE_ACCESS_TOKEN', 'SUPABASE_PROJECT_REF'])(
+      'sin %s avisa y no publica, sin fallar',
+      (falta) => {
+        const r = correr(guion, { ...buenas, [falta]: '' });
+        expect(r.codigo).toBe(0);
+        expect(r.salida).toContain('::warning::');
+        expect(r.outputs).toContain('listas=false');
+      },
+    );
+
+    it.each(['CF_API_TOKEN', 'CF_ACCOUNT_ID'])('sin %s avisa y publica sin proveedor', (falta) => {
+      const r = correr(guion, { ...buenas, [falta]: '' });
+      expect(r.codigo).toBe(0);
+      expect(r.salida).toContain('::warning::');
+      expect(r.outputs).toContain('listas=true');
+      expect(r.outputs).toContain('proveedor=false');
+    });
+
+    it('rechaza un identificador de proyecto con otra forma', () => {
+      const r = correr(guion, { ...buenas, SUPABASE_PROJECT_REF: 'https://x.supabase.co' });
+      expect(r.codigo).not.toBe(0);
+      expect(r.salida).toContain('::error::SUPABASE_PROJECT_REF');
+    });
+  });
+});
+
+describe('la clave de Cloudflare de Nova nunca llega a la app', () => {
+  function archivos(dir: string): string[] {
+    return readdirSync(dir).flatMap((nombre) => {
+      const ruta = join(dir, nombre);
+      if (nombre === 'node_modules') return [];
+      return statSync(ruta).isDirectory() ? archivos(ruta) : [ruta];
+    });
+  }
+
+  it('apps/app/src no la menciona', () => {
+    for (const ruta of archivos(join(RAIZ, 'apps/app/src'))) {
+      expect(readFileSync(ruta, 'utf8'), ruta).not.toMatch(/CF_API_TOKEN|CF_ACCOUNT_ID/);
+    }
+  });
+
+  it.each(['desplegar-web.yml', 'android.yml', 'android-version.yml'])(
+    '%s no la pasa a la construcción',
+    (nombre) => {
+      const flujoApp = readFileSync(join(RAIZ, '.github/workflows', nombre), 'utf8');
+      expect(flujoApp).not.toMatch(/CF_API_TOKEN|CF_ACCOUNT_ID/);
+    },
+  );
+});

@@ -9,4 +9,6 @@ interface ImportMetaEnv {
   readonly VITE_GOOGLE_WEB_CLIENT_ID?: string;
   /** Clave del sitio de Cloudflare Turnstile (pública); sin ella el alta y el acceso con correo no piden captcha. El secreto vive solo en Supabase. */
   readonly VITE_TURNSTILE_SITE_KEY?: string;
+  /** `on` ofrece «Seguir hablando con Nova» al terminar un tema (hoy solo en staging). La clave del proveedor nunca llega aquí. */
+  readonly VITE_NOVA_IA?: string;
 }

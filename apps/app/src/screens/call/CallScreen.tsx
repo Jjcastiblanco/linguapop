@@ -1,16 +1,18 @@
 import {
   currentUnitId,
+  estimatedLevel,
   isNovaUnlocked,
   type FluencyLabel,
   type CallState,
 } from '@linguapop/domain';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useBlocker, useNavigate } from 'react-router';
-import { useCall, useProgress, useServices, useUi } from '../../composition/context';
+import { useAccount, useCall, useProgress, useServices, useUi } from '../../composition/context';
 import { localized, t, type TextKey } from '../../i18n';
 import { Fox, Nova } from '../../mascots';
 import { Modal } from '../../ui/Modal';
 import styles from './CallScreen.module.css';
+import { FreeTalk } from './FreeTalk';
 
 const LABELS: Record<FluencyLabel, TextKey> = {
   excellent: 'call.fluency.excellent',
@@ -31,6 +33,8 @@ export function CallScreen() {
   const progress = useProgress((s) => s.progress);
   const call = useCall((s) => s.call);
   const talking = useCall((s) => s.talking);
+  const account = useAccount();
+  const [freeTalk, setFreeTalk] = useState(false);
   const navigate = useNavigate();
   const { units, dialogues } = composition.course;
 
@@ -127,11 +131,24 @@ export function CallScreen() {
     );
   }
   if (call.phase === 'ended' && call.summary && !talking) {
+    if (freeTalk) {
+      return (
+        <FreeTalk
+          topicId={call.topic.id}
+          topicTitle={localized(call.topic.title, call.topic.en?.title)}
+          level={estimatedLevel(units, progress.lessonsDone)}
+          onClose={() => setFreeTalk(false)}
+        />
+      );
+    }
+    // La conversación libre con IA llega después de terminar el guion, solo con cuenta (épica 14).
+    const canFreeTalk = composition.novaIa && account !== null && call.summary.completed;
     return (
       <Summary
         summary={call.summary}
         onBack={() => navigate('/aprender')}
         onAgain={() => callStore.getState().reset()}
+        onFreeTalk={canFreeTalk ? () => setFreeTalk(true) : undefined}
       />
     );
   }
@@ -346,10 +363,12 @@ function Summary({
   summary,
   onBack,
   onAgain,
+  onFreeTalk,
 }: {
   summary: NonNullable<CallState['summary']>;
   onBack: () => void;
   onAgain: () => void;
+  onFreeTalk?: () => void;
 }) {
   return (
     <div className={styles.screen}>
@@ -407,6 +426,11 @@ function Summary({
           )}
         </div>
         <div className={styles.actions}>
+          {onFreeTalk && (
+            <button type="button" className={styles.primary} onClick={onFreeTalk}>
+              {t('call.freeTalk.open')}
+            </button>
+          )}
           <button type="button" className={styles.primary} onClick={onBack}>
             {t('lesson.nohearts.back')}
           </button>
