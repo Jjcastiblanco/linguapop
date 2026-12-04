@@ -65,7 +65,7 @@ const idsOf = (list: unknown): Map<string, string> => {
   if (Array.isArray(list)) {
     for (const item of list) {
       if (typeof item === 'object' && item !== null && 'id' in item) {
-        map.set(String((item as { id: unknown }).id), JSON.stringify(item));
+        map.set(String((item as { id: unknown }).id), stableStringify(item));
       }
     }
   }
@@ -119,7 +119,7 @@ export function summarizeChange(published: unknown, next: unknown): string[] {
       unknown
     >;
     (void units, readings, pairs, audio);
-    return JSON.stringify({ others, dialogues, achievements });
+    return stableStringify({ others, dialogues, achievements });
   };
   if (rest(published) !== rest(next)) lines.push('Diálogos, logros o datos generales cambiados');
   return lines;

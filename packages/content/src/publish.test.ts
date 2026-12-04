@@ -107,6 +107,40 @@ describe('summarizeChange', () => {
     );
   });
 
+  /** El mismo objeto con sus claves en orden inverso, como puede devolverlo jsonb. */
+  const reordenado = <T>(valor: T): T =>
+    Array.isArray(valor)
+      ? (valor.map(reordenado) as T)
+      : typeof valor === 'object' && valor !== null
+        ? (Object.fromEntries(
+            Object.entries(valor)
+              .reverse()
+              .map(([k, v]) => [k, reordenado(v)]),
+          ) as T)
+        : valor;
+
+  it('las mismas unidades, pares, diálogos y logros con las claves en otro orden no cambian', () => {
+    const siguiente = reordenado(publicado());
+    expect(JSON.stringify(siguiente)).not.toBe(JSON.stringify(publicado()));
+    expect(summarizeChange(publicado(), siguiente)).toEqual([]);
+  });
+
+  it('un par con las claves en otro orden y un valor distinto sí sale como cambiado', () => {
+    const siguiente = reordenado(publicado()) as Record<string, any>;
+    siguiente.pairs[0].contrast = 'otro';
+    expect(summarizeChange(publicado(), siguiente)).toEqual([
+      `Pares cambiados: ${siguiente.pairs[0].id}`,
+    ]);
+  });
+
+  it('una unidad con las claves en otro orden y un valor distinto sí sale como cambiada', () => {
+    const siguiente = publicado() as Record<string, any>;
+    siguiente.units[0] = { ...reordenado(siguiente.units[0]), title: 'Otro título' };
+    expect(summarizeChange(publicado(), siguiente)).toEqual([
+      `Unidades cambiadas: ${siguiente.units[0].id}`,
+    ]);
+  });
+
   it('contra un contenido ilegible lo toma como vacío', () => {
     expect(summarizeChange(null, publicado()).length).toBeGreaterThan(0);
   });
