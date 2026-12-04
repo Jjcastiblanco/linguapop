@@ -63,4 +63,37 @@ describe('temas de viaje: aeropuerto y hotel', () => {
       expect(matchesTurn(texto, tema(id).turns[i]!), `turno ${i + 1}: ${texto}`).toBe(true);
     }
   });
+
+  // [índice del turno, respuesta equivocada o fuera de tema]
+  const rechazadas: Record<(typeof temas)[number], [number, string][]> = {
+    't-aeropuerto-y-migracion': [
+      [0, 'No, I forgot it.'],
+      [1, 'I like pizza.'],
+      [2, 'I want a pizza, please.'],
+      [3, 'Where is the pizza?'],
+      [4, 'Sorry, I forgot.'],
+      [5, 'Sorry, I forgot.'],
+      [6, "I'm in a hurry."],
+      [7, 'Yes, I have some cheese.'],
+      [7, 'Just a moment.'],
+    ],
+    't-hotel-y-alojamiento': [
+      [0, "No, I don't."],
+      [1, 'Just a moment.'],
+      [2, 'Just a moment.'],
+      [3, 'I need a pizza.'],
+      [3, 'Thank you, I like pizza.'],
+      [4, "I'm in a hurry."],
+      [5, 'Can you sing, please?'],
+      [6, "No, I'm leaving tomorrow."],
+      [7, 'It was terrible.'],
+      [7, 'It was very bad.'],
+    ],
+  };
+
+  it.each(temas)('%s: rechaza respuestas equivocadas o fuera de tema', (id) => {
+    for (const [i, texto] of rechazadas[id]) {
+      expect(matchesTurn(texto, tema(id).turns[i]!), `turno ${i + 1}: ${texto}`).toBe(false);
+    }
+  });
 });

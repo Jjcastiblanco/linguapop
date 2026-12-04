@@ -13,27 +13,28 @@
       "nova": "Good morning! Can I see your passport, please?",
       "accepted": [
         "here you are",
+        "here you go",
         "here it is",
         "here is my passport",
+        "heres my passport",
         "this is my passport",
         "my passport",
         "sure",
         "of course",
         "yes",
-        "yes here *",
-        "sure here *",
-        "of course here *",
-        "here you go",
-        "sure here you go",
-        "of course here you go",
-        "heres *",
-        "yes heres *"
+        "yes here you *",
+        "yes here it is",
+        "sure here you *",
+        "sure here it is",
+        "of course here you *",
+        "of course here it is"
       ],
       "hint": "Di: \"Here you are.\"",
       "en": {
         "hint": "Say: \"Here you are.\""
       },
-      "comment": "Thanks. Nice photo. Very serious face."
+      "comment": "Thanks. Nice photo. Very serious face.",
+      "rejectWords": ["not", "forgot", "lost", "no"]
     },
     {
       "nova": "Do you have any bags to check?",
@@ -42,23 +43,21 @@
         "one bag",
         "two bags",
         "one suitcase",
-        "yes one *",
-        "yes two *",
-        "yes i have *",
-        "i have *",
+        "* bag",
+        "* bags",
+        "* suitcase",
+        "* suitcases",
+        "* hand luggage",
+        "* carry on",
         "yes this one",
         "just this one",
-        "just *",
-        "only *",
-        "no",
-        "no i do not",
-        "no just *",
-        "no only *",
-        "yes",
         "one",
         "two",
+        "no",
         "nope",
-        "no bags"
+        "no i do not",
+        "no bags",
+        "yes"
       ],
       "hint": "Di: \"Yes, one bag.\"",
       "en": {
@@ -93,7 +92,8 @@
       "en": {
         "hint": "Say: \"A window seat, please.\""
       },
-      "comment": "Done. Your seat is ready. Nap mode: on."
+      "comment": "Done. Your seat is ready. Nap mode: on.",
+      "requiredPattern": "(window|aisle|mind|matter|either|any|fine)"
     },
     {
       "nova": "Here is your boarding pass. Do you have any questions?",
@@ -104,30 +104,31 @@
         "when is boarding",
         "when do we board",
         "when is *",
+        "whens *",
         "where is the gate",
         "where is my gate",
         "where is gate *",
         "where is *",
-        "which gate *",
-        "is the flight on time",
-        "is it on time",
-        "no thank you",
-        "no thanks",
-        "no",
+        "wheres *",
         "which gate",
+        "which gate *",
         "what gate *",
         "what is the gate *",
         "how long *",
+        "is the flight on time",
+        "is it on time",
         "is it *",
         "is the flight *",
-        "wheres *",
-        "whens *"
+        "no thank you",
+        "no thanks",
+        "no"
       ],
       "hint": "Di: \"What time is boarding?\"",
       "en": {
         "hint": "Say: \"What time is boarding?\""
       },
-      "comment": "Boarding is at nine, gate twelve. Do not get lost in the duty free."
+      "comment": "Boarding is at nine, gate twelve. Do not get lost in the duty free.",
+      "requiredPattern": "(board|boarding|gate|flight|plane|time|delayed|late|long|leave|bathroom|toilet|restroom|no|thanks)"
     },
     {
       "nova": "Welcome! What is the purpose of your visit?",
@@ -163,7 +164,8 @@
       "en": {
         "hint": "Say: \"I am here on vacation.\""
       },
-      "comment": "Great. Have fun, and try to rest a little too."
+      "comment": "Great. Have fun, and try to rest a little too.",
+      "requiredPattern": "(vacation|holiday|holidays|tourism|tourist|business|work|working|visit|visiting|see|seeing|study|studying|pleasure|sightseeing|family|friends|conference|meeting|travel|traveling|travelling|trip)"
     },
     {
       "nova": "How long are you staying?",
@@ -193,7 +195,8 @@
       "en": {
         "hint": "Say: \"For two weeks.\""
       },
-      "comment": "Perfect. Enough time to try all the food."
+      "comment": "Perfect. Enough time to try all the food.",
+      "requiredPattern": "(\\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|a|day|days|week|weeks|weekend|month|months|night|nights|monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow)"
     },
     {
       "nova": "Where are you staying?",
@@ -224,7 +227,8 @@
       "en": {
         "hint": "Say: \"At a hotel near the beach.\""
       },
-      "comment": "Nice. I hope it has a pool."
+      "comment": "Nice. I hope it has a pool.",
+      "requiredPattern": "(hotel|hostel|apartment|airbnb|house|home|friend|friends|family|aunt|uncle|cousin|brother|sister|parents|grandparents|beach|downtown|center|centre|city|resort|place|room)"
     },
     {
       "nova": "Do you have anything to declare?",
@@ -236,21 +240,17 @@
         "no nothing",
         "nothing",
         "no i do not",
-        "no i do not have *",
         "no thank you",
         "no sir",
         "no",
-        "just *",
-        "only *",
-        "yes i have *",
-        "yes *",
         "nope"
       ],
       "hint": "Di: \"No, nothing to declare.\"",
       "en": {
         "hint": "Say: \"No, nothing to declare.\""
       },
-      "comment": "Great. Stamp, stamp. You are in!"
+      "comment": "Great. Stamp, stamp. You are in!",
+      "rejectWords": ["yes", "but"]
     }
   ]
 }

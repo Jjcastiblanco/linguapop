@@ -26,8 +26,6 @@
         "yes i booked *",
         "i booked *",
         "i have a booking",
-        "no",
-        "no i do not",
         "the name is *",
         "yes the name is *",
         "my name is *"
@@ -36,7 +34,8 @@
       "en": {
         "hint": "Say: \"Yes, I have a reservation.\""
       },
-      "comment": "Let me check… Good news: we have a room for you."
+      "comment": "Let me check… Good news: we have a room for you.",
+      "rejectWords": ["no", "not"]
     },
     {
       "nova": "How many nights are you staying?",
@@ -47,50 +46,53 @@
         "for * night",
         "one night",
         "just one night",
+        "only one night",
         "a week",
         "for a week",
         "* weeks",
         "for * weeks",
-        "i am staying *",
-        "i will stay *",
-        "until *",
         "two",
         "three",
         "four",
-        "just *",
-        "only *"
+        "i am staying *",
+        "i will stay *",
+        "until *"
       ],
       "hint": "Di: \"Three nights.\"",
       "en": {
         "hint": "Say: \"Three nights.\""
       },
-      "comment": "Lovely. I am already counting the breakfasts."
+      "comment": "Lovely. I am already counting the breakfasts.",
+      "requiredPattern": "(\\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|a|day|days|week|weeks|weekend|month|months|night|nights|monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow)"
     },
     {
       "nova": "Can I see your passport or ID, please?",
       "accepted": [
         "here you are",
+        "here you go",
         "here it is",
         "here is my passport",
-        "here is my id",
-        "this is my *",
+        "heres my passport",
+        "this is my passport",
+        "my passport",
         "sure",
         "of course",
         "yes",
-        "yes here *",
-        "sure here *",
-        "of course here *",
-        "here you go",
-        "sure here you go",
-        "of course here you go",
-        "heres *",
-        "yes heres *"
+        "yes here you *",
+        "yes here it is",
+        "sure here you *",
+        "sure here it is",
+        "of course here you *",
+        "of course here it is",
+        "here is my id",
+        "this is my id"
       ],
       "hint": "Di: \"Sure, here you are.\"",
       "en": {
         "hint": "Say: \"Sure, here you are.\""
       },
-      "comment": "Thank you. Your photo is better than mine."
+      "comment": "Thank you. Your photo is better than mine.",
+      "rejectWords": ["not", "forgot", "lost", "no"]
     },
     {
       "nova": "Here is your key. Room 305. Anything else?",
@@ -103,33 +105,27 @@
         "what time is breakfast",
         "what time is *",
         "when is breakfast",
+        "when is *",
+        "whens *",
         "where is *",
+        "wheres *",
         "is there *",
         "do you have *",
-        "can i have *",
-        "can i get *",
-        "could i have *",
-        "i need *",
-        "i would like *",
+        "is breakfast *",
+        "is * included",
         "no thank you",
         "no thanks",
         "no that is all",
-        "that is all",
-        "no",
-        "is breakfast *",
-        "is * included",
-        "when is *",
-        "thank you",
-        "thanks",
         "no that is it",
-        "wheres *",
-        "whens *"
+        "that is all",
+        "no"
       ],
       "hint": "Di: \"What is the wifi password?\"",
       "en": {
         "hint": "Say: \"What is the wifi password?\""
       },
-      "comment": "Sure! It is all on this little card. And no, the wifi password is not 'password'."
+      "comment": "Here is a little card with the wifi and breakfast times. And no, the password is not 'password'.",
+      "requiredPattern": "(wifi|wi fi|password|internet|breakfast|check|checkout|pool|gym|elevator|lift|restaurant|parking|bar|no|all)"
     },
     {
       "nova": "Hello, reception. What is the problem with your room?",
@@ -150,7 +146,6 @@
         "i have a problem *",
         "there is a problem *",
         "i do not have *",
-        "i need *",
         "there is a problem",
         "* is too *"
       ],
@@ -158,7 +153,8 @@
       "en": {
         "hint": "Say: \"There is no hot water.\""
       },
-      "comment": "Oh no! Someone is on the way. With tools, not a bucket."
+      "comment": "Oh no! Someone is on the way. With tools, not a bucket.",
+      "requiredPattern": "(water|shower|toilet|light|lights|lamp|tv|television|air|conditioning|heating|heater|wifi|internet|window|door|key|bed|room|towels|towel|sink|fridge|noisy|noise|loud|dirty|broken|cold|hot|small|problem|smell|smells)"
     },
     {
       "nova": "Good morning! How can I help you today?",
@@ -166,6 +162,7 @@
         "can i have *",
         "could i have *",
         "can i get *",
+        "can i *",
         "can you *",
         "could you *",
         "i need *",
@@ -175,21 +172,18 @@
         "* towel",
         "a taxi please",
         "* taxi",
-        "where is *",
-        "what time is *",
         "is there *",
         "do you have *",
-        "* please",
         "i lost *",
         "my * does not work",
-        "can i *",
-        "wheres *"
+        "* please"
       ],
       "hint": "Di: \"Can I have more towels, please?\"",
       "en": {
         "hint": "Say: \"Can I have more towels, please?\""
       },
-      "comment": "Of course. Right away. Five-star service!"
+      "comment": "Of course. Right away. Five-star service!",
+      "requiredPattern": "(towel|towels|taxi|key|keys|room|soap|shampoo|pillow|pillows|blanket|blankets|water|map|bags|bag|luggage|breakfast|wake|wifi|password|card|clean|cleaning|iron|hairdryer|dryer|toilet|paper|coffee|tea|umbrella|adapter|charger)"
     },
     {
       "nova": "Are you checking out today?",
@@ -204,24 +198,20 @@
         "yes here is the key",
         "here is the key",
         "here is my key",
+        "heres the key",
+        "heres my key",
+        "yes heres *",
         "yes here *",
         "check out please",
-        "no",
-        "not today",
-        "no tomorrow",
-        "tomorrow",
-        "yeah",
-        "no i am leaving *",
-        "no i am staying *",
-        "i am leaving *",
-        "heres *",
-        "yes heres *"
+        "i am leaving today",
+        "yeah"
       ],
       "hint": "Di: \"Yes, I would like to check out.\"",
       "en": {
         "hint": "Say: \"Yes, I would like to check out.\""
       },
-      "comment": "Okay. Did you take the robe? Just checking."
+      "comment": "Okay. Did you take the robe? Just checking.",
+      "rejectWords": ["no", "not", "tomorrow"]
     },
     {
       "nova": "How was your stay?",
@@ -238,11 +228,10 @@
         "nice",
         "i loved it",
         "i liked it",
-        "i love *",
-        "i liked *",
-        "thank you *",
+        "i love it",
         "great thank you",
-        "not bad",
+        "thank you for everything",
+        "thanks for everything",
         "amazing",
         "lovely",
         "fantastic",
@@ -257,7 +246,19 @@
       "en": {
         "hint": "Say: \"It was great, thank you.\""
       },
-      "comment": "Aww, thanks. Five stars for you too."
+      "comment": "Aww, thanks. Five stars for you too.",
+      "requiredPattern": "(great|good|nice|excellent|perfect|wonderful|amazing|lovely|fantastic|awesome|ok|okay|fine|comfortable|beautiful|fun|love|loved|liked|everything)",
+      "rejectWords": [
+        "not",
+        "bad",
+        "terrible",
+        "awful",
+        "horrible",
+        "dirty",
+        "noisy",
+        "boring",
+        "but"
+      ]
     }
   ]
 }
