@@ -8,7 +8,7 @@
 # `schema.sql` y `data.sql` en una sola transacción con el psql del contenedor de la base. Al final
 # imprime solo conteos; nada de los volcados sale por pantalla ni se copia al repositorio.
 #
-# Requisitos: Docker en marcha, `age`, la llave privada (por defecto ~/llaves-linguapop/respaldo-age.txt)
+# Requisitos: Docker en marcha, `curl`, `age`, la llave privada (por defecto ~/llaves-linguapop/respaldo-age.txt)
 # y, sin --archivo, `gh` con sesión iniciada en este repositorio. No hace falta psql en el equipo.
 #
 # Uso:
@@ -56,6 +56,11 @@ done
 raiz="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 instancia="${XDG_CACHE_HOME:-$HOME/.cache}/linguapop-restauracion"
 proyecto="linguapop-restauracion"
+# Producción, solo para leer qué versión de Auth y Storage corre: la URL y la clave publicable son
+# públicas (las mismas de ping.yml). El volcado trae las tablas de auth y storage con las columnas de
+# esas versiones, así que la instancia de restauración debe arrancar con las mismas.
+produccion_url="https://bpctazsycowgtwppzxnx.supabase.co"
+produccion_clave="sb_publishable_R8WsCKoKOIyi8qtm1C_yUQ_Ib_cyVue"
 contenedor="supabase_db_$proyecto"
 
 # Comprobaciones antes de descifrar nada.
@@ -111,6 +116,21 @@ sed -E \
     > "$instancia/supabase/config.toml"
 grep -qx "project_id = \"$proyecto\"" "$instancia/supabase/config.toml" ||
   fallar "no se pudo preparar la configuración de la instancia de restauración."
+
+# La CLI arranca con las versiones de `supabase/.temp/*-version` si existen.
+mkdir -p "$instancia/supabase/.temp"
+rm -f "$instancia/supabase/.temp/gotrue-version" "$instancia/supabase/.temp/storage-version"
+auth_version="$(curl -fsS --max-time 15 -H "apikey: $produccion_clave" "$produccion_url/auth/v1/health" |
+  grep -oE '"version":"v[0-9]+\.[0-9]+\.[0-9]+"' | grep -oE 'v[0-9.]+')" || auth_version=""
+storage_version="$(curl -fsS --max-time 15 -H "apikey: $produccion_clave" "$produccion_url/storage/v1/version" |
+  grep -oE '^[0-9]+\.[0-9]+\.[0-9]+$')" || storage_version=""
+if [ -n "$auth_version" ] && [ -n "$storage_version" ]; then
+  echo "$auth_version" > "$instancia/supabase/.temp/gotrue-version"
+  echo "v$storage_version" > "$instancia/supabase/.temp/storage-version"
+  echo "Versiones de producción: Auth $auth_version, Storage v$storage_version."
+else
+  echo "Aviso: no se pudo leer la versión de Auth o Storage de producción; se usan las de la CLI." >&2
+fi
 
 echo "Recreando la instancia $proyecto (puertos 553xx)…"
 cd "$raiz"
