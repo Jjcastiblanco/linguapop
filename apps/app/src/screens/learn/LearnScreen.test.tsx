@@ -151,6 +151,19 @@ describe('camino de aprendizaje', () => {
     // La sesión reemplaza la entrada de Practicar con el estado: Atrás no vuelve a abrir la prueba.
     expect(router.state.historyAction).toBe('REPLACE');
   });
+
+  it('la prueba lanzada con «Saltar» vuelve a Aprender al cerrarla, no a Practicar', async () => {
+    const { router } = await preparar(unidad('u-saludos'), { plan: 'pro' });
+    await userEvent.click(
+      within(screen.getByTestId('unit-u-familia')).getByRole('link', { name: /Saltar/ }),
+    );
+    await waitFor(() => expect(router.state.location.pathname).toBe('/practicar/sesion'));
+    await userEvent.click(await screen.findByRole('button', { name: 'Salir de la lección' }));
+    await userEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Salir' }),
+    );
+    await waitFor(() => expect(router.state.location.pathname).toBe('/aprender'));
+  });
 });
 
 describe('oferta de la prueba de nivel', () => {
@@ -164,6 +177,7 @@ describe('oferta de la prueba de nivel', () => {
     expect(services.lesson.getState().lesson?.config.mode).toBe('test');
     expect(services.lesson.getState().lesson?.config.unitId).toBe('u-saludos');
     expect(services.ui.getState().placementDismissed).toEqual(['u-saludos']);
+    expect(router.state.location.state).toEqual({ exitTo: '/aprender' });
   });
 
   it('al cerrar una unidad ofrece la siguiente', async () => {
