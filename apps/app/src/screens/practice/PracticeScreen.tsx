@@ -18,6 +18,8 @@ import styles from './PracticeScreen.module.css';
 
 /** Ruta de la sesión de práctica ya iniciada en el almacén de lección. */
 export const PRACTICE_SESSION_PATH = '/practicar/sesion';
+/** Destino de salida de una sesión lanzada desde Aprender (estado `exitTo` de la ruta). */
+export const LEARN_PATH = '/aprender';
 
 const NOTICE: Partial<Record<PracticeFailure, TextKey>> = {
   'nothing-to-review': 'practice.review.empty',
@@ -71,7 +73,8 @@ export function PracticeScreen() {
       return;
     }
     lesson.getState().start(result.config);
-    navigate(PRACTICE_SESSION_PATH, { replace });
+    // Llegada desde «Saltar» en Aprender: al terminar o cerrar, la sesión vuelve a Aprender.
+    navigate(PRACTICE_SESSION_PATH, replace ? { replace, state: { exitTo: LEARN_PATH } } : {});
   }
 
   async function activatePro() {

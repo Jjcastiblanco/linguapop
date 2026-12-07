@@ -17,7 +17,7 @@ import { localized, t } from '../../i18n';
 import { Nova } from '../../mascots';
 import { Confetti } from '../../ui/Confetti';
 import { Modal } from '../../ui/Modal';
-import { PRACTICE_SESSION_PATH } from '../practice/PracticeScreen';
+import { LEARN_PATH, PRACTICE_SESSION_PATH } from '../practice/PracticeScreen';
 import styles from './LearnScreen.module.css';
 
 /** Desplazamientos horizontales del zigzag, que se repiten a lo largo de todo el camino. */
@@ -71,7 +71,7 @@ export function LearnScreen() {
     if (!result.ok) return;
     void ui.getState().dismissPlacement(placement.id);
     lesson.getState().start(result.config);
-    navigate(PRACTICE_SESSION_PATH);
+    navigate(PRACTICE_SESSION_PATH, { state: { exitTo: LEARN_PATH } });
   }
 
   function startReinforce() {
@@ -83,7 +83,7 @@ export function LearnScreen() {
     );
     if (!result.ok) return;
     lesson.getState().start(result.config);
-    navigate(PRACTICE_SESSION_PATH);
+    navigate(PRACTICE_SESSION_PATH, { state: { exitTo: LEARN_PATH } });
   }
 
   function startDaily() {
@@ -94,7 +94,7 @@ export function LearnScreen() {
     );
     if (!result.ok) return;
     lesson.getState().start(result.config);
-    navigate(PRACTICE_SESSION_PATH);
+    navigate(PRACTICE_SESSION_PATH, { state: { exitTo: LEARN_PATH } });
   }
 
   // Al abrir, la lección actual se centra en pantalla.
