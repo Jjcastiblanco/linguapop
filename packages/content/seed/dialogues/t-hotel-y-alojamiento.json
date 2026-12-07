@@ -49,6 +49,8 @@
         "only one night",
         "a week",
         "for a week",
+        "a weekend",
+        "for the weekend",
         "* weeks",
         "for * weeks",
         "two",
@@ -63,7 +65,7 @@
         "hint": "Say: \"Three nights.\""
       },
       "comment": "Lovely. I am already counting the breakfasts.",
-      "requiredPattern": "(\\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|a|day|days|week|weeks|weekend|month|months|night|nights|monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow)"
+      "requiredPattern": "(\\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|day|days|week|weeks|weekend|month|months|night|nights|monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow)"
     },
     {
       "nova": "Can I see your passport or ID, please?",

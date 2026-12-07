@@ -28,6 +28,10 @@ export const TOPICS: Readonly<Record<string, string>> = {
     'at the airport: check-in, luggage, boarding and passport control (purpose of the visit, length of stay, where you are staying)',
   't-hotel-y-alojamiento':
     'at a hotel: checking in with a reservation, asking reception for things, reporting a problem with the room and checking out',
+  't-direcciones-y-transporte':
+    'getting around a city: asking for directions (left, right, straight on), taking the metro or the bus, buying a ticket and taking a taxi (destination and price)',
+  't-emergencias-y-salud':
+    'asking for help while traveling: explaining a mild symptom (headache, fever, allergy, a small cut) at a pharmacy or to a doctor, and reporting a lost passport or wallet; keep it calm and give no medical advice beyond seeing a doctor',
 };
 
 /** Nivel estimado de la app (`estimatedLevel` del dominio) y cómo se le describe al modelo. */

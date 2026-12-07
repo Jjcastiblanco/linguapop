@@ -1,0 +1,266 @@
+{
+  "id": "t-emergencias-y-salud",
+  "unitId": "u-viajes",
+  "title": "Emergencias y salud",
+  "en": {
+    "title": "Emergencies and health"
+  },
+  "emoji": "🩹",
+  "intro": "Don't worry, this is just practice. Today I'm a kind stranger, a pharmacist and a police officer.",
+  "outro": "You did great. Stay calm, ask for help, and if you feel bad, go see a doctor.",
+  "turns": [
+    {
+      "nova": "Hello! You look worried. Are you okay?",
+      "accepted": [
+        "no i need help please",
+        "i need help please",
+        "i need help",
+        "no i need help",
+        "can you help me",
+        "can you help me please",
+        "could you help me",
+        "please help me",
+        "help me please",
+        "help please",
+        "no i am not okay",
+        "not really",
+        "i do not feel well",
+        "i do not feel good",
+        "i feel sick",
+        "i am sick",
+        "i feel bad",
+        "i have a problem",
+        "no i have a problem",
+        "i lost my *",
+        "someone stole my *",
+        "i am not *",
+        "no i am not *",
+        "i feel ill",
+        "i feel dizzy",
+        "i am lost",
+        "help",
+        "my * hurts",
+        "i have a *",
+        "no"
+      ],
+      "hint": "Di: \"No, I need help, please.\"",
+      "en": {
+        "hint": "Say: \"No, I need help, please.\""
+      },
+      "comment": "Okay, I am here to help. Let's take it step by step.",
+      "requiredPattern": "(help|not|sick|ill|unwell|lost|problem|stole|stolen|hurt|hurts|pain|feel|bad|really|head|headache|no|fever|cold|allergy|allergic|cut|cough)",
+      "rejectWords": ["fine", "hungry"]
+    },
+    {
+      "nova": "Hello, welcome to the pharmacy. What is the problem?",
+      "accepted": [
+        "i have a headache",
+        "i have a *",
+        "i have *",
+        "i feel *",
+        "i am *",
+        "my * hurts",
+        "my * hurt",
+        "i cut my *",
+        "i think i have *",
+        "i need something for *",
+        "do you have something for *",
+        "something for *",
+        "* headache",
+        "* fever",
+        "* allergy",
+        "* cold",
+        "* cough",
+        "* sore throat",
+        "headache",
+        "a headache",
+        "fever",
+        "a fever"
+      ],
+      "hint": "Di: \"I have a headache.\"",
+      "en": {
+        "hint": "Say: \"I have a headache.\""
+      },
+      "comment": "Oh, I am sorry. Let me find something for you.",
+      "requiredPattern": "(headache|head|fever|temperature|allergy|allergies|allergic|cold|cough|flu|sore|throat|stomach|stomachache|sick|ill|hurts|hurt|pain|ache|cut|finger|hand|knee|arm|leg|foot|back|tooth|toothache|sneezing|eyes|eye|nose|dizzy|tired|sunburn|burn|bite|bites|rash|itchy|skin|ear|earache)"
+    },
+    {
+      "nova": "How long have you had it?",
+      "accepted": [
+        "since yesterday",
+        "since *",
+        "for * days",
+        "for * hours",
+        "for a day",
+        "for a few days",
+        "for two days",
+        "* days",
+        "* hours",
+        "* day",
+        "* hour",
+        "* minutes",
+        "* ago",
+        "today",
+        "this morning",
+        "since this morning",
+        "yesterday",
+        "last night",
+        "since last night",
+        "two days",
+        "a few days",
+        "an hour",
+        "* week",
+        "* weeks",
+        "a week",
+        "for a week"
+      ],
+      "hint": "Di: \"Since yesterday.\"",
+      "en": {
+        "hint": "Say: \"Since yesterday.\""
+      },
+      "comment": "Thank you. That helps me choose.",
+      "requiredPattern": "(\\d+|one|two|three|four|five|six|seven|few|couple|yesterday|today|morning|afternoon|evening|night|last|ago|day|days|hour|hours|minute|minutes|week|weeks|month|months|several|monday|tuesday|wednesday|thursday|friday|saturday|sunday)",
+      "rejectWords": ["nice"]
+    },
+    {
+      "nova": "Are you allergic to any medicine?",
+      "accepted": [
+        "no i am not",
+        "no i am not allergic",
+        "no",
+        "nope",
+        "no none",
+        "none",
+        "no nothing",
+        "i do not think so",
+        "no i do not think so",
+        "not that i know",
+        "yes i am allergic to *",
+        "i am allergic to *",
+        "yes to *",
+        "yes i am",
+        "only to *",
+        "just *",
+        "yes",
+        "i do not know",
+        "i am not sure"
+      ],
+      "hint": "Di: \"No, I'm not.\"",
+      "en": {
+        "hint": "Say: \"No, I'm not.\""
+      },
+      "comment": "Okay, thanks for telling me. That is important.",
+      "requiredPattern": "(no|not|nope|none|nothing|yes|allergic|allergy|penicillin|aspirin|ibuprofen|antibiotics|know|sure)"
+    },
+    {
+      "nova": "Here you are. If you do not feel better, see a doctor. Any questions?",
+      "accepted": [
+        "how much is it",
+        "how much *",
+        "what is the price",
+        "what does it cost",
+        "can i pay by card",
+        "can i pay *",
+        "* by card",
+        "* cash",
+        "thank you",
+        "thanks",
+        "thank you very much",
+        "no thank you",
+        "no thanks",
+        "no questions",
+        "no"
+      ],
+      "hint": "Di: \"How much is it?\"",
+      "en": {
+        "hint": "Say: \"How much is it?\""
+      },
+      "comment": "No problem. You can pay here, card or cash. Get well soon!",
+      "requiredPattern": "(much|price|cost|pay|card|cash|thank|thanks|no|questions)"
+    },
+    {
+      "nova": "Later, at the police station. Hello, how can I help you?",
+      "accepted": [
+        "i lost my passport",
+        "i lost my *",
+        "i have lost my *",
+        "i think i lost my *",
+        "i can not find my *",
+        "my * is lost",
+        "my * is missing",
+        "someone stole my *",
+        "somebody stole my *",
+        "my * was stolen",
+        "* lost *",
+        "* stolen",
+        "* passport",
+        "* wallet",
+        "* took my *",
+        "i do not have my *"
+      ],
+      "hint": "Di: \"I lost my passport.\"",
+      "en": {
+        "hint": "Say: \"I lost my passport.\""
+      },
+      "comment": "I am sorry. Don't worry, we can write a report together.",
+      "requiredPattern": "(passport|wallet|purse|bag|backpack|phone|money|card|cards|keys|key|documents|id|camera|suitcase|luggage|ticket|tickets)"
+    },
+    {
+      "nova": "Where did it happen?",
+      "accepted": [
+        "i think in the park",
+        "in the *",
+        "on the *",
+        "at the *",
+        "near the *",
+        "in a *",
+        "on a *",
+        "at a *",
+        "i think *",
+        "maybe *",
+        "i do not know",
+        "i am not sure",
+        "no idea",
+        "somewhere *"
+      ],
+      "hint": "Di: \"I think in the park.\"",
+      "en": {
+        "hint": "Say: \"I think in the park.\""
+      },
+      "comment": "Okay, I wrote it down. We will call you if we find it.",
+      "requiredPattern": "(park|bus|metro|subway|train|taxi|station|street|restaurant|cafe|hotel|museum|beach|market|shop|store|airport|square|mall|bar|bank|plaza|room|center|centre|downtown|city|town|know|sure|idea)"
+    },
+    {
+      "nova": "Here is a copy of the report. Anything else I can do?",
+      "accepted": [
+        "no that is all thank you",
+        "no that is all",
+        "that is all thank you",
+        "that is all",
+        "no thank you",
+        "no thanks",
+        "no nothing else",
+        "nothing else",
+        "thank you",
+        "thanks",
+        "thank you very much",
+        "thanks a lot",
+        "thank you for your help",
+        "thanks for your help",
+        "you are very kind",
+        "no",
+        "thank you *",
+        "thanks *",
+        "no i am fine thanks",
+        "* fine *"
+      ],
+      "hint": "Di: \"No, that is all. Thank you!\"",
+      "en": {
+        "hint": "Say: \"No, that is all. Thank you!\""
+      },
+      "comment": "You are welcome. Stay calm. It will be okay.",
+      "requiredPattern": "(no|thank|thanks|all|nothing|kind|fine)",
+      "rejectWords": ["how", "what", "where"]
+    }
+  ]
+}

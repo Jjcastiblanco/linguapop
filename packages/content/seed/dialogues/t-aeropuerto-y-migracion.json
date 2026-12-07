@@ -196,7 +196,7 @@
         "hint": "Say: \"For two weeks.\""
       },
       "comment": "Perfect. Enough time to try all the food.",
-      "requiredPattern": "(\\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|a|day|days|week|weeks|weekend|month|months|night|nights|monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow)"
+      "requiredPattern": "(\\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|day|days|week|weeks|weekend|month|months|night|nights|monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow)"
     },
     {
       "nova": "Where are you staying?",
