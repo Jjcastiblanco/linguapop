@@ -1,0 +1,274 @@
+{
+  "id": "t-direcciones-y-transporte",
+  "unitId": "u-viajes",
+  "title": "Direcciones y transporte",
+  "en": {
+    "title": "Directions and transport"
+  },
+  "emoji": "🚇",
+  "intro": "Welcome to the big city! Today I'm a local, a ticket seller and a taxi driver. Busy day.",
+  "outro": "Enjoy the city! And if you get lost again, just ask. People love to help.",
+  "turns": [
+    {
+      "nova": "Hi! You look a little lost. Are you looking for the metro?",
+      "accepted": [
+        "yes where is the metro station",
+        "where is the metro station",
+        "where is the metro",
+        "where is the station",
+        "yes where is it",
+        "yes please",
+        "yes",
+        "yeah",
+        "yes i am",
+        "yes i am lost",
+        "i am lost",
+        "yes can you help me",
+        "can you help me",
+        "how do i get there",
+        "how can i get there",
+        "yes where is *",
+        "where is *",
+        "wheres *",
+        "how do i get to *",
+        "how can i get to *"
+      ],
+      "hint": "Di: \"Yes, where is the metro station?\"",
+      "en": {
+        "hint": "Say: \"Yes, where is the metro station?\""
+      },
+      "comment": "Of course. It is not far.",
+      "requiredPattern": "(yes|yeah|please|help|lost|metro|subway|underground|station|train|get|there|where|wheres)",
+      "rejectWords": ["no", "not"]
+    },
+    {
+      "nova": "Go straight, turn left at the bank, then right. Got it?",
+      "accepted": [
+        "straight left then right thank you",
+        "straight left then right",
+        "left then right",
+        "straight then left then right",
+        "go straight turn left then right",
+        "left at the bank then right",
+        "all right thanks",
+        "all right",
+        "right got it",
+        "right",
+        "yes got it",
+        "got it",
+        "got it thanks",
+        "yes thank you",
+        "yes thanks",
+        "thank you",
+        "thanks",
+        "ok thank you",
+        "okay thanks",
+        "i understand",
+        "yes i understand",
+        "yes",
+        "ok",
+        "okay",
+        "perfect",
+        "* left *",
+        "* left",
+        "can you repeat *",
+        "could you repeat *",
+        "sorry can you repeat",
+        "is it far",
+        "* say that again",
+        "pardon"
+      ],
+      "hint": "Di: \"Straight, left, then right. Thank you!\"",
+      "en": {
+        "hint": "Say: \"Straight, left, then right. Thank you!\""
+      },
+      "comment": "Sure: straight, left at the bank, then right. About five minutes on foot.",
+      "requiredPattern": "(straight|left|right|yes|yeah|ok|okay|got|understand|thank|thanks|perfect|great|repeat|far|bank|say|again|pardon)",
+      "rejectWords": ["no", "not", "forgot"]
+    },
+    {
+      "nova": "Hello, this is the metro ticket office. Where are you going?",
+      "accepted": [
+        "to the city center please",
+        "to the city center",
+        "the city center",
+        "city center",
+        "downtown",
+        "to the *",
+        "to *",
+        "the *",
+        "* please",
+        "* station",
+        "i am going to *",
+        "i want to go to *",
+        "i need to go to *",
+        "i would like to go to *"
+      ],
+      "hint": "Di: \"To the city center, please.\"",
+      "en": {
+        "hint": "Say: \"To the city center, please.\""
+      },
+      "comment": "Okay, you need line two.",
+      "requiredPattern": "(center|centre|city|downtown|museum|station|airport|beach|park|square|market|hotel|hospital|stadium|university|mall|zoo|cathedral|church|bridge|port|harbor|harbour|town|street|avenue|plaza|tower|castle|palace|gallery|library|theater|theatre|cinema|north|south|east|west|main|central)",
+      "rejectWords": ["not"]
+    },
+    {
+      "nova": "Do you want a single ticket or a day pass?",
+      "accepted": [
+        "a single ticket please",
+        "a single ticket",
+        "single ticket",
+        "a single please",
+        "single",
+        "a day pass please",
+        "a day pass",
+        "day pass",
+        "one single ticket",
+        "a return ticket",
+        "* single *",
+        "* single",
+        "* day pass *",
+        "* day pass",
+        "* ticket",
+        "* tickets",
+        "* ticket please",
+        "* tickets please"
+      ],
+      "hint": "Di: \"A single ticket, please.\"",
+      "en": {
+        "hint": "Say: \"A single ticket, please.\""
+      },
+      "comment": "Here you are. Keep your ticket until you leave the station.",
+      "requiredPattern": "(single|day|pass|return|round|ticket|tickets)",
+      "rejectWords": ["no", "not", "forgot", "lost"]
+    },
+    {
+      "nova": "Oh no, line two is closed today! You can take a bus. Any questions?",
+      "accepted": [
+        "which bus goes to the city center",
+        "which bus goes to *",
+        "which bus *",
+        "what bus *",
+        "where is the bus stop",
+        "where is the stop",
+        "where is * stop",
+        "wheres the bus stop",
+        "when is the next bus",
+        "when is the next one",
+        "how often does it come",
+        "how often *",
+        "how long *",
+        "how much *",
+        "is it far",
+        "do i need a new ticket",
+        "can i use my ticket",
+        "can i use *",
+        "no thank you",
+        "no thanks",
+        "no",
+        "thank you",
+        "thanks",
+        "ok thanks",
+        "what number *",
+        "where can i *",
+        "* bus"
+      ],
+      "hint": "Di: \"Which bus goes to the city center?\"",
+      "en": {
+        "hint": "Say: \"Which bus goes to the city center?\""
+      },
+      "comment": "Take bus number five. It comes every ten minutes, the stop is right there, and your ticket works on the bus too.",
+      "requiredPattern": "(bus|buses|stop|number|line|next|often|long|far|ticket|pass|day|much|cost|minutes|no|thank|thanks)",
+      "rejectWords": ["forgot", "lost"]
+    },
+    {
+      "nova": "Hello! I'm your taxi driver today. Where would you like to go?",
+      "accepted": [
+        "to the grand hotel please",
+        "to the * hotel please",
+        "to the * hotel",
+        "to the *",
+        "to *",
+        "the *",
+        "* please",
+        "* hotel",
+        "* street",
+        "take me to *",
+        "can you take me to *",
+        "could you take me to *",
+        "i would like to go to *",
+        "i want to go to *",
+        "i need to go to *",
+        "here is the address",
+        "this address please"
+      ],
+      "hint": "Di: \"To the Grand Hotel, please.\"",
+      "en": {
+        "hint": "Say: \"To the Grand Hotel, please.\""
+      },
+      "comment": "No problem. Seatbelt on, please. Here we go!",
+      "requiredPattern": "(hotel|hostel|address|center|centre|city|downtown|museum|station|airport|beach|park|square|market|hospital|stadium|university|mall|zoo|cathedral|church|bridge|port|harbor|harbour|town|street|avenue|plaza|tower|castle|palace|gallery|library|theater|theatre|cinema|restaurant|central)",
+      "rejectWords": ["not"]
+    },
+    {
+      "nova": "It is about twenty dollars. Is that okay?",
+      "accepted": [
+        "yes that is fine",
+        "yes that is okay",
+        "yes that is ok",
+        "that is fine",
+        "that is okay",
+        "yes",
+        "yeah",
+        "ok",
+        "okay",
+        "fine",
+        "sure",
+        "no problem",
+        "perfect",
+        "yes no problem",
+        "can i pay by card",
+        "can i pay *",
+        "do you take *",
+        "do you accept *",
+        "by card please",
+        "* card",
+        "* cash"
+      ],
+      "hint": "Di: \"Yes, that is fine.\"",
+      "en": {
+        "hint": "Say: \"Yes, that is fine.\""
+      },
+      "comment": "Great. Card or cash, both are fine.",
+      "requiredPattern": "(yes|yeah|ok|okay|fine|sure|problem|perfect|good|great|card|cards|cash|pay)",
+      "rejectWords": ["not", "expensive", "too"]
+    },
+    {
+      "nova": "Here we are! Have a nice day.",
+      "accepted": [
+        "thank you keep the change",
+        "keep the change",
+        "thank you",
+        "thanks",
+        "thank you very much",
+        "thanks a lot",
+        "you too",
+        "thank you you too",
+        "thanks you too",
+        "have a nice day",
+        "bye",
+        "goodbye",
+        "thank you *",
+        "thanks *",
+        "* keep the change",
+        "see you"
+      ],
+      "hint": "Di: \"Thank you! Keep the change.\"",
+      "en": {
+        "hint": "Say: \"Thank you! Keep the change.\""
+      },
+      "comment": "Thanks, and enjoy the city!",
+      "rejectWords": ["no", "not", "how", "what", "where"]
+    }
+  ]
+}
