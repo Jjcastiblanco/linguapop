@@ -32,6 +32,8 @@ export const TOPICS: Readonly<Record<string, string>> = {
     'getting around a city: asking for directions (left, right, straight on), taking the metro or the bus, buying a ticket and taking a taxi (destination and price)',
   't-emergencias-y-salud':
     'asking for help while traveling: explaining a mild symptom (headache, fever, allergy, a small cut) at a pharmacy or to a doctor, and reporting a lost passport or wallet; keep it calm and give no medical advice beyond seeing a doctor',
+  't-rutina-diaria':
+    'your daily routine, chatting with a new friend: what time you get up, breakfast, how you get to work or class, what you do in the afternoon and evening, bedtime and weekends (simple present and times); do not ask for an address, the exact company or health details',
 };
 
 /** Nivel estimado de la app (`estimatedLevel` del dominio) y cómo se le describe al modelo. */
