@@ -192,3 +192,142 @@ describe('temas de viaje', () => {
     }
   });
 });
+
+// Tema de rutinas (épica 15): las respuestas son personales, así que vale cualquier hora o actividad.
+describe('tema de rutinas', () => {
+  const tema = seedDialogues.find((d) => d.id === 't-rutina-diaria')!;
+  const acepta = (i: number, texto: string) => matchesTurn(texto, tema.turns[i]!);
+
+  it('está en la unidad Trabajo, después de hablar del trabajo', () => {
+    const ids = seedDialogues.map((d) => d.id);
+    expect(tema.unitId).toBe('u-trabajo');
+    expect(ids.indexOf('t-rutina-diaria')).toBe(ids.indexOf('t-hablar-del-trabajo') + 1);
+  });
+
+  it('la frase de cada pista es aceptada en su turno', () => {
+    for (const turno of tema.turns) {
+      const frase = hintPhrase(turno.hint);
+      expect(frase, turno.hint).not.toBe('');
+      expect(matchesTurn(frase, turno), frase).toBe(true);
+    }
+  });
+
+  it('los turnos con comodines sueltos exigen un patrón', () => {
+    for (const turno of tema.turns) {
+      if (turno.accepted.some((p) => p.includes('*'))) expect(turno.requiredPattern).toBeTruthy();
+    }
+  });
+
+  it.each(['At seven.', 'I get up at 6:30.', 'Usually around eight.'])(
+    'acepta la hora de levantarse en distintas formas: %s',
+    (texto) => expect(acepta(0, texto)).toBe(true),
+  );
+
+  it.each(['Sorry, I forgot.', 'I like pizza.'])(
+    'rechaza respuestas fuera de tema en el turno de la hora: %s',
+    (texto) => expect(acepta(0, texto)).toBe(false),
+  );
+
+  it.each([
+    [2, 'By bus.'],
+    [2, 'I walk.'],
+    [1, 'Coffee and toast.'],
+  ] as const)('acepta respuestas cortas naturales (turno %i): %s', (i, texto) =>
+    expect(acepta(i, texto)).toBe(true),
+  );
+
+  // [índice del turno, respuesta natural]
+  const naturales: [number, string][] = [
+    [0, 'I usually get up at 7 am.'],
+    [0, "At six o'clock."],
+    [0, 'I wake up at 5:45.'],
+    [0, 'Very early.'],
+    [1, "I don't eat breakfast."],
+    [1, 'Usually eggs and arepa.'],
+    [1, 'Just a coffee.'],
+    [1, 'Cereal with milk.'],
+    [2, 'I take the metro.'],
+    [2, 'I usually drive.'],
+    [2, 'I work from home.'],
+    [2, 'On foot.'],
+    [3, 'I study at the university.'],
+    [3, 'I usually go to the gym.'],
+    [3, "I'm at the office."],
+    [3, 'I like to read in the afternoon.'],
+    [4, 'I have dinner with my family.'],
+    [4, 'I watch series on Netflix.'],
+    [4, 'I do my homework.'],
+    [5, 'Around eleven.'],
+    [5, 'I usually go to bed at 10 pm.'],
+    [5, 'At midnight.'],
+    [5, 'Late.'],
+    [6, 'I sleep a lot.'],
+    [6, 'On Saturdays I play soccer.'],
+    [6, 'I visit my parents.'],
+    [6, 'I go to the park with my dog.'],
+    [7, 'The morning.'],
+    [7, 'I love the evening.'],
+    [7, 'Dinner time.'],
+    // Casos de la revisión de contenido.
+    [0, 'At 7am.'],
+    [0, '6:30'],
+    [0, 'I usually get up early.'],
+    [1, 'Hot chocolate.'],
+    [1, 'Orange juice.'],
+    [2, 'Bus.'],
+    [2, 'My mom drives me.'],
+    [3, 'I go to the park.'],
+    [4, 'I go to bed.'],
+    [4, 'Sleep.'],
+    [5, 'I go to bed early.'],
+    [5, 'At 11pm.'],
+    [6, 'Family time.'],
+    [7, 'Bedtime.'],
+    [7, 'My free time.'],
+    [0, 'At 7 am.'],
+    [0, '7am'],
+    [0, 'I get up at 7 am.'],
+    [0, 'I have to get up at six.'],
+    [5, 'I have to go to bed at ten.'],
+    [1, "I don't eat anything."],
+    [1, 'I never eat in the morning.'],
+  ];
+
+  it.each(naturales)('turno %i acepta: %s', (i, texto) => expect(acepta(i, texto)).toBe(true));
+
+  // [índice del turno, respuesta equivocada o fuera de tema]
+  const rechazadas: [number, string][] = [
+    [0, 'I have a dog.'],
+    [0, "I'm at home."],
+    [1, 'Sorry, I forgot.'],
+    [1, 'I go by bus.'],
+    [2, 'Sorry, I forgot.'],
+    [2, 'Coffee and toast.'],
+    [3, 'Sorry, I forgot.'],
+    [3, 'I like pizza.'],
+    [4, 'Sorry, I forgot.'],
+    [4, 'I am a teacher.'],
+    [5, 'Sorry, I forgot.'],
+    [5, 'I like pizza.'],
+    [6, 'Sorry, I forgot.'],
+    [6, 'I like pizza.'],
+    [7, 'Sorry, I forgot.'],
+    [7, 'I like pizza.'],
+    [6, 'I go by bus.'],
+    [0, 'I have two dogs.'],
+    [0, 'I have 7 dogs.'],
+    [0, 'I have seven dogs.'],
+    [0, "I'm 25 years old."],
+    [0, "I'm thirty."],
+    [5, 'I have 7 dogs.'],
+    [5, 'I have seven dogs.'],
+    [5, "I'm 25 years old."],
+    [5, "I'm thirty."],
+    [2, "I'm not interested."],
+    [3, 'I lost my phone.'],
+    [4, 'I lost my phone.'],
+    [6, 'I lost my phone.'],
+  ];
+
+  it.each(rechazadas)('turno %i rechaza: %s', (i, texto) => expect(acepta(i, texto)).toBe(false));
+});

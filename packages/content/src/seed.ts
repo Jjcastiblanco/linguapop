@@ -8,6 +8,7 @@ import tHablarDelTrabajo from '../seed/dialogues/t-hablar-del-trabajo.json';
 import tHotelYAlojamiento from '../seed/dialogues/t-hotel-y-alojamiento.json';
 import tPlanearUnViaje from '../seed/dialogues/t-planear-un-viaje.json';
 import tPresentarse from '../seed/dialogues/t-presentarse.json';
+import tRutinaDiaria from '../seed/dialogues/t-rutina-diaria.json';
 import pairs from '../seed/pairs.json';
 import readings from '../seed/readings.json';
 import comida from '../seed/units/comida.json';
@@ -47,6 +48,7 @@ export const seedDialogues: DialogueTopic[] = [
   tDireccionesYTransporte,
   tEmergenciasYSalud,
   tHablarDelTrabajo,
+  tRutinaDiaria,
 ].map((d) => DialogueTopicSchema.parse(d));
 
 export const seedAchievements: Achievement[] = achievements.map((a) => AchievementSchema.parse(a));
