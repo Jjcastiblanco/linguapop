@@ -45,6 +45,22 @@ describe('conversación libre con Nova', () => {
     expect(screen.getByText(/«Presentarse»/)).toBeInTheDocument();
   });
 
+  it('tras enviar el campo sigue con el foco, también mientras Nova piensa', async () => {
+    let responder!: (r: { text: string; remaining: number }) => void;
+    const ctx = await abrir(() => new Promise((res) => (responder = res)));
+    await ctx.decir('hello');
+    expect(screen.getByText('Nova está escribiendo…')).toBeInTheDocument();
+    expect(ctx.campo()).toBeEnabled();
+    expect(ctx.campo()).toHaveFocus();
+    await ctx.user.type(ctx.campo(), 'next{Enter}');
+    expect(ctx.agente.reply).toHaveBeenCalledTimes(1);
+    expect(ctx.campo()).toHaveValue('next');
+    responder({ text: 'Reply 1', remaining: 19 });
+    expect(await screen.findByText('Reply 1')).toBeInTheDocument();
+    expect(ctx.campo()).toHaveFocus();
+    expect(ctx.campo()).toHaveValue('next');
+  });
+
   it('el historial que viaja se recorta a los últimos 10 mensajes', async () => {
     let n = 0;
     const ctx = await abrir(async () => ({ text: `Reply ${++n}`, remaining: 20 - n }));

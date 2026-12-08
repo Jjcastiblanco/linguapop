@@ -37,6 +37,7 @@ export function FreeTalk({
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<DialogueFailure | null>(null);
   const logEnd = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLInputElement>(null);
   const alive = useRef(true);
 
   useEffect(
@@ -57,6 +58,9 @@ export function FreeTalk({
     setMessages((m) => [...m, { role: 'user', text: userText }]);
     setDraft('');
     setBusy(true);
+    // El campo sigue activo y con el foco: se puede ir escribiendo lo siguiente
+    // mientras Nova piensa, y el teclado del celular no se cierra.
+    field.current?.focus();
     try {
       const { text } = await composition.dialogueAgent.reply({ topicId, level, history, userText });
       if (alive.current) setMessages((m) => [...m, { role: 'nova', text }]);
@@ -103,6 +107,7 @@ export function FreeTalk({
         {!failure && (
           <form className={styles.form} onSubmit={(e) => void send(e)}>
             <input
+              ref={field}
               value={draft}
               maxLength={FREE_TALK_MAX_TEXT}
               autoComplete="off"
@@ -110,7 +115,6 @@ export function FreeTalk({
               lang="en"
               placeholder={t('call.type.placeholder')}
               aria-label={t('call.type.placeholder')}
-              disabled={busy}
               onChange={(e) => setDraft(e.target.value)}
             />
             <button type="submit" disabled={busy || !draft.trim()}>
