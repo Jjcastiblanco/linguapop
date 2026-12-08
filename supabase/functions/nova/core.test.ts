@@ -11,6 +11,7 @@ import {
   fakeProvider,
   handleTurn,
   providerFromEnv,
+  systemPrompt,
   workersAiProvider,
   type ChatMessage,
   type ConsumeResult,
@@ -87,6 +88,11 @@ describe('función nova', () => {
     expect(system!.content).toContain(`Topic: ${TOPICS['t-presentarse']}`);
     expect(system!.content).toContain(`level: ${LEVELS.a1} (CEFR)`);
     expect(system!.content).toMatch(/recast/);
+    // Inglés natural en todos los temas (épica 15): contracciones y expresiones comunes, sin jerga ofensiva.
+    expect(system!.content).toMatch(/native speaker/);
+    expect(system!.content).toMatch(/contractions/);
+    expect(system!.content).toMatch(/common everyday expressions/);
+    expect(system!.content).toMatch(/learner's level; never use offensive slang or swearing/);
     expect(resto).toEqual([{ role: 'user', content: 'i have 15 years' }]);
   });
 
@@ -266,6 +272,17 @@ describe('temas y niveles', () => {
       .map((f) => (JSON.parse(readFileSync(join(carpeta, f), 'utf8')) as { id: string }).id)
       .sort();
     expect(Object.keys(TOPICS).sort()).toEqual(ids);
+  });
+
+  it('el prompt de cualquier tema pide inglés natural de nativo, sin jerga ofensiva', () => {
+    for (const tema of Object.values(TOPICS)) {
+      const p = systemPrompt(tema, LEVELS.a2!);
+      expect(p).toContain('Sound like a friendly native speaker, not a textbook');
+      expect(p).toContain("use contractions (I'm, don't, it's) and common everyday expressions");
+      expect(p).toContain("kept simple for the learner's level");
+      expect(p).toContain('never use offensive slang or swearing');
+    }
+    expect(TOPICS['t-como-nativo']).toMatch(/hang out/);
   });
 
   it('los niveles son los de estimatedLevel del dominio', () => {

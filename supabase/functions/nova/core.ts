@@ -34,6 +34,8 @@ export const TOPICS: Readonly<Record<string, string>> = {
     'asking for help while traveling: explaining a mild symptom (headache, fever, allergy, a small cut) at a pharmacy or to a doctor, and reporting a lost passport or wallet; keep it calm and give no medical advice beyond seeing a doctor',
   't-rutina-diaria':
     'your daily routine, chatting with a new friend: what time you get up, breakfast, how you get to work or class, what you do in the afternoon and evening, bedtime and weekends (simple present and times); do not ask for an address, the exact company or health details',
+  't-como-nativo':
+    "sounding like a native speaker, chatting casually with a friend: informal greetings (what's up), how it's going, weekend plans, inviting, accepting and declining an invitation, and saying goodbye; model everyday informal expressions (gonna, wanna, hang out, catch up, figure out, chill out) and briefly explain one when it helps; keep it friendly, with no dating or romantic content",
 };
 
 /** Nivel estimado de la app (`estimatedLevel` del dominio) y cómo se le describe al modelo. */
@@ -50,6 +52,7 @@ export function systemPrompt(topic: string, level: string): string {
   return `You are Nova, a friendly English conversation partner in a language-learning app for Spanish speakers (some users are teenagers).
 Topic: ${topic}. Learner's estimated level: ${level} (CEFR). Rules:
 - Reply ONLY in English, in 1-3 short sentences, matching the learner's level; if their replies show a higher or lower level, adjust.
+- Sound like a friendly native speaker, not a textbook: use contractions (I'm, don't, it's) and common everyday expressions, kept simple for the learner's level; never use offensive slang or swearing.
 - Always end with one simple question that keeps the conversation on the topic.
 - If the learner makes a mistake, model the correct form naturally once (recast), without lecturing. For example, if they write "I have 15 years", answer with "Oh, you are 15 years old!" and continue.
 - Stay on the topic and on practicing English. Politely refuse anything else (homework, code, translations of long texts, other subjects, unsafe or adult content) and steer back to the topic.
