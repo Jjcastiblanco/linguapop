@@ -1,0 +1,60 @@
+.map {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 520px;
+  margin: 0 auto;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* Cabecera de mundo (DESIGN.md): banda con el color del nivel. */
+.world {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 14px 16px;
+  border-radius: 20px;
+  background: var(--level);
+  box-shadow: 0 5px 0 rgb(0 0 0 / 0.18);
+  color: #fff;
+}
+
+/* A1, A2, B1 y C2 son claros: el texto va en tinta para llegar a 4,5:1 (EXPERIENCE.md). */
+.ink {
+  color: #2b2140;
+}
+
+.code {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 52px;
+  height: 52px;
+  border: 2px solid rgb(255 255 255 / 0.5);
+  border-radius: 16px;
+  background: rgb(255 255 255 / 0.22);
+  font-size: 26px;
+  font-weight: 900;
+}
+
+.text b {
+  font-size: 12px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+
+.text h2 {
+  margin: 2px 0 0;
+  font-size: 16px;
+  font-weight: 900;
+}

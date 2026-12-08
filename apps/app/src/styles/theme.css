@@ -21,6 +21,14 @@
   --shadow: 0 8px 24px rgba(80, 40, 0, 0.1);
   --locked: #d9d2e3;
   --locked-d: #bdb3cc;
+  /* Color de identidad de cada nivel (DESIGN.md): solo cabecera de mundo e insignia.
+     B2 y C1 van un poco más oscuros que en DESIGN.md para que el texto blanco llegue a 4,5:1. */
+  --level-a1: #22b573;
+  --level-a2: #2f8cff;
+  --level-b1: #ff7a1a;
+  --level-b2: #d23c58;
+  --level-c1: #8457e9;
+  --level-c2: #ffc83a;
 }
 
 :root[data-theme='dark'] {

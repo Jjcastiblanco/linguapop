@@ -14,10 +14,13 @@ import {
   createProgressStore,
   createToastStore,
   createUiStore,
+  createCurriculumFlagStore,
   notifyProgress,
   startNotifications,
+  startCurriculumFlagRefresh,
   startProgressSync,
   type CallStore,
+  type CurriculumFlagStore,
   type CallStoreState,
   type LessonSessionState,
   type LessonSessionStore,
@@ -37,6 +40,8 @@ export type AppServices = {
   lesson: LessonSessionStore;
   call: CallStore;
   toast: ToastStore;
+  /** Interruptor «currículo nuevo» (AD-23): elige qué muestra la pestaña Aprender. */
+  curriculumFlag: CurriculumFlagStore;
 };
 
 const AppContext = createContext<AppServices | null>(null);
@@ -54,7 +59,10 @@ export function createServices(composition: Composition): AppServices {
   const call = createCallStore(composition, progress);
   startNotifications(composition, toast, lesson, call);
   startProgressSync(composition, progress);
-  return { composition, progress, ui, lesson, call, toast };
+  const curriculumFlag = createCurriculumFlagStore(composition.store, composition.featureFlags);
+  // Al entrar o salir una cuenta, el interruptor puede cambiar: se vuelve a preguntar.
+  startCurriculumFlagRefresh(composition.auth, curriculumFlag);
+  return { composition, progress, ui, lesson, call, toast, curriculumFlag };
 }
 
 export function AppProvider({
@@ -107,6 +115,11 @@ export function useLesson<T>(selector: (s: LessonSessionState) => T): T {
 
 export function useCall<T>(selector: (s: CallStoreState) => T): T {
   return useStore(useServices().call, selector);
+}
+
+/** ¿Está encendido el currículo nuevo A1–C2 para esta sesión? (último valor conocido) */
+export function useCurriculumFlag(): boolean {
+  return useStore(useServices().curriculumFlag, (s) => s.enabled);
 }
 
 /** ¿Se puede ofrecer instalar la app ahora mismo? */

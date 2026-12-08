@@ -3,6 +3,7 @@ import type {
   Auth,
   ContentRemote,
   DialogueAgent,
+  FeatureFlags,
   LeagueRemote,
   ProgressRemote,
 } from '@linguapop/domain';
@@ -24,6 +25,11 @@ import {
   unavailableDialogueAgent,
   type FunctionsClientLike,
 } from './supabase-dialogue-agent';
+import {
+  createSupabaseFeatureFlags,
+  unavailableFeatureFlags,
+  type FeatureFlagsClientLike,
+} from './supabase-feature-flags';
 import {
   createSupabaseLeagueRemote,
   unavailableLeagueRemote,
@@ -51,6 +57,7 @@ export function createSupabaseServices(
   contentRemote: ContentRemote;
   leagueRemote: LeagueRemote;
   dialogueAgent: DialogueAgent;
+  featureFlags: FeatureFlags;
 } {
   if (!url || !anonKey) {
     return {
@@ -59,6 +66,7 @@ export function createSupabaseServices(
       contentRemote: unavailableContentRemote,
       leagueRemote: unavailableLeagueRemote,
       dialogueAgent: unavailableDialogueAgent,
+      featureFlags: unavailableFeatureFlags,
     };
   }
   const googleOption: GoogleOption | undefined = nativeGoogle
@@ -85,5 +93,6 @@ export function createSupabaseServices(
     contentRemote: createSupabaseContentRemote(client as unknown as ContentClientLike),
     leagueRemote: createSupabaseLeagueRemote(client as unknown as LeagueClientLike),
     dialogueAgent: createSupabaseDialogueAgent(client as unknown as FunctionsClientLike),
+    featureFlags: createSupabaseFeatureFlags(client as unknown as FeatureFlagsClientLike),
   };
 }
