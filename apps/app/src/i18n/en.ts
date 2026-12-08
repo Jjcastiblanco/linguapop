@@ -50,6 +50,7 @@ export const en: Record<TextKey, string> = {
   'lesson.write.placeholder': 'Write here in English…',
   'lesson.answer.area': 'Your answer',
   'lesson.word.bank': 'Available words',
+  'lesson.order.move.hint': 'Drag or use the arrow keys to move it; tap to remove it',
   'lesson.fox.ok': 'Well done!',
   'lesson.fox.bad': 'No worries, keep going!',
   'lesson.fox.nohearts': 'We ran out of hearts…',
