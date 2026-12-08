@@ -283,6 +283,8 @@ describe('temas y niveles', () => {
       expect(p).toContain('never use offensive slang or swearing');
     }
     expect(TOPICS['t-como-nativo']).toMatch(/hang out/);
+    expect(TOPICS['t-conocer-a-alguien']).toMatch(/no romantic or flirty content/);
+    expect(TOPICS['t-conocer-a-alguien']).toMatch(/never ask for or give real personal data/);
   });
 
   it('los niveles son los de estimatedLevel del dominio', () => {

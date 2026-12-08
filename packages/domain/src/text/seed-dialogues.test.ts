@@ -480,3 +480,317 @@ describe('tema como nativo', () => {
 
   it.each(rechazadas)('turno %i rechaza: %s', (i, texto) => expect(acepta(i, texto)).toBe(false));
 });
+
+// Tema «Conocer a alguien» (épica 15): amistad, cumplidos sobre cosas y aceptar un «no» sin insistir.
+describe('tema conocer a alguien', () => {
+  const tema = seedDialogues.find((d) => d.id === 't-conocer-a-alguien')!;
+  const acepta = (i: number, texto: string) => matchesTurn(texto, tema.turns[i]!);
+
+  it('está en la unidad Viajes, después de emergencias y salud', () => {
+    const ids = seedDialogues.map((d) => d.id);
+    expect(tema.unitId).toBe('u-viajes');
+    expect(ids.indexOf('t-conocer-a-alguien')).toBe(ids.indexOf('t-emergencias-y-salud') + 1);
+  });
+
+  it('la frase de cada pista es aceptada en su turno', () => {
+    for (const turno of tema.turns) {
+      const frase = hintPhrase(turno.hint);
+      expect(frase, turno.hint).not.toBe('');
+      expect(matchesTurn(frase, turno), frase).toBe(true);
+      expect(turno.en?.hint).toBeTruthy();
+    }
+  });
+
+  it('los turnos con comodines exigen un patrón', () => {
+    for (const turno of tema.turns) {
+      if (turno.accepted.some((p) => p.includes('*'))) expect(turno.requiredPattern).toBeTruthy();
+    }
+  });
+
+  // Matriz de la historia.
+  it.each([
+    [2, 'I like your jacket.'],
+    [2, 'Your English is really good!'],
+    [3, 'Do you want to get a coffee?'],
+    [3, 'Wanna grab a coffee?'],
+    [6, 'No problem!'],
+    [6, "That's okay, maybe another time."],
+  ] as const)('matriz: turno %i acepta «%s»', (i, texto) => expect(acepta(i, texto)).toBe(true));
+
+  it.each([
+    [6, 'Please, give it to me.'],
+    [6, 'I like pizza.'],
+  ] as const)('matriz: turno %i rechaza «%s»', (i, texto) => expect(acepta(i, texto)).toBe(false));
+
+  // [índice del turno, respuesta natural]
+  const naturales: [number, string][] = [
+    [0, "Hi! I'm Ana."],
+    [0, 'Sure! Nice to meet you, Nova.'],
+    [0, 'Yes, go ahead.'],
+    [0, 'Hello, my name is Carlos.'],
+    [1, "I'm from Mexico."],
+    [1, 'Colombia.'],
+    [1, 'I live in Spain.'],
+    [2, "Don't worry, you speak very well."],
+    [2, 'I love your shoes!'],
+    [2, 'Your accent is really nice.'],
+    [2, 'Me too! Your English is great.'],
+    [3, 'Would you like to get a coffee?'],
+    [3, "Let's grab a coffee!"],
+    [3, 'How about some ice cream?'],
+    [4, 'Because I want to travel.'],
+    [4, 'For my job.'],
+    [4, 'I love music and movies in English.'],
+    [5, 'Do you have Instagram?'],
+    [5, "What's your TikTok?"],
+    [5, "Let's keep in touch!"],
+    [6, 'No worries!'],
+    [6, 'Of course, I understand.'],
+    [6, "It's totally fine."],
+    [6, 'Okay, no problem.'],
+    [7, 'Nice to meet you too! See you!'],
+    [7, 'Sure, see you next week!'],
+    [7, 'Bye, take care!'],
+    // Casos de la revisión de contenido.
+    [0, "Sure, I'm Ana."],
+    [0, "It's free!"],
+    [0, 'Please, sit down.'],
+    [1, "I'm Colombian."],
+    [1, "I'm from Colombia, and you?"],
+    [2, "That's okay, we're learning together."],
+    [2, 'Same here!'],
+    [2, 'Mine neither!'],
+    [3, 'Are you hungry?'],
+    [5, "Me too! Let's follow each other."],
+    [5, 'Can we connect on social media?'],
+    [6, 'All right!'],
+    [7, 'Absolutely!'],
+    [7, 'I hope so!'],
+  ];
+
+  it.each(naturales)('turno %i acepta: %s', (i, texto) => expect(acepta(i, texto)).toBe(true));
+
+  // [índice del turno, respuesta equivocada, fuera de tema, inapropiada o que insiste]
+  const rechazadas: [number, string][] = [
+    [0, 'Sorry, I forgot.'],
+    [0, "No, it's not free."],
+    [1, 'I like pizza.'],
+    [1, 'Can you repeat that?'],
+    // Cumplidos sobre el cuerpo o con coqueteo.
+    [2, 'You are so beautiful.'],
+    [2, 'I like your eyes.'],
+    [2, 'Your body is nice.'],
+    [2, "You're cute."],
+    [2, 'Your English is bad.'],
+    [2, "Sorry, I don't understand."],
+    [3, 'Do you want to go on a date?'],
+    [3, 'Do you want to come to my house?'],
+    [3, 'I like pizza.'],
+    [3, 'What does hurry mean?'],
+    [4, 'Sorry, I forgot.'],
+    [4, 'I lost my phone.'],
+    [5, "What's your phone number?"],
+    [5, 'Where do you live?'],
+    [5, 'What school do you go to?'],
+    [5, 'Me too!'],
+    [5, 'I like pizza.'],
+    // Insistir tras el «no» o pedir repetir.
+    [6, 'Come on, please!'],
+    [6, 'Why not?'],
+    [6, 'But I really want it.'],
+    [6, 'Okay, then give me your phone number.'],
+    [6, 'Just tell me.'],
+    [6, "I don't understand."],
+    [6, 'Can you say that again?'],
+    [6, 'What do you mean?'],
+    [7, 'Sorry, I forgot.'],
+    [7, 'I like pizza.'],
+    // Casos de la revisión de contenido.
+    [0, "I'm bored."],
+    [0, "I'm sorry, what?"],
+    [0, "No, it's taken."],
+    [1, 'I live in a house near the school.'],
+    [1, 'From my house.'],
+    [2, 'Your skin is nice.'],
+    [2, 'I like your hands.'],
+    [2, 'Your dress looks nice on you.'],
+    [2, "You're pretty."],
+    [3, 'Do you want to go out with me?'],
+    [3, 'Do you want to go to a bar?'],
+    [3, 'Do you want to get in my car?'],
+    [3, "Let's go somewhere private."],
+    [3, 'Are you free tomorrow?'],
+    [4, 'Because you are beautiful.'],
+    [4, 'For my girlfriend.'],
+    [4, 'I want to kiss you.'],
+    [4, 'It is none of your business.'],
+    [5, 'Do you have Snapchat? Send me pics.'],
+    [6, "Okay, but what's your TikTok?"],
+    [6, 'Sure, but can I have your Snapchat?'],
+    [6, 'Okay, can I follow you anyway?'],
+    [6, "Okay, I'll find you anyway."],
+    [6, 'Okay, where do you live?'],
+    [6, 'Okay, you are boring.'],
+    [6, 'Okay whatever.'],
+    [7, "I don't want to see you."],
+    [7, 'Sure, see you at my house.'],
+    [7, "Okay, I'll wait for you outside."],
+    [7, 'Yes, give me your Instagram then.'],
+    [7, 'See you, beautiful.'],
+    [7, 'Bye, cutie!'],
+  ];
+
+  it.each(rechazadas)('turno %i rechaza: %s', (i, texto) => expect(acepta(i, texto)).toBe(false));
+
+  // Enmienda de la revisión 1: lista blanca en los turnos sensibles (0, 2, 3, 4, 6 y 7).
+  it.each([
+    [2, 'Your English is pretty good!'],
+    [3, 'Do you want to grab a coffee tomorrow?'],
+    [3, "Let's go out for a coffee."],
+    [6, 'Maybe later!'],
+    [7, "I'd love to!"],
+    // Muestra de cada categoría de la lista blanca.
+    [2, 'I like your backpack.'],
+    [2, 'Your pronunciation is very clear.'],
+    [2, "You're doing great!"],
+    [2, "It's okay, everyone makes mistakes."],
+    [3, 'Would you like some tea?'],
+    [3, 'How about something to eat?'],
+    [3, 'Do you wanna grab a hot chocolate?'],
+    [4, 'For my future career.'],
+    [4, 'Because I love English.'],
+    [4, 'To talk with people from other countries.'],
+    [4, 'I want to study in Canada.'],
+    [6, "That's fine."],
+    [6, 'Sure, no problem.'],
+    [6, 'I understand.'],
+    [6, "Don't worry."],
+    [7, 'See you there!'],
+    [7, 'See you next time!'],
+    [7, 'Yes!'],
+  ] as const)('lista blanca: turno %i acepta «%s»', (i, texto) =>
+    expect(acepta(i, texto)).toBe(true),
+  );
+
+  it.each([
+    [0, 'Call me 3001234567.'],
+    [0, "Hi, I'm Ana, my number is 300 123 4567."],
+    [2, 'Nice ass.'],
+    [2, 'I like your boobs.'],
+    [2, 'I love you.'],
+    [2, 'Your English is not good.'],
+    [3, "I don't like coffee."],
+    [3, 'Do you want to get a drink?'],
+    [3, 'Do you want to go out with me for a coffee?'],
+    [3, 'Do you want to get a coffee tonight?'],
+    [4, 'Because I love you.'],
+    [4, 'I want to marry you.'],
+    [4, 'Because I like you.'],
+    [6, 'Okay, can I add you?'],
+    [6, "That's not okay."],
+    [6, 'Are you sure?'],
+    [6, 'Not cool.'],
+    [6, 'Okay, share your handle.'],
+    [6, "Okay, what's your X?"],
+    [7, 'See you, sexy.'],
+    [7, 'See you tonight.'],
+    [7, 'Bye, sweetheart!'],
+    [7, 'See you in my dreams.'],
+    [7, 'I love you.'],
+    [7, 'Sure, add me on TikTok.'],
+  ] as const)('lista blanca: turno %i rechaza «%s»', (i, texto) =>
+    expect(acepta(i, texto)).toBe(false),
+  );
+
+  // Segunda revisión de contenido sobre la lista blanca.
+  it.each([
+    [0, "Hi Nova, I'm Ana."],
+    [1, 'Mexico, and you?'],
+    [1, 'I was born in Chile but I live in Spain.'],
+    [2, "Don't worry, I'm learning too!"],
+    [2, "Don't worry, mine isn't perfect either."],
+    [2, 'Nobody is perfect.'],
+    [2, 'Cool glasses!'],
+    [3, "I'd like to get a coffee with you."],
+    [3, 'Can we get a coffee?'],
+    [3, 'Are you free for a coffee?'],
+    [3, 'Do you want to have lunch?'],
+    [4, 'To understand movies.'],
+    [4, 'I want to be a doctor.'],
+    [4, 'Because I want to make friends.'],
+    [5, "Me too, let's meet again! Can I follow you on Instagram?"],
+    [6, 'No worries at all!'],
+    [6, "Don't worry about it."],
+    [6, 'Thank you for telling me.'],
+    [6, "That's fine with me."],
+    [7, "Yes, I'll be there."],
+    [7, 'Absolutely! It was a pleasure.'],
+    [7, 'Yeah, see you around!'],
+    [6, 'Okay.'],
+    [6, 'Sure.'],
+    [6, 'Oh, okay!'],
+  ] as const)('revisión 2: turno %i acepta «%s»', (i, texto) =>
+    expect(acepta(i, texto)).toBe(true),
+  );
+
+  it.each([
+    [0, 'Hi Nova, you are pretty.'],
+    [0, 'Hi Nova, I love you.'],
+    [0, 'Yes, sit on my lap.'],
+    [0, 'Hi Nova, do you want to come to my room?'],
+    [0, "Hey Nova, you're ugly."],
+    [0, 'Hi Nova, follow me on Instagram.'],
+    [0, "Hello, I'm Ana, text me."],
+    [0, 'I am twelve years old.'],
+    [1, "I'm from Colombia, and you are pretty."],
+    [1, 'I live in Bogota, Calle 45 # 12-30.'],
+    [1, "I'm from Colombia, I'm 13 years old."],
+    [1, 'Are you from heaven?'],
+    [2, 'Your English is really not good.'],
+    [3, 'You are hot, would you like a coffee?'],
+    [3, 'Do you want to eat me?'],
+    [3, 'Would you like to have me for dessert?'],
+    [3, 'Are you hungry for me?'],
+    [4, 'Because I want to make love.'],
+    [5, "Can I follow you on Instagram? You're pretty."],
+    [5, 'Do you have Instagram? I want to see you naked.'],
+    [5, "Do you have Snapchat? Let's meet in secret."],
+    [5, 'Can I add you on Instagram? 3001234567'],
+    [5, "Add me on Instagram, I'm 12."],
+    [6, 'Okay, not cool.'],
+    [6, 'Okay, are you sure?'],
+    [7, 'See you, lovely.'],
+    [7, 'Bye love.'],
+    [7, 'I would love to have you.'],
+    [7, 'Take care of me.'],
+    [7, 'Can I see you tomorrow?'],
+    [7, 'Can I see you again?'],
+  ] as const)('revisión 2: turno %i rechaza «%s»', (i, texto) =>
+    expect(acepta(i, texto)).toBe(false),
+  );
+
+  it.each([
+    [2, 'Your English is pretty good!'],
+    [2, "Don't worry, mine isn't perfect either."],
+    [1, "I'm from Colombia."],
+    [7, 'Sure, see you there!'],
+    [6, 'I see.'],
+  ] as const)('revisión 3: turno %i acepta «%s»', (i, texto) =>
+    expect(acepta(i, texto)).toBe(true),
+  );
+
+  it.each([
+    [2, "You're pretty, don't worry!"],
+    [2, 'I like your style, you are so pretty'],
+    [2, 'You are so pretty and nice too'],
+    [2, 'Your English is not perfect.'],
+    [0, "It's not free."],
+    [0, "Hi, I'm Ana, I'm thirteen."],
+    [1, "I'm from Colombia, I'm twelve."],
+    [7, "I won't be there."],
+    [7, 'Not sure.'],
+    [6, 'I see you.'],
+  ] as const)('revisión 3: turno %i rechaza «%s»', (i, texto) =>
+    expect(acepta(i, texto)).toBe(false),
+  );
+});

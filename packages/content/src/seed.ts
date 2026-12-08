@@ -1,6 +1,7 @@
 import achievements from '../seed/achievements.json';
 import tAeropuertoYMigracion from '../seed/dialogues/t-aeropuerto-y-migracion.json';
 import tComoNativo from '../seed/dialogues/t-como-nativo.json';
+import tConocerAAlguien from '../seed/dialogues/t-conocer-a-alguien.json';
 import tDireccionesYTransporte from '../seed/dialogues/t-direcciones-y-transporte.json';
 import tEmergenciasYSalud from '../seed/dialogues/t-emergencias-y-salud.json';
 import tPedirComida from '../seed/dialogues/t-pedir-comida.json';
@@ -48,6 +49,7 @@ export const seedDialogues: DialogueTopic[] = [
   tHotelYAlojamiento,
   tDireccionesYTransporte,
   tEmergenciasYSalud,
+  tConocerAAlguien,
   tHablarDelTrabajo,
   tRutinaDiaria,
   tComoNativo,
