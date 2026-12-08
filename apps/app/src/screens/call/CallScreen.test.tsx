@@ -316,6 +316,7 @@ describe('sin voz', () => {
     expect(within(chat).getByText('my name is Ana')).toBeInTheDocument();
     expect(within(chat).getByText('Nice.')).toBeInTheDocument();
     expect(within(chat).getByText('How are you?')).toBeInTheDocument();
+    expect(campo).toHaveFocus();
   });
 
   it('si el micrófono falla, la llamada sigue y se contesta escribiendo', async () => {

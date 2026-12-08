@@ -220,6 +220,7 @@ function Room({ call, clockNow }: { call: CallState; clockNow: () => number }) {
   const [draft, setDraft] = useState('');
   const [now, setNow] = useState(clockNow);
   const logEnd = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLInputElement>(null);
   const ringing = call.phase === 'ringing';
 
   useEffect(() => {
@@ -237,6 +238,8 @@ function Room({ call, clockNow }: { call: CallState; clockNow: () => number }) {
     e.preventDefault();
     store.getState().submitText(draft);
     setDraft('');
+    // Tras «Enviar» el foco vuelve al campo para seguir escribiendo.
+    field.current?.focus();
   }
 
   return (
@@ -294,6 +297,7 @@ function Room({ call, clockNow }: { call: CallState; clockNow: () => number }) {
         {showForm && (
           <form className={styles.form} onSubmit={send}>
             <input
+              ref={field}
               value={draft}
               autoComplete="off"
               autoCapitalize="off"
