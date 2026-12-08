@@ -331,3 +331,152 @@ describe('tema de rutinas', () => {
 
   it.each(rechazadas)('turno %i rechaza: %s', (i, texto) => expect(acepta(i, texto)).toBe(false));
 });
+
+// Tema «Como nativo» (épica 15): vale la expresión informal y también la estándar correcta.
+describe('tema como nativo', () => {
+  const tema = seedDialogues.find((d) => d.id === 't-como-nativo')!;
+  const acepta = (i: number, texto: string) => matchesTurn(texto, tema.turns[i]!);
+
+  it('está en la unidad Trabajo, después de la rutina diaria', () => {
+    const ids = seedDialogues.map((d) => d.id);
+    expect(tema.unitId).toBe('u-trabajo');
+    expect(ids.indexOf('t-como-nativo')).toBe(ids.indexOf('t-rutina-diaria') + 1);
+  });
+
+  it('la frase de cada pista es aceptada en su turno y la pista la marca como informal', () => {
+    for (const turno of tema.turns) {
+      const frase = hintPhrase(turno.hint);
+      expect(frase, turno.hint).not.toBe('');
+      expect(matchesTurn(frase, turno), frase).toBe(true);
+      expect(turno.hint).toContain('(informal)');
+      expect(turno.en?.hint).toContain('(informal)');
+    }
+  });
+
+  it('los turnos con comodines sueltos exigen un patrón', () => {
+    for (const turno of tema.turns) {
+      if (turno.accepted.some((p) => p.includes('*'))) expect(turno.requiredPattern).toBeTruthy();
+    }
+  });
+
+  it.each([
+    "I'm gonna hang out with friends.",
+    "I'm going to see my friends.",
+    'I wanna go to the beach.',
+    'I want to visit my grandparents.',
+  ])('el turno de planes acepta la forma informal y la estándar: %s', (texto) =>
+    expect(acepta(2, texto)).toBe(true),
+  );
+
+  it.each(['Not much, you?', 'Nothing much.', "I'm good, thanks."])(
+    'el saludo informal acepta: %s',
+    (texto) => expect(acepta(0, texto)).toBe(true),
+  );
+
+  it.each([
+    [2, 'I like pizza.'],
+    [2, 'Sorry, I forgot.'],
+    [3, 'I like pizza.'],
+    [3, 'Sorry, I forgot.'],
+    [4, 'I like pizza.'],
+    [4, 'Sorry, I forgot.'],
+  ] as const)('rechaza respuestas fuera de tema (turno %i): %s', (i, texto) =>
+    expect(acepta(i, texto)).toBe(false),
+  );
+
+  // [índice del turno, respuesta natural, informal o estándar]
+  const naturales: [number, string][] = [
+    [0, "Hey! Not much. What's up with you?"],
+    [0, 'Just chilling.'],
+    [0, "I'm fine, thank you."],
+    [1, 'Pretty good.'],
+    [1, 'Not bad, thanks.'],
+    [1, "It's going well, thank you."],
+    [1, 'Kinda busy.'],
+    [2, 'Not really.'],
+    [2, "I'm gonna chill at home."],
+    [2, 'Nothing much.'],
+    [3, 'Sure!'],
+    [3, "Yes, I'd love to."],
+    [3, "Yeah, I'm in."],
+    [3, 'Sounds great!'],
+    [3, 'Why not?'],
+    [4, "Sorry, I can't."],
+    [4, 'Maybe next time.'],
+    [4, "Thanks, but I'm busy on Sunday."],
+    [4, 'I have plans with my family.'],
+    [4, 'Sure, why not?'],
+    [5, 'A little.'],
+    [5, "Kind of, but I'm learning."],
+    [5, "No, it's easy for me."],
+    [5, 'Yes, it is very difficult.'],
+    [6, 'I listen to music.'],
+    [6, 'I usually watch Netflix.'],
+    [6, 'I just relax.'],
+    [6, 'I play video games.'],
+    [7, 'See you later!'],
+    [7, 'Bye!'],
+    [7, 'Talk to you soon.'],
+    [7, 'Sure, take care!'],
+    // Casos de la revisión de contenido.
+    [0, 'Just chillin.'],
+    [0, 'Nada, you?'],
+    [0, 'Not too bad.'],
+    [1, 'Could be better.'],
+    [1, 'Same as always.'],
+    [2, "I'm visiting my family."],
+    [2, 'Nah, nothing.'],
+    [3, 'Totally!'],
+    [4, "I'll be there."],
+    [5, 'Sort of.'],
+    [5, 'Phrasal verbs are the worst.'],
+    [6, 'I go for a walk.'],
+    [6, 'Take a nap.'],
+    [7, 'Yep.'],
+    [3, 'Sure, what time?'],
+    [3, 'Yeah, what movie?'],
+    [3, 'Sure, no problem!'],
+    [3, "Yeah, I'm not busy."],
+    [3, "No, I'm busy."],
+    [3, "Sorry, I can't."],
+    [3, "Sorry, I can't make it."],
+    [4, "Sorry, I can't make it."],
+    [4, "Sorry, I'm busy."],
+    [4, 'Sure, what time?'],
+  ];
+
+  it.each(naturales)('turno %i acepta: %s', (i, texto) => expect(acepta(i, texto)).toBe(true));
+
+  // [índice del turno, respuesta equivocada o fuera de tema]
+  const rechazadas: [number, string][] = [
+    [0, 'Sorry, I forgot.'],
+    [0, 'I like pizza.'],
+    [1, 'Sorry, I forgot.'],
+    [1, 'I like pizza.'],
+    [5, 'Sorry, I forgot.'],
+    [5, 'I like pizza.'],
+    [6, 'Sorry, I forgot.'],
+    [6, 'I like pizza.'],
+    [6, 'I lost my phone.'],
+    [7, 'Sorry, I forgot.'],
+    [7, 'I like pizza.'],
+    // Casos de la revisión de contenido.
+    [2, "I don't understand."],
+    [4, "I don't understand."],
+    [4, 'I have a dog.'],
+    [5, "I don't understand."],
+    [5, 'Not sure what you mean.'],
+    [3, 'Okay, what does catch mean?'],
+    [6, 'The cat is blue.'],
+    [6, 'I have a dog.'],
+    [0, "Hi, I don't understand."],
+    [0, 'Hello, can you repeat that?'],
+    [0, "I'm sorry, can you repeat?"],
+    [3, 'Sorry, can you say that again?'],
+    [3, "I don't understand."],
+    [4, 'Sorry, can you say that again?'],
+    [4, "I'm not sure what you mean."],
+  ];
+
+  it.each(rechazadas)('turno %i rechaza: %s', (i, texto) => expect(acepta(i, texto)).toBe(false));
+});
