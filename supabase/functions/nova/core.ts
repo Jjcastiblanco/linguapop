@@ -32,6 +32,8 @@ export const TOPICS: Readonly<Record<string, string>> = {
     'getting around a city: asking for directions (left, right, straight on), taking the metro or the bus, buying a ticket and taking a taxi (destination and price)',
   't-emergencias-y-salud':
     'asking for help while traveling: explaining a mild symptom (headache, fever, allergy, a small cut) at a pharmacy or to a doctor, and reporting a lost passport or wallet; keep it calm and give no medical advice beyond seeing a doctor',
+  't-conocer-a-alguien':
+    'meeting someone new at a language exchange or on a trip, as friends: introducing yourself, where you are from, giving a kind compliment about something (their English, their jacket, a hobby), inviting them for a coffee, asking to follow them on social media and accepting a "no" gracefully without insisting; keep it a friendship, never a date: no romantic or flirty content, no compliments about the body, and never ask for or give real personal data (phone, address, school)',
   't-rutina-diaria':
     'your daily routine, chatting with a new friend: what time you get up, breakfast, how you get to work or class, what you do in the afternoon and evening, bedtime and weekends (simple present and times); do not ask for an address, the exact company or health details',
   't-como-nativo':
