@@ -44,6 +44,7 @@ export const es = {
   'lesson.write.placeholder': 'Escribe aquí en inglés…',
   'lesson.answer.area': 'Tu respuesta',
   'lesson.word.bank': 'Palabras disponibles',
+  'lesson.order.move.hint': 'Arrastra o usa las flechas para moverla; toca para quitarla',
   'lesson.fox.ok': '¡Bien hecho!',
   'lesson.fox.bad': '¡No pasa nada, sigue!',
   'lesson.fox.nohearts': 'Nos quedamos sin vidas…',

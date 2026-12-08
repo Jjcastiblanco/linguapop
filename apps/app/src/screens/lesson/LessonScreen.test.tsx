@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { seedCourse, type Exercise } from '@linguapop/content';
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ProgressEvent, SoundEffect } from '@linguapop/domain';
 import { describe, expect, it, vi } from 'vitest';
@@ -232,6 +232,129 @@ describe('ejercicios', () => {
     await userEvent.click(area.getByRole('button', { name: primera }));
     expect(area.queryByRole('button', { name: primera })).toBeNull();
     expect(screen.getByRole('button', { name: 'Comprobar' })).toBeDisabled();
+  });
+
+  /** Coloca las palabras en el área, en ese orden, tocando fichas libres del banco. */
+  async function colocar(palabras: readonly string[]) {
+    for (const w of palabras)
+      await userEvent.click(
+        within(screen.getByTestId('word-bank'))
+          .getAllByRole('button', { name: w })
+          .find((b) => !(b as HTMLButtonElement).disabled)!,
+      );
+  }
+  /** Simula la caja de cada ficha colocada en una fila: 40 px de ancho cada 50 px. */
+  function cajasEnFila() {
+    within(screen.getByTestId('answer-area'))
+      .getAllByRole('button')
+      .forEach((b, i) => {
+        b.getBoundingClientRect = () =>
+          ({ left: i * 50, right: i * 50 + 40, top: 0, bottom: 30 }) as DOMRect;
+      });
+  }
+  function arrastrar(ficha: HTMLElement, desde: number, hasta: number) {
+    fireEvent.pointerDown(ficha, { pointerId: 1, button: 0, clientX: desde, clientY: 15 });
+    fireEvent.pointerMove(ficha, {
+      pointerId: 1,
+      buttons: 1,
+      clientX: (desde + hasta) / 2,
+      clientY: 15,
+    });
+    fireEvent.pointerMove(ficha, { pointerId: 1, buttons: 1, clientX: hasta, clientY: 15 });
+    fireEvent.pointerUp(ficha, { pointerId: 1, clientX: hasta, clientY: 15 });
+    // El navegador envía el click al soltar: no debe quitar la ficha.
+    fireEvent.click(ficha);
+  }
+  const ordenEnArea = () =>
+    within(screen.getByTestId('answer-area'))
+      .getAllByRole('button')
+      .map((b) => b.textContent);
+
+  it('ordenar: con las flechas una ficha colocada cambia de lugar y conserva el foco', async () => {
+    await abrir({ ids: [SALUDOS.order[0]] });
+    const e = ejercicio(SALUDOS.order[0]) as Extract<Exercise, { type: 'order' }>;
+    const palabras = e.en.split(' ');
+    const mal = [...palabras.slice(0, -2), palabras.at(-1)!, palabras.at(-2)!];
+    await colocar(mal);
+    const area = within(screen.getByTestId('answer-area'));
+    const ultima = area.getAllByRole('button').at(-1)!;
+    expect(ultima).toHaveAccessibleDescription(
+      'Arrastra o usa las flechas para moverla; toca para quitarla',
+    );
+    ultima.focus();
+    await userEvent.keyboard('{ArrowLeft}');
+    expect(ordenEnArea()).toEqual(palabras);
+    expect(document.activeElement).toBe(ultima);
+    // En el extremo izquierdo no hace nada.
+    area.getAllByRole('button')[0]!.focus();
+    await userEvent.keyboard('{ArrowLeft}');
+    expect(ordenEnArea()).toEqual(palabras);
+    await comprobar();
+    expect(screen.getByTestId('bubble')).toHaveTextContent('¡Bien hecho!');
+    // Bloqueado tras comprobar: las flechas ya no mueven.
+    area.getAllByRole('button')[0]!.focus();
+    fireEvent.keyDown(area.getAllByRole('button')[0]!, { key: 'ArrowRight' });
+    expect(ordenEnArea()).toEqual(palabras);
+  });
+
+  it('ordenar: arrastrar una ficha colocada la cambia de lugar sin quitarla', async () => {
+    await abrir({ ids: [SALUDOS.order[0]] });
+    const e = ejercicio(SALUDOS.order[0]) as Extract<Exercise, { type: 'order' }>;
+    const palabras = e.en.split(' ');
+    const mal = [palabras.at(-1)!, ...palabras.slice(0, -1)];
+    await colocar(mal);
+    cajasEnFila();
+    const area = within(screen.getByTestId('answer-area'));
+    // La primera ficha se suelta a la derecha de todas: pasa al final.
+    arrastrar(area.getAllByRole('button')[0]!, 20, palabras.length * 50 + 5);
+    expect(ordenEnArea()).toEqual(palabras);
+    await comprobar();
+    expect(screen.getByTestId('bubble')).toHaveTextContent('¡Bien hecho!');
+  });
+
+  it('ordenar: soltar lejos, soltar en el mismo lugar o cancelar no cambia ni quita', async () => {
+    await abrir({ ids: [SALUDOS.order[0]] });
+    const e = ejercicio(SALUDOS.order[0]) as Extract<Exercise, { type: 'order' }>;
+    const palabras = e.en.split(' ');
+    await colocar(palabras);
+    cajasEnFila();
+    const ficha = within(screen.getByTestId('answer-area')).getAllByRole('button')[1]!;
+    fireEvent.pointerDown(ficha, { pointerId: 1, button: 0, clientX: 70, clientY: 15 });
+    fireEvent.pointerMove(ficha, { pointerId: 1, buttons: 1, clientX: 70, clientY: 400 });
+    expect(ficha.style.transform).toBe('translate(0px, 385px)');
+    fireEvent.pointerUp(ficha, { pointerId: 1, clientX: 70, clientY: 400 });
+    fireEvent.click(ficha);
+    expect(ordenEnArea()).toEqual(palabras);
+    expect(ficha.style.transform).toBe('');
+    arrastrar(ficha, 70, 82);
+    expect(ordenEnArea()).toEqual(palabras);
+    fireEvent.pointerDown(ficha, { pointerId: 1, button: 0, clientX: 70, clientY: 15 });
+    fireEvent.pointerMove(ficha, { pointerId: 1, buttons: 1, clientX: 5, clientY: 15 });
+    fireEvent.pointerCancel(ficha, { pointerId: 1 });
+    expect(ordenEnArea()).toEqual(palabras);
+    // Un toque sin moverse (menos del umbral) sí la quita.
+    fireEvent.pointerDown(ficha, { pointerId: 1, button: 0, clientX: 70, clientY: 15 });
+    fireEvent.pointerMove(ficha, { pointerId: 1, buttons: 1, clientX: 73, clientY: 17 });
+    fireEvent.pointerUp(ficha, { pointerId: 1, clientX: 73, clientY: 17 });
+    fireEvent.click(ficha);
+    expect(ordenEnArea()).toEqual(palabras.filter((_, i) => i !== 1));
+  });
+
+  it('ordenar: mover el mouse sin botón pulsado tras un toque perdido no arrastra', async () => {
+    await abrir({ ids: [SALUDOS.order[0]] });
+    const e = ejercicio(SALUDOS.order[0]) as Extract<Exercise, { type: 'order' }>;
+    const palabras = e.en.split(' ');
+    await colocar(palabras);
+    cajasEnFila();
+    const ficha = within(screen.getByTestId('answer-area')).getAllByRole('button')[0]!;
+    fireEvent.pointerDown(ficha, { pointerId: 1, button: 0, clientX: 20, clientY: 15 });
+    // El pointerup se perdió: el mouse pasa por encima sin botón pulsado.
+    fireEvent.pointerMove(ficha, { pointerId: 1, buttons: 0, clientX: 300, clientY: 15 });
+    expect(ficha.style.transform).toBe('');
+    fireEvent.pointerUp(ficha, { pointerId: 1, clientX: 300, clientY: 15 });
+    expect(ordenEnArea()).toEqual(palabras);
+    fireEvent.click(ficha);
+    expect(ordenEnArea()).toEqual(palabras.slice(1));
   });
 
   it('ordenar con las palabras en otro orden falla', async () => {

@@ -81,6 +81,30 @@
   animation: pop 0.2s;
 }
 
+.placedToken {
+  /* El dedo arrastra la ficha en lugar de desplazar la página. */
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+}
+
+.tokenDragging {
+  position: relative;
+  z-index: 2;
+  cursor: grabbing;
+  border-color: var(--blue);
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.18);
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
 .tokenUsed {
   background: var(--line);
   color: transparent;
