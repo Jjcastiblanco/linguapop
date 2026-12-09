@@ -3,9 +3,9 @@
 -- en silencio lo que añadió otra. Cada aserción exige, en la versión vigente, la marca de lo que añadió una
 -- migración (nombrada en la descripción). Al recrear una de estas funciones, conservar todas las marcas o
 -- cambiar la aserción a conciencia. El comportamiento lo prueban tope-de-xp, tope-de-eventos, freno-global,
--- cohortes, liga-mas-barata y retencion.
+-- cohortes, liga-mas-barata, retencion y eventos-del-servidor.
 begin;
-select plan(12);
+select plan(19);
 
 -- Por firma exacta (como retencion.test.sql): si cambia la firma, falla en vez de leer otra sobrecarga.
 create function pg_temp.cuerpo(p_funcion regprocedure) returns text
@@ -14,20 +14,46 @@ as $$
   select pg_get_functiondef(p_funcion)
 $$;
 
--- progress_events_validate ----------------------------------------------------------------------------
-select ok(pg_temp.cuerpo('public.progress_events_validate()') ~ 'max_xp_event constant integer := 250',
+-- progress_events_validate: despachador (AD-34) -------------------------------------------------------
+-- Cada épica agrega su validador por tema con una línea; si una migración recrea el despachador sin alguna,
+-- ese tema deja de validarse en silencio.
+select ok(pg_temp.cuerpo('public.progress_events_validate()') ~ 'new := public\.progress_events_validate_server\(new\)',
+  '20261210 eventos_del_servidor: el despachador llama al validador de eventos del servidor');
+select ok(pg_temp.cuerpo('public.progress_events_validate()') ~ 'new := public\.progress_events_validate_epoch\(new\)',
+  '20261210 eventos_del_servidor: el despachador llama al validador de época');
+select ok(pg_temp.cuerpo('public.progress_events_validate()') ~ 'new := public\.progress_events_validate_limits\(new\)',
+  '20261210 eventos_del_servidor: el despachador llama al validador de límites');
+
+-- Eventos del servidor (AD-21) -----------------------------------------------------------------------
+-- La verificación de quién escribe un `server.*` es una lista de roles negados sobre `current_user`: toda función
+-- `security definer` futura que inserte en `progress_events` debe fijar ella misma `type` y `source`.
+select ok(pg_temp.cuerpo('public.progress_events_set_user()') ~ $re$current_user not in \('anon', 'authenticated', 'service_role'\)$re$
+    and pg_temp.cuerpo('public.progress_events_set_user()') ~ 'new\.user_id := auth\.uid\(\)',
+  '20261210 eventos_del_servidor: set_user conserva el user_id solo para eventos del servidor fuera de los clientes');
+select ok(pg_temp.cuerpo('public.insert_server_event(uuid, text, jsonb, timestamptz, uuid)') ~ $re$'server\.%@%'$re$
+    and pg_temp.cuerpo('public.insert_server_event(uuid, text, jsonb, timestamptz, uuid)') ~ $re$'0', 'server'$re$,
+  '20261210 eventos_del_servidor: insert_server_event exige server.* y marca source = server');
+select ok(pg_temp.cuerpo('public.insert_server_event(uuid, text, jsonb, timestamptz, uuid)') ~ 'el id ya es de otro evento',
+  '20261210 eventos_del_servidor: insert_server_event no pierde un evento por choque de id');
+select is((select array_agg(r.rolname::text order by r.rolname) from pg_roles r
+    where r.rolname in ('anon', 'authenticated', 'service_role')
+      and has_function_privilege(r.oid, 'public.insert_server_event(uuid, text, jsonb, timestamptz, uuid)', 'execute')),
+  array['service_role'], '20261210 eventos_del_servidor: insert_server_event solo lo ejecuta service_role');
+
+-- progress_events_validate_limits (cuerpo de progress_events_validate hasta 20261116) ------------------
+select ok(pg_temp.cuerpo('public.progress_events_validate_limits(public.progress_events)') ~ 'max_xp_event constant integer := 250',
   '20261104 tope_de_xp: tope de XP por evento');
-select ok(pg_temp.cuerpo('public.progress_events_validate()') ~ 'max_xp_day constant integer := 3000',
+select ok(pg_temp.cuerpo('public.progress_events_validate_limits(public.progress_events)') ~ 'max_xp_day constant integer := 3000',
   '20261104 tope_de_xp: tope de XP diario');
-select ok(pg_temp.cuerpo('public.progress_events_validate()') ~ 'max_events_day constant integer := 5000',
+select ok(pg_temp.cuerpo('public.progress_events_validate_limits(public.progress_events)') ~ 'max_events_day constant integer := 5000',
   '20261104 tope_de_xp: tope de eventos diario');
-select ok(pg_temp.cuerpo('public.progress_events_validate()') ~ 'max_events_total constant integer := 20000',
+select ok(pg_temp.cuerpo('public.progress_events_validate_limits(public.progress_events)') ~ 'max_events_total constant integer := 20000',
   '20261113 tope_de_eventos_almacenados: tope de eventos guardados por cuenta');
-select ok(pg_temp.cuerpo('public.progress_events_validate()') ~ $re$'demasiados eventos guardados' using errcode = 'PT429'$re$,
+select ok(pg_temp.cuerpo('public.progress_events_validate_limits(public.progress_events)') ~ $re$'demasiados eventos guardados' using errcode = 'PT429'$re$,
   '20261113 tope_de_eventos_almacenados: rechazo 429 al pasar el tope');
-select ok(pg_temp.cuerpo('public.progress_events_validate()') ~ $re$pg_total_relation_size\('public\.progress_events'\)$re$,
+select ok(pg_temp.cuerpo('public.progress_events_validate_limits(public.progress_events)') ~ $re$pg_total_relation_size\('public\.progress_events'\)$re$,
   '20261116 freno_global_de_eventos: freno por el peso de la tabla');
-select ok(pg_temp.cuerpo('public.progress_events_validate()') ~ 'linguapop\.max_events_bytes',
+select ok(pg_temp.cuerpo('public.progress_events_validate_limits(public.progress_events)') ~ 'linguapop\.max_events_bytes',
   '20261116 freno_global_de_eventos: límite sustituible para las pruebas');
 
 -- league_open -----------------------------------------------------------------------------------------
