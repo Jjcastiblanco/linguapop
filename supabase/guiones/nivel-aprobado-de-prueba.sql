@@ -1,29 +1,36 @@
 -- Prueba manual de eventos del servidor (currículo A1–C2, motor de niveles, historia 2; AD-21).
 -- Se pega en el editor SQL del panel de Supabase (staging), que corre como postgres, dueño de
--- `insert_server_event`. Cambiar el correo (las tres veces) por el de la cuenta de prueba antes de correrlo.
+-- `insert_server_event`. Cambiar el correo (dos veces: `v_correo` y el select final).
 --
--- Inserta `server.level_passed@1` con `{"level":"A1"}` para esa cuenta y muestra sus eventos del servidor.
--- Correrlo dos veces inserta dos eventos (cada vez con un id nuevo). La app de hoy los ignora al bajar
--- (`parseKnownEvents`), así que debe seguir sincronizando sin errores.
+-- Inserta `server.level_passed@1` con {"level": "A1"} para esa cuenta y muestra sus eventos del
+-- servidor. Correrlo dos veces inserta dos eventos (cada vez con un id nuevo). La app de hoy los
+-- ignora al bajar (`parseKnownEvents`), así que debe seguir sincronizando sin errores.
+--
+-- Líneas cortas y sin textos JSON entre comillas: al pegar, un salto de línea dentro de un texto
+-- rompía el guion («Character with value 0x0a must be escaped»).
 
--- Si el correo no es de ninguna cuenta, falla aquí con un error claro en vez de mostrar resultados vacíos.
 do $$
+declare
+  v_correo text := 'correo@ejemplo.com';
+  v_cuenta uuid;
 begin
-  if not exists (select 1 from auth.users where email = 'correo@ejemplo.com') then
-    raise exception 'no hay ninguna cuenta con ese correo: revisa el correo del guion';
+  select id into v_cuenta
+  from auth.users
+  where email = v_correo;
+  if v_cuenta is null then
+    raise exception 'no hay cuenta con ese correo';
   end if;
+  perform public.insert_server_event(
+    v_cuenta,
+    'server.level_passed@1',
+    jsonb_build_object('level', 'A1')
+  );
 end;
 $$;
 
-with cuenta as (
-  select id from auth.users where email = 'correo@ejemplo.com'
-)
-select public.insert_server_event(cuenta.id, 'server.level_passed@1', '{"level":"A1"}'::jsonb) as id_insertado
-from cuenta;
-
-select e.id, e.type, e.payload, e.source, e.data_epoch, e.status, e.received_at
+select e.type, e.payload, e.source,
+       e.data_epoch, e.status
 from public.progress_events e
 join auth.users u on u.id = e.user_id
 where u.email = 'correo@ejemplo.com'
-  and e.type like 'server.%'
-order by e.received_at desc;
+  and e.type like 'server.%';
