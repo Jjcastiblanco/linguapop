@@ -12,21 +12,30 @@ import {
 } from '@linguapop/domain';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { useProgress, useServices, useUi } from '../../composition/context';
+import { useCurriculumFlag, useProgress, useServices, useUi } from '../../composition/context';
 import { localized, t } from '../../i18n';
 import { Nova } from '../../mascots';
 import { Confetti } from '../../ui/Confetti';
 import { Modal } from '../../ui/Modal';
 import { LEARN_PATH, PRACTICE_SESSION_PATH } from '../practice/PracticeScreen';
 import styles from './LearnScreen.module.css';
+import { WorldsMap } from './WorldsMap';
 
 /** Desplazamientos horizontales del zigzag, que se repiten a lo largo de todo el camino. */
 const ZIGZAG = [0, 46, 64, 46, 0, -46, -64, -46];
 
 type Reward = { unitName: string; gems: number; xp: number };
 
-/** Pantalla de inicio: meta diaria, llamada con Nova y el camino de unidades, lecciones y cofres. */
+/**
+ * Pestaña Aprender: con el interruptor «currículo nuevo» encendido, el mapa de seis mundos A1–C2;
+ * apagado, el camino de siempre (AD-23).
+ */
 export function LearnScreen() {
+  return useCurriculumFlag() ? <WorldsMap /> : <CurrentPath />;
+}
+
+/** Pantalla de inicio: meta diaria, llamada con Nova y el camino de unidades, lecciones y cofres. */
+function CurrentPath() {
   const { composition, progress: store, lesson, ui } = useServices();
   const progress = useProgress((s) => s.progress);
   const navigate = useNavigate();

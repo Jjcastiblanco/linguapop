@@ -33,4 +33,12 @@ export {
   type ToastState,
   type ToastStore,
 } from './toast-store';
+export {
+  CURRICULUM_FLAG,
+  CURRICULUM_FLAG_KEY,
+  createCurriculumFlagStore,
+  startCurriculumFlagRefresh,
+  type CurriculumFlagState,
+  type CurriculumFlagStore,
+} from './curriculum-flag-store';
 export { createUiStore, type Theme, type UiState, type UiStore } from './ui-store';

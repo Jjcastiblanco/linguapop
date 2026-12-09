@@ -4,7 +4,13 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PendingEvent, SoundEffect } from '@linguapop/domain';
 import { createWebSound } from '../../composition/adapters/web-sound';
-import { crearServicios, memoria, relojFalso, renderApp } from '../../test/helpers';
+import {
+  crearServicios,
+  interruptorFingido,
+  memoria,
+  relojFalso,
+  renderApp,
+} from '../../test/helpers';
 
 const leccion = (unitId: string, n: number, over: Record<string, number> = {}): PendingEvent => ({
   type: 'session_completed@1',
@@ -513,5 +519,55 @@ describe('racha detenida', () => {
       else expect(pausa()).not.toBeNull();
       unmount();
     }
+  });
+});
+
+describe('interruptor «currículo nuevo»', () => {
+  async function abrir(encendido: boolean) {
+    const services = await crearServicios({
+      storage: memoria().storage,
+      clock: relojFalso(),
+      featureFlags: interruptorFingido(encendido),
+    });
+    return renderApp(services, '/aprender');
+  }
+
+  it('encendido muestra seis mundos A1–C2, en orden, y ninguna unidad del curso actual', async () => {
+    await abrir(true);
+    const mundos = [...document.querySelectorAll('[data-testid^="world-"]')];
+    expect(mundos.map((m) => m.getAttribute('data-testid'))).toEqual([
+      'world-A1',
+      'world-A2',
+      'world-B1',
+      'world-B2',
+      'world-C1',
+      'world-C2',
+    ]);
+    const b1 = within(screen.getByTestId('world-B1'));
+    expect(b1.getByText('B1')).toBeInTheDocument();
+    expect(b1.getByText('Mundo 3')).toBeInTheDocument();
+    expect(b1.getByText('Pronto: tu camino de B1')).toBeInTheDocument();
+    expect(document.querySelectorAll('[data-testid^="unit-"]')).toHaveLength(0);
+    expect(screen.queryByTestId('daily-review')).toBeNull();
+  });
+
+  it('apagado muestra las unidades de hoy y ningún mundo', async () => {
+    await abrir(false);
+    expect(document.querySelectorAll('[data-testid^="unit-"]')).toHaveLength(5);
+    expect(screen.queryByTestId('worlds-map')).toBeNull();
+  });
+
+  it('cambia en caliente al volver a preguntar', async () => {
+    let encendido = false;
+    const services = await crearServicios({
+      storage: memoria().storage,
+      clock: relojFalso(),
+      featureFlags: { available: () => true, enabled: async () => encendido },
+    });
+    renderApp(services, '/aprender');
+    expect(screen.queryByTestId('worlds-map')).toBeNull();
+    encendido = true;
+    await act(() => services.curriculumFlag.getState().refresh());
+    expect(screen.getByTestId('worlds-map')).toBeInTheDocument();
   });
 });

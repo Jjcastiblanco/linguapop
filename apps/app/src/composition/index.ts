@@ -6,6 +6,7 @@ import type {
   ContentRemote,
   ContentSource,
   DialogueAgent,
+  FeatureFlags,
   LeagueRemote,
   ProgressRemote,
   Random,
@@ -52,6 +53,8 @@ export type Composition = {
   leagueRemote: LeagueRemote;
   /** Conversación libre con Nova por la función `nova`; sin Supabase configurado no está disponible. */
   dialogueAgent: DialogueAgent;
+  /** Interruptores remotos por entorno y cuenta (AD-23); sin Supabase configurado no hay a quién preguntar. */
+  featureFlags: FeatureFlags;
   /** Ofrecer «Seguir hablando con Nova» al terminar un tema (`VITE_NOVA_IA=on`, hoy solo en staging). */
   novaIa: boolean;
   /** Estructura del contenido que el pliegue de eventos necesita. */
@@ -82,6 +85,7 @@ export type CompositionOverrides = Partial<
     | 'progressRemote'
     | 'leagueRemote'
     | 'dialogueAgent'
+    | 'featureFlags'
     | 'novaIa'
     | 'store'
     | 'contentVersion'
@@ -104,7 +108,11 @@ export function createComposition(overrides: CompositionOverrides = {}): Composi
   const course = overrides.course ?? seedCourse;
   // Un solo cliente de Supabase para las cuentas, la copia del progreso y la liga; solo se crea si hace falta.
   const supabase =
-    overrides.auth && overrides.progressRemote && overrides.leagueRemote && overrides.dialogueAgent
+    overrides.auth &&
+    overrides.progressRemote &&
+    overrides.leagueRemote &&
+    overrides.dialogueAgent &&
+    overrides.featureFlags
       ? null
       : createSupabaseServices({
           url: import.meta.env.VITE_SUPABASE_URL,
@@ -132,6 +140,7 @@ export function createComposition(overrides: CompositionOverrides = {}): Composi
     progressRemote: overrides.progressRemote ?? supabase!.progressRemote,
     leagueRemote: overrides.leagueRemote ?? supabase!.leagueRemote,
     dialogueAgent: overrides.dialogueAgent ?? supabase!.dialogueAgent,
+    featureFlags: overrides.featureFlags ?? supabase!.featureFlags,
     novaIa: overrides.novaIa ?? import.meta.env.VITE_NOVA_IA === 'on',
     progressContext: { units, achievements: course.achievements },
     timeZone: overrides.timeZone ?? deviceTimeZone(),
@@ -179,6 +188,7 @@ export async function composeWithContent(
     progressRemote: supabase.progressRemote,
     leagueRemote: supabase.leagueRemote,
     dialogueAgent: supabase.dialogueAgent,
+    featureFlags: supabase.featureFlags,
     ...overrides,
     store,
     course,

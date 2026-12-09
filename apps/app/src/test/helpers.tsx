@@ -2,6 +2,7 @@ import { render } from '@testing-library/react';
 import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { createComposition, type CompositionOverrides } from '../composition';
+import type { FeatureFlags } from '@linguapop/domain';
 import { AppProvider, createServices, type AppServices } from '../composition/context';
 import { appRoutes } from '../routes';
 
@@ -37,11 +38,26 @@ export function relojFalso(inicio = Date.UTC(2026, 9, 27, 12, 0, 0)) {
   };
 }
 
+/** Un interruptor remoto fingido que responde siempre `encendido` (o falla, como sin red). */
+export function interruptorFingido(encendido: boolean | 'sin-red'): FeatureFlags {
+  return {
+    available: () => true,
+    enabled: () =>
+      encendido === 'sin-red' ? Promise.reject(new Error('sin red')) : Promise.resolve(encendido),
+  };
+}
+
 export async function crearServicios(overrides: CompositionOverrides = {}): Promise<AppServices> {
   const services = createServices(
     createComposition({ timeZone: 'UTC', newId: nuevoId, ...overrides }),
   );
-  await Promise.all([services.ui.getState().load(), services.progress.getState().load()]);
+  await Promise.all([
+    services.ui.getState().load(),
+    services.progress.getState().load(),
+    services.curriculumFlag.getState().load(),
+  ]);
+  // Con un interruptor fingido (`featureFlags`), su valor ya está puesto al dibujar.
+  await services.curriculumFlag.getState().refresh();
   return services;
 }
 
