@@ -91,7 +91,8 @@ export function UnitPath({ path, lessonHref, skip = false, lessonPercent }: Prop
 
             <div className={styles.path}>
               {entry.lessons.map(({ lesson, status }, i) => {
-                const style = nodeStyle(unit.color, unit.colorDark, ZIGZAG[k++ % ZIGZAG.length]!);
+                const x = ZIGZAG[k++ % ZIGZAG.length]!;
+                const style = nodeStyle(unit.color, unit.colorDark, x);
                 const percent =
                   status === 'done' && lessonPercent ? lessonPercent(unit, lesson) : null;
                 const base =
@@ -106,7 +107,7 @@ export function UnitPath({ path, lessonHref, skip = false, lessonPercent }: Prop
                   <button
                     key={lesson.id}
                     type="button"
-                    className={`${styles.node} ${status === 'current' ? styles.current : ''} ${percent === null ? '' : styles.withPercent}`}
+                    className={`${styles.node} ${status === 'current' ? styles.current : ''} `}
                     style={style}
                     data-testid={`node-${lesson.id}`}
                     data-status={status}
@@ -123,7 +124,7 @@ export function UnitPath({ path, lessonHref, skip = false, lessonPercent }: Prop
                     )}
                     {percent !== null && (
                       <span
-                        className={styles.percent}
+                        className={`${styles.percent} ${x < 0 ? styles.percentRight : styles.percentLeft}`}
                         aria-hidden="true"
                         data-testid={`percent-${lesson.id}`}
                       >

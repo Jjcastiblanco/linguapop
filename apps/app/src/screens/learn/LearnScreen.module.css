@@ -266,16 +266,12 @@
   white-space: nowrap;
 }
 
-.withPercent {
-  margin-bottom: 34px;
-}
-
-/* Avance de una lección hecha (mundo del currículo nuevo), debajo de su nodo. */
+/* Avance de una lección hecha (mundo del currículo nuevo), al lado del nodo, hacia el centro del
+   camino: debajo chocaba con «Empezar» de la lección siguiente. */
 .percent {
   position: absolute;
-  top: calc(100% + 10px);
-  left: 50%;
-  transform: translateX(-50%);
+  top: 50%;
+  transform: translateY(-50%);
   font-size: 12px;
   font-weight: 900;
   color: var(--ink);
@@ -284,6 +280,14 @@
   border-radius: 9999px;
   padding: 1px 8px;
   white-space: nowrap;
+}
+
+.percentLeft {
+  right: calc(100% + 10px);
+}
+
+.percentRight {
+  left: calc(100% + 10px);
 }
 
 .star {
