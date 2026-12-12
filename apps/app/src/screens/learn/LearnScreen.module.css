@@ -242,6 +242,11 @@
   cursor: default;
 }
 
+/* Espacio para la burbuja «Empezar» (top: -34px): sin él tapa la ⭐ de la lección anterior. */
+.current {
+  margin-top: 36px;
+}
+
 .current::after {
   content: '';
   position: absolute;
