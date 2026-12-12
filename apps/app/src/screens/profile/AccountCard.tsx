@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { useAccount, useServices } from '../../composition/context';
-import { deleteAccount, signOut } from '../../stores';
+import { clientVersionGate, deleteAccount, signOut } from '../../stores';
 import { t, type TextKey } from '../../i18n';
 import { CaptchaWidget } from '../../ui/CaptchaWidget';
 import { Modal } from '../../ui/Modal';
@@ -14,7 +14,7 @@ type Mode = 'signUp' | 'signIn';
  * sesión la app sigue como invitado; no se muestra si la plataforma no tiene servicio de cuentas.
  */
 export function AccountCard() {
-  const { composition, toast, progress } = useServices();
+  const { composition, toast, progress, clientVersion } = useServices();
   const { auth, captchaSiteKey } = composition;
   const account = useAccount();
   const [open, setOpen] = useState(false);
@@ -78,7 +78,11 @@ export function AccountCard() {
   async function leave(force = false) {
     if (busy) return;
     setBusy(true);
-    const result = await signOut(composition, progress, { force });
+    // Una app vieja no envía lo pendiente al salir (AD-36). Si aún no se sabe la mínima, se pregunta
+    // antes: si no, lo pendiente parecería sin guardar y «perderlo» borraría lo que sí se enviaría.
+    if (!clientVersion.getState().known) await clientVersion.getState().refresh();
+    const gate = clientVersionGate(clientVersion);
+    const result = await signOut(composition, progress, { force, gate });
     setBusy(false);
     if (result.kind === 'unsynced') return setUnsynced(result.pending);
     setUnsynced(null);

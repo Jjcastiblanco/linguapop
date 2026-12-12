@@ -2,6 +2,7 @@ import { seedCourse, seedPairs, seedReadings } from '@linguapop/content';
 import type { Course, MinimalPair, ReadingText, RemoteAudio } from '@linguapop/content';
 import type {
   Auth,
+  ClientVersionRemote,
   Clock,
   ContentRemote,
   ContentSource,
@@ -58,6 +59,13 @@ export type Composition = {
   dialogueAgent: DialogueAgent;
   /** Interruptores remotos por entorno y cuenta (AD-23); sin Supabase configurado no hay a quién preguntar. */
   featureFlags: FeatureFlags;
+  /** Versión mínima de la app que acepta el servidor (AD-36); sin Supabase configurado no hay a quién preguntar. */
+  clientVersion: ClientVersionRemote;
+  /**
+   * Sale de la pantalla «Actualiza LinguaPop»: en la web activa la versión nueva que ofrece el service
+   * worker (o recarga); en el APK abre la página de versiones publicadas.
+   */
+  openUpdate: () => void;
   /** Paquetes por nivel publicados (AD-19); sin Supabase configurado no hay qué bajar. */
   levelPackRemote: LevelPackRemote;
   /** Paquetes por nivel guardados en el dispositivo, en IndexedDB (AD-17). */
@@ -93,6 +101,8 @@ export type CompositionOverrides = Partial<
     | 'leagueRemote'
     | 'dialogueAgent'
     | 'featureFlags'
+    | 'clientVersion'
+    | 'openUpdate'
     | 'levelPackRemote'
     | 'packStore'
     | 'novaIa'
@@ -122,12 +132,14 @@ export function createComposition(overrides: CompositionOverrides = {}): Composi
     overrides.leagueRemote &&
     overrides.dialogueAgent &&
     overrides.featureFlags &&
+    overrides.clientVersion &&
     overrides.levelPackRemote
       ? null
       : createSupabaseServices({
           url: import.meta.env.VITE_SUPABASE_URL,
           anonKey: import.meta.env.VITE_SUPABASE_ANON_KEY,
         });
+  const update = overrides.update ?? createWebUpdate();
   const units = course.units.map((u) => ({ id: u.id, lessonIds: u.lessons.map((l) => l.id) }));
   return {
     clock: overrides.clock ?? { now: () => Date.now() },
@@ -141,7 +153,12 @@ export function createComposition(overrides: CompositionOverrides = {}): Composi
     speech: overrides.speech ?? createWebSpeech(),
     sound: overrides.sound ?? createWebSound(),
     install: overrides.install ?? createWebInstall(),
-    update: overrides.update ?? createWebUpdate(),
+    update,
+    // La PWA no se actualiza sola (`registerType: 'prompt'`): recargar sin activar la versión nueva
+    // devolvería el bundle viejo. Si aún no la ofrece el service worker, recargar la hace buscar.
+    openUpdate:
+      overrides.openUpdate ??
+      (() => (update.available() ? update.apply() : window.location.reload())),
     auth: overrides.auth ?? supabase!.auth,
     captchaSiteKey:
       overrides.captchaSiteKey !== undefined
@@ -151,6 +168,7 @@ export function createComposition(overrides: CompositionOverrides = {}): Composi
     leagueRemote: overrides.leagueRemote ?? supabase!.leagueRemote,
     dialogueAgent: overrides.dialogueAgent ?? supabase!.dialogueAgent,
     featureFlags: overrides.featureFlags ?? supabase!.featureFlags,
+    clientVersion: overrides.clientVersion ?? supabase!.clientVersion,
     levelPackRemote: overrides.levelPackRemote ?? supabase!.levelPackRemote,
     packStore: overrides.packStore ?? createIndexedDbPackStore(),
     novaIa: overrides.novaIa ?? import.meta.env.VITE_NOVA_IA === 'on',
@@ -201,6 +219,7 @@ export async function composeWithContent(
     leagueRemote: supabase.leagueRemote,
     dialogueAgent: supabase.dialogueAgent,
     featureFlags: supabase.featureFlags,
+    clientVersion: supabase.clientVersion,
     levelPackRemote: supabase.levelPackRemote,
     ...overrides,
     store,

@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import type {
   Auth,
+  ClientVersionRemote,
   ContentRemote,
   DialogueAgent,
   FeatureFlags,
@@ -16,6 +17,11 @@ import {
   type NativeGoogleCredential,
   type SupabaseConfig,
 } from './supabase-auth';
+import {
+  createSupabaseClientVersion,
+  unavailableClientVersion,
+  type ClientVersionClientLike,
+} from './supabase-client-version';
 import {
   createSupabaseContentRemote,
   unavailableContentRemote,
@@ -64,6 +70,7 @@ export function createSupabaseServices(
   leagueRemote: LeagueRemote;
   dialogueAgent: DialogueAgent;
   featureFlags: FeatureFlags;
+  clientVersion: ClientVersionRemote;
   levelPackRemote: LevelPackRemote;
 } {
   if (!url || !anonKey) {
@@ -74,6 +81,7 @@ export function createSupabaseServices(
       leagueRemote: unavailableLeagueRemote,
       dialogueAgent: unavailableDialogueAgent,
       featureFlags: unavailableFeatureFlags,
+      clientVersion: unavailableClientVersion,
       levelPackRemote: unavailableLevelPackRemote,
     };
   }
@@ -102,6 +110,7 @@ export function createSupabaseServices(
     leagueRemote: createSupabaseLeagueRemote(client as unknown as LeagueClientLike),
     dialogueAgent: createSupabaseDialogueAgent(client as unknown as FunctionsClientLike),
     featureFlags: createSupabaseFeatureFlags(client as unknown as FeatureFlagsClientLike),
+    clientVersion: createSupabaseClientVersion(client as unknown as ClientVersionClientLike),
     levelPackRemote: createSupabaseLevelPackRemote(client as unknown as LevelPackClientLike),
   };
 }

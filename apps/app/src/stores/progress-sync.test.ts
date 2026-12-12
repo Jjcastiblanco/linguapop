@@ -420,6 +420,37 @@ describe('sincronizar el progreso', () => {
     expect(b.progress.getState().progress.xp).toBe(a.progress.getState().progress.xp);
   });
 
+  it('con el paso cerrado (app vieja o sin saber la mínima) no trae ni envía nada', async () => {
+    const s = servidorFalso();
+    const a = await dispositivo(s);
+    await a.progress.getState().record([leccion()]);
+    const cerrado = { canSync: () => false, subscribe: () => () => undefined };
+    expect(await syncProgress(a.composition, a.progress, cerrado)).toBe('skipped');
+    expect(s.estado.envios).toBe(0);
+    expect(s.estado.pedidos).toEqual([]);
+    // Al cerrar sesión tampoco: avisa de lo pendiente en lugar de enviarlo.
+    expect(await signOut(a.composition, a.progress, { gate: cerrado })).toEqual({
+      kind: 'unsynced',
+      pending: 1,
+    });
+    expect(s.estado.envios).toBe(0);
+    const abierto = { canSync: () => true, subscribe: () => () => undefined };
+    expect(await syncProgress(a.composition, a.progress, abierto)).toBe('synced');
+    expect(s.estado.envios).toBe(1);
+  });
+
+  it('si la mínima sube a mitad de la pasada, no envía', async () => {
+    const s = servidorFalso();
+    const a = await dispositivo(s);
+    await a.progress.getState().record([leccion()]);
+    // Abierto al empezar; cerrado desde la segunda mirada (justo antes de enviar).
+    let miradas = 0;
+    const cambia = { canSync: () => miradas++ === 0, subscribe: () => () => undefined };
+    expect(await syncProgress(a.composition, a.progress, cambia)).toBe('skipped');
+    expect(miradas).toBe(2);
+    expect(s.estado.envios).toBe(0);
+  });
+
   it('sin sesión o sin servidor no hace nada', async () => {
     const s = servidorFalso();
     const a = await dispositivo(s, null);

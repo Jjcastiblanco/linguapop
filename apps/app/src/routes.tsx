@@ -13,6 +13,8 @@ import { PracticeSessionScreen } from './screens/practice/PracticeSessionScreen'
 import { LegalScreen } from './screens/legal/LegalScreen';
 import { AppShell } from './shell/AppShell';
 import { Toaster } from './ui/Toaster';
+import { UpdateRequired } from './ui/UpdateRequired';
+import { useOutdated } from './composition/context';
 
 /**
  * Rutas de la app. Atrás cierra una pantalla sin salir de la app. La lección y la llamada ocupan
@@ -42,11 +44,16 @@ const screens: RouteObject[] = [
   { path: '*', element: <Navigate to="/aprender" replace /> },
 ];
 
-/** Raíz de todas las rutas: las pantallas y, encima de ellas, los avisos breves. */
+/**
+ * Raíz de todas las rutas: las pantallas y, encima de ellas, los avisos breves. Con la app por debajo
+ * de la versión mínima (AD-36), «Actualiza LinguaPop» ocupa el lugar de cualquier pantalla, también
+ * de las que van fuera del marco; si la mínima cambia en caliente, la pantalla cambia sin reiniciar.
+ */
 function Root() {
+  const outdated = useOutdated();
   return (
     <>
-      <Outlet />
+      {outdated ? <UpdateRequired /> : <Outlet />}
       <Toaster />
     </>
   );
