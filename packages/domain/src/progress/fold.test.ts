@@ -1144,3 +1144,79 @@ describe('lección de un mundo: 80 % y unidades del paquete', () => {
     expect(s.chestsOpened).toEqual(['u-a1-hola']);
   });
 });
+
+describe('pliegue: racha reparable con el repaso extra', () => {
+  // Lunes 30 de noviembre con la gracia de 2026-W49 gastada: en el plan gratis se ve rota el miércoles 2.
+  const rota: ProgressState = {
+    ...initialProgress(),
+    settings: { ...initialProgress().settings, plan: 'free' },
+    streak: {
+      streak: 12,
+      best: 12,
+      lastDay: '2026-11-30',
+      shieldMonth: '',
+      graceWeek: weekKey('2026-12-01'),
+    },
+  };
+  const repaso = (occurredAt: string, extra: { outOfHearts?: boolean } = {}) =>
+    evento(
+      'session_completed@1',
+      {
+        mode: 'review',
+        correct: 5,
+        wrong: 0,
+        answered: 5,
+        durationSec: 60,
+        outOfHearts: extra.outOfHearts ?? false,
+        streakRepair: true,
+      },
+      occurredAt,
+    );
+  const otraLeccion = (occurredAt: string) =>
+    evento(
+      'session_completed@1',
+      { mode: 'review', correct: 5, wrong: 0, answered: 5, durationSec: 60, outOfHearts: false },
+      occurredAt,
+    );
+
+  it('dentro de 48 h recupera la racha rellenando el hueco', () => {
+    const ese = foldEvents([repaso('2026-12-02T10:00:00.000Z')], ctx, { initial: rota });
+    expect(ese.streak).toMatchObject({ streak: 13, repairWeek: '2026-W49' });
+    const siguiente = foldEvents([repaso('2026-12-03T10:00:00.000Z')], ctx, { initial: rota });
+    expect(siguiente.streak.streak).toBe(14);
+  });
+
+  it('también si antes se hizo otra lección', () => {
+    const s = foldEvents(
+      [otraLeccion('2026-12-02T09:00:00.000Z'), repaso('2026-12-03T10:00:00.000Z')],
+      ctx,
+      { initial: rota },
+    );
+    expect(s.streak.streak).toBe(14);
+    expect(s.streak.lost).toBeUndefined();
+  });
+
+  it('fuera de plazo no repara: cuenta como actividad normal', () => {
+    const s = foldEvents([repaso('2026-12-04T10:00:00.000Z')], ctx, { initial: rota });
+    expect(s.streak.streak).toBe(1);
+    expect(s.streak.repairWeek).toBeUndefined();
+  });
+
+  it('no repara dos veces por roturas de la misma semana (la del día en que se rompió)', () => {
+    const s = foldEvents(
+      [repaso('2026-12-02T10:00:00.000Z'), repaso('2026-12-04T10:00:00.000Z')],
+      ctx,
+      { initial: rota },
+    );
+    expect(s.streak.streak).toBe(1);
+  });
+
+  it('sin la marca, o sin terminar por quedarse sin vidas, no repara', () => {
+    const sinMarca = foldEvents([otraLeccion('2026-12-02T10:00:00.000Z')], ctx, { initial: rota });
+    expect(sinMarca.streak.streak).toBe(1);
+    const sinVidas = foldEvents([repaso('2026-12-02T10:00:00.000Z', { outOfHearts: true })], ctx, {
+      initial: rota,
+    });
+    expect(sinVidas.streak.streak).toBe(1);
+  });
+});

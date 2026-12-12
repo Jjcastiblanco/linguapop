@@ -466,6 +466,14 @@ export const es = {
   'toast.novoice': '🔇 Este navegador no puede reproducir voz.',
   'lesson.nohearts.recharge': 'Recargar vidas · 30 💎',
   'lesson.nohearts.pro': 'Activar PRO',
+  'streakRepair.title': '🔥 Recupera tu racha',
+  'streakRepair.text':
+    'Se rompió tu racha de {n} días. Recupérala con un repaso extra antes de 48 h.',
+  'streakRepair.text.one':
+    'Se rompió tu racha de 1 día. Recupérala con un repaso extra antes de 48 h.',
+  'streakRepair.left': '⏳ Te quedan {h} h',
+  'streakRepair.start': 'Hacer el repaso extra',
+  'streakRepair.later': 'Ahora no',
   'update.available': 'Hay una versión nueva de LinguaPop',
   'update.apply': 'Actualizar',
   'update.later': 'Luego',

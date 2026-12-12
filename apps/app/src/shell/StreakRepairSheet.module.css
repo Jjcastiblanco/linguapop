@@ -1,0 +1,32 @@
+.text {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.left {
+  color: var(--muted);
+  font-weight: 800;
+  font-size: 14px;
+}
+
+.actions {
+  display: grid;
+  gap: 10px;
+}
+
+.actions button {
+  min-height: 44px;
+  padding: 12px;
+  border-radius: 14px;
+  font-weight: 900;
+  background: var(--card);
+  color: var(--ink);
+  border: 2px solid var(--line);
+}
+
+.actions .primary {
+  color: #fff;
+  background: var(--brand);
+  border: 0;
+  box-shadow: 0 5px 0 var(--brand-d);
+}

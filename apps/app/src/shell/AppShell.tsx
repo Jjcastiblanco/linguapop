@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Outlet } from 'react-router';
-import { useUi } from '../composition/context';
+import { useCurriculumFlag, useUi } from '../composition/context';
 import { BottomNav } from './BottomNav';
 import styles from './AppShell.module.css';
 import { OfflineBanner } from '../ui/OfflineBanner';
 import { UpdateBanner } from '../ui/UpdateBanner';
+import { StreakRepairSheet } from './StreakRepairSheet';
 import { TopBar } from './TopBar';
 
 const prefersDark = () =>
@@ -28,6 +29,7 @@ export function useDark(): boolean {
 /** Estructura común de las pantallas: barra superior, contenido y navegación inferior. */
 export function AppShell() {
   const dark = useDark();
+  const curriculum = useCurriculumFlag();
   useEffect(() => {
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
   }, [dark]);
@@ -44,6 +46,7 @@ export function AppShell() {
       </main>
       <UpdateBanner />
       <BottomNav />
+      {curriculum && <StreakRepairSheet />}
     </>
   );
 }

@@ -13,6 +13,7 @@ export {
   buildPlacementList,
   buildReinforceList,
   buildReviewList,
+  buildStreakRepairList,
   buildTimedList,
   dailyReviewCount,
   recognitionLast,

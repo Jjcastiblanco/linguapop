@@ -196,6 +196,23 @@ export function buildDailyReviewList(input: PracticeInput, today: DayKey): Exerc
   return forRecall(dueExercises(input, today).slice(0, DAILY_REVIEW_SIZE));
 }
 
+/**
+ * Repaso extra para reparar la racha cuando no hay nada vencido: ejercicios de las lecciones ya
+ * hechas (de unidades abiertas), mezclados, hasta 12. Sin ninguna lección hecha, vacío.
+ */
+export function buildStreakRepairList(input: PracticeInput): Exercise[] {
+  const { lessonsDone } = input.progress;
+  const done = new Set(
+    [input.units, ...(input.levelUnits ?? [])].flatMap((units) =>
+      units.flatMap((u) =>
+        u.lessons.slice(0, lessonsDone[u.id] ?? 0).flatMap((l) => l.exerciseIds),
+      ),
+    ),
+  );
+  const pool = unlockedExercises(input).filter((e) => done.has(e.id));
+  return forRecall(shuffle(pool, input.random).slice(0, DAILY_REVIEW_SIZE));
+}
+
 /** Cuántos ejercicios vencidos hay en total (el contador de la tarjeta). */
 export function dailyReviewCount(input: PracticeInput, today: DayKey): number {
   return dueExercises(input, today).length;
