@@ -1145,6 +1145,113 @@ describe('lección de un mundo: 80 % y unidades del paquete', () => {
   });
 });
 
+describe('repaso libre tras C2: lecciones de mundo adelantadas', () => {
+  // Paquete B1 con tres unidades; nada hecho.
+  const conB1 = {
+    ...ctx,
+    levelUnits: {
+      B1: [
+        { id: 'u-b1-uno', lessonIds: ['u-b1-uno-l1', 'u-b1-uno-l2', 'u-b1-uno-l3'] },
+        { id: 'u-b1-dos', lessonIds: ['u-b1-dos-l1'] },
+        { id: 'u-b1-tres', lessonIds: ['u-b1-tres-l1', 'u-b1-tres-l2'] },
+      ],
+    },
+  };
+  // Meta diaria alta para que el bono de la meta no mueva las gemas.
+  const base = initialProgress();
+  const inicial: ProgressState = {
+    ...base,
+    settings: { ...base.settings, dailyGoalXp: 100000 },
+  };
+  const c2 = (at = '2026-10-27T10:00:00.000Z') =>
+    evento('server.level_passed@1', { level: 'C2' }, at);
+  const c1 = evento('server.level_passed@1', { level: 'C1' }, '2026-10-27T10:00:00.000Z');
+  const deB1 = (unitId: string, lessonId: string, correct: number, at: string) =>
+    sesion(
+      {
+        mode: 'lesson',
+        level: 'B1',
+        unitId,
+        lessonId,
+        correct,
+        wrong: 10 - correct,
+        answered: 10,
+      },
+      at,
+    );
+  const plegar = (eventos: Parameters<typeof foldEvents>[0]) =>
+    foldEvents(eventos, conB1, { initial: inicial });
+
+  it('acepta la lección 3 de una unidad sin nada hecho como repetición, sin subir lessonsDone', () => {
+    const antes = plegar([c2()]);
+    const s = plegar([c2(), deB1('u-b1-uno', 'u-b1-uno-l3', 8, '2026-10-27T12:00:00.000Z')]);
+    expect(s.lessonsDone['u-b1-uno'] ?? 0).toBe(0);
+    expect(s.stats.lessons).toBe(1);
+    expect(s.stats.total).toBe(10);
+    expect(s.xp - antes.xp).toBe(40); // 8 × 10 a la mitad
+    expect(s.streak.streak).toBe(1);
+  });
+
+  it('la primera lección de una unidad adelantada no la marca y no da gemas', () => {
+    // Sin logros, las gemas solo pueden venir de la sesión.
+    const sinLogros = { ...conB1, achievements: [] };
+    const antes = foldEvents([c2()], sinLogros, { initial: inicial });
+    const s = foldEvents(
+      [c2(), deB1('u-b1-tres', 'u-b1-tres-l1', 10, '2026-10-27T12:00:00.000Z')],
+      sinLogros,
+      { initial: inicial },
+    );
+    expect(s.lessonsDone['u-b1-tres'] ?? 0).toBe(0);
+    expect(s.xp - antes.xp).toBe(60); // (100 + 20) a la mitad
+    expect(s.gems).toBe(antes.gems);
+  });
+
+  it('repetir una lección hecha con 50 % no baja lessonsDone', () => {
+    const s = plegar([
+      c2(),
+      deB1('u-b1-uno', 'u-b1-uno-l1', 9, '2026-10-27T11:00:00.000Z'),
+      deB1('u-b1-uno', 'u-b1-uno-l1', 5, '2026-10-27T12:00:00.000Z'),
+    ]);
+    expect(s.lessonsDone['u-b1-uno']).toBe(1);
+  });
+
+  it('en orden avanza como siempre con 80 %', () => {
+    const s = plegar([c2(), deB1('u-b1-uno', 'u-b1-uno-l1', 8, '2026-10-27T12:00:00.000Z')]);
+    expect(s.lessonsDone['u-b1-uno']).toBe(1);
+  });
+
+  it('una adelantada plegada antes del C2 se descarta', () => {
+    const antes = deB1('u-b1-uno', 'u-b1-uno-l3', 8, '2026-10-27T09:00:00.000Z');
+    const s = plegar([antes, c2()]);
+    expect(s.stats.lessons).toBe(0);
+    expect(s.xp).toBe(0);
+  });
+
+  it('sin C2 (C1 aprobado) la adelantada se ignora como hoy', () => {
+    const s = plegar([c1, deB1('u-b1-uno', 'u-b1-uno-l3', 8, '2026-10-27T12:00:00.000Z')]);
+    expect(s.stats.lessons).toBe(0);
+    expect(s.xp).toBe(0);
+  });
+
+  it('el curso de siempre no se abre con C2 aprobado', () => {
+    const s = plegar([
+      c2(),
+      sesion(
+        {
+          mode: 'lesson',
+          unitId: 'u-comida',
+          lessonId: 'u-comida-l1',
+          correct: 10,
+          wrong: 0,
+          answered: 10,
+        },
+        '2026-10-27T12:00:00.000Z',
+      ),
+    ]);
+    expect(s.stats.lessons).toBe(0);
+  });
+});
+
 describe('pliegue: racha reparable con el repaso extra', () => {
   // Lunes 30 de noviembre con la gracia de 2026-W49 gastada: en el plan gratis se ve rota el miércoles 2.
   const rota: ProgressState = {

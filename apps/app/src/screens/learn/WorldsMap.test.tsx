@@ -270,6 +270,39 @@ describe('nivel alcanzado y TU NIVEL', () => {
   });
 });
 
+describe('mapa en repaso libre (C2 aprobado)', () => {
+  const ambos = {
+    A1: { version: 1, content: A1 },
+    A2: { version: 2, content: A2 },
+  } as Partial<Record<PackLevel, LevelPackSnapshot>>;
+  const todos = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'].map((level, i) =>
+    aprobado(level, `00000000-0000-4000-8000-00000000b00${i}`),
+  );
+
+  it('cada mundo alcanzado y listo enlaza a su camino, con su insignia', async () => {
+    await abrir({ publicados: ambos, eventos: todos });
+    for (const level of ['A1', 'A2']) {
+      const mundo = within(screen.getByTestId(`world-${level}`));
+      const enlace = await mundo.findByRole('link');
+      expect(enlace).toHaveAttribute('href', `/mundo/${level}`);
+      expect(enlace).toHaveTextContent('Nivel alcanzado');
+      expect(mundo.getByRole('img', { name: `Insignia ${level}` })).toBeInTheDocument();
+    }
+    // Sin paquete, sigue sin enlace y con su botón de descarga fuera.
+    const b1 = within(screen.getByTestId('world-B1'));
+    expect(b1.queryByRole('link')).toBeNull();
+  });
+
+  it('sin C2 el alcanzado sigue sin enlace', async () => {
+    await abrir({ publicados: ambos, eventos: todos.slice(0, 5) });
+    const a1 = within(screen.getByTestId('world-A1'));
+    await waitFor(() =>
+      expect(screen.getByTestId('world-A1')).toHaveAttribute('data-state', 'ready'),
+    );
+    expect(a1.queryByRole('link')).toBeNull();
+  });
+});
+
 describe('repaso de hoy en el mapa', () => {
   const DIA = 24 * 3600 * 1000;
   const acierto = (exerciseId: string) => ({
@@ -285,15 +318,19 @@ describe('repaso de hoy en el mapa', () => {
     aciertos = [],
     dias = 0,
     content = A1!,
+    eventos = [],
   }: {
     encendido?: boolean;
     aciertos?: string[];
     dias?: number;
     content?: LevelPackSnapshot['content'];
+    eventos?: unknown[];
   } = {}) {
     const clock = relojFalso();
+    const mem = memoria();
+    if (eventos.length > 0) mem.data.set('linguapop:events:v1', JSON.stringify(eventos));
     const services = await crearServicios({
-      storage: memoria().storage,
+      storage: mem.storage,
       clock,
       featureFlags: interruptorFingido(encendido),
       levelPackRemote: paquetesFingidos({ A1: { version: 1, content } }).remoto,
@@ -338,6 +375,25 @@ describe('repaso de hoy en el mapa', () => {
     await userEvent.click(tarjeta);
     const ids = services.lesson.getState().lesson?.config.exercises.map((e) => e.id);
     expect(ids).toHaveLength(1);
+    expect(ids?.[0]).toContain(id);
+  });
+
+  it('con C2 aprobado, los vencidos de A1 siguen contando y entran al repaso', async () => {
+    const id = A1Propio!.units[0]!.exercises[0]!.id;
+    const todos = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'].map((level, i) =>
+      aprobado(level, `00000000-0000-4000-8000-00000000b00${i}`),
+    );
+    const { services } = await preparar({
+      aciertos: [id],
+      dias: 2,
+      content: A1Propio!,
+      eventos: todos,
+    });
+    expect(services.progress.getState().progress.levelsPassed).toContain('C2');
+    const tarjeta = screen.getByTestId('daily-review');
+    await waitFor(() => expect(tarjeta).toHaveTextContent('1 por repasar'));
+    await userEvent.click(tarjeta);
+    const ids = services.lesson.getState().lesson?.config.exercises.map((e) => e.id);
     expect(ids?.[0]).toContain(id);
   });
 

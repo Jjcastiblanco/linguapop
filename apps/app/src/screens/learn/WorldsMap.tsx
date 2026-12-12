@@ -1,7 +1,7 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { LEVELS, type Level } from '@linguapop/content';
 import { Link } from 'react-router';
-import { currentLevel, learningPath, levelView } from '@linguapop/domain';
+import { currentLevel, freeReview, learningPath, levelView } from '@linguapop/domain';
 import { useLevelPacks, useLevelUnits, useProgress, useServices } from '../../composition/context';
 import { t } from '../../i18n';
 import type { PackStatus } from '../../stores';
@@ -102,8 +102,8 @@ function WorldHead({
 }
 
 /**
- * Nivel aprobado: insignia dorada y «Nivel alcanzado». No se toca para estudiar; se entra desde TU
- * NIVEL con «Ir a un nivel anterior».
+ * Nivel aprobado: insignia dorada y «Nivel alcanzado». Se entra desde TU NIVEL con «Ir a un nivel
+ * anterior»; en repaso libre (C2 aprobado), con el paquete listo, la tarjeta entra a su camino.
  */
 function ReachedWorld({
   level,
@@ -116,13 +116,23 @@ function ReachedWorld({
   state: PackStatus;
   mine: Level;
 }) {
+  const open = useProgress((s) => freeReview(s.progress));
+  const head = (
+    <WorldHead level={level} index={index} title={t('worlds.reached')}>
+      <span className={styles.badge} role="img" aria-label={t('worlds.badge', { level })}>
+        🏅
+      </span>
+    </WorldHead>
+  );
   return (
     <>
-      <WorldHead level={level} index={index} title={t('worlds.reached')}>
-        <span className={styles.badge} role="img" aria-label={t('worlds.badge', { level })}>
-          🏅
-        </span>
-      </WorldHead>
+      {open && state === 'ready' ? (
+        <Link className={styles.card} to={`/mundo/${level}`}>
+          {head}
+        </Link>
+      ) : (
+        head
+      )}
       {/* Se baja para volver sin red; si falta, se ve cómo va o el botón para bajarlo. */}
       {state !== 'ready' && state !== 'locked' && (
         <WorldStatus level={level} state={state} mine={mine} />
@@ -153,10 +163,14 @@ function ReadyWorld({ level, index, update }: { level: Level; index: number; upd
   const pack = useLevelPacks((s) => s.packs[level]);
   const progress = useProgress((s) => s.progress);
   const path = pack
-    ? learningPath(pack.units, {
-        lessonsDone: progress.lessonsDone,
-        chestsOpened: progress.chestsOpened,
-      })
+    ? learningPath(
+        pack.units,
+        {
+          lessonsDone: progress.lessonsDone,
+          chestsOpened: progress.chestsOpened,
+        },
+        { open: freeReview(progress) },
+      )
     : [];
   const now = currentUnit(path);
   return (

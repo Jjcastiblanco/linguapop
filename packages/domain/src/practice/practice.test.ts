@@ -87,6 +87,15 @@ describe('unidades abiertas', () => {
     expect(isLessonUnlocked(units, {}, 'u-saludos', 'u-no-existe')).toBe(false);
   });
 
+  it('en repaso libre (`open`) se abre cualquier lección existente', () => {
+    const open = { open: true };
+    expect(isLessonUnlocked(units, {}, 'u-saludos', 'u-saludos-l3', open)).toBe(true);
+    expect(isLessonUnlocked(units, {}, 'u-viajes', 'u-viajes-l2', open)).toBe(true);
+    expect(isLessonUnlocked(units, {}, 'u-saludos', 'u-no-existe', open)).toBe(false);
+    expect(isLessonUnlocked(units, {}, 'u-no-existe', 'u-saludos-l1', open)).toBe(false);
+    expect(isLessonUnlocked(units, {}, 'u-viajes', 'u-viajes-l2', { open: false })).toBe(false);
+  });
+
   it('una unidad está completa con todas sus lecciones', () => {
     expect(isUnitComplete(units[0]!, { 'u-saludos': 3 })).toBe(true);
     expect(isUnitComplete(units[0]!, { 'u-saludos': 2 })).toBe(false);

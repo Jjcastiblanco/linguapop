@@ -22,16 +22,23 @@ export function isUnitUnlocked(
   return isUnitComplete(units[index - 1]!, lessonsDone);
 }
 
+/** Opciones de la regla de juego: `open` (repaso libre) deja jugar cualquier lección existente. */
+export type PlayOptions = { open?: boolean };
+
 /**
  * La regla única para jugar una lección: la unidad anterior está completa y la lección no pasa de
- * la siguiente por hacer. La usan la pantalla (`isLessonUnlocked`) y el pliegue de eventos.
+ * la siguiente por hacer. La usan la pantalla (`isLessonUnlocked`) y el pliegue de eventos. Con
+ * `open` (repaso libre tras C2) basta con que la lección exista.
  */
 export function canPlayLesson(
   lessonIndex: number,
   lessonsDone: number,
   previousUnitComplete: boolean,
+  options: PlayOptions = {},
 ): boolean {
-  return lessonIndex >= 0 && previousUnitComplete && lessonIndex <= lessonsDone;
+  if (lessonIndex < 0) return false;
+  if (options.open) return true;
+  return previousUnitComplete && lessonIndex <= lessonsDone;
 }
 
 /** Una lección se puede abrir si su unidad está abierta y no está más allá de la siguiente por hacer. */
@@ -40,11 +47,17 @@ export function isLessonUnlocked(
   lessonsDone: Readonly<Record<string, number>>,
   unitId: string,
   lessonId: string,
+  options: PlayOptions = {},
 ): boolean {
   const unit = units.find((u) => u.id === unitId);
   const index = unit?.lessons.findIndex((l) => l.id === lessonId) ?? -1;
   if (!unit) return false;
-  return canPlayLesson(index, lessonsDone[unitId] ?? 0, isUnitUnlocked(units, lessonsDone, unitId));
+  return canPlayLesson(
+    index,
+    lessonsDone[unitId] ?? 0,
+    isUnitUnlocked(units, lessonsDone, unitId),
+    options,
+  );
 }
 
 /** Unidad en la que toca estudiar: la primera sin completar, o la última si ya están todas. */

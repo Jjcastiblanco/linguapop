@@ -12,6 +12,11 @@ export function currentLevel(state: Passed): Level {
   return LEVELS[Math.min(top + 1, LEVELS.length - 1)]!;
 }
 
+/** Repaso libre: con C2 aprobado no queda nivel nuevo y todas las lecciones de los mundos se abren. */
+export function freeReview(state: Passed): boolean {
+  return state.levelsPassed.includes('C2');
+}
+
 /** Niveles cuyo paquete se baja: los aprobados (para volver sin red) y TU NIVEL, en orden. */
 export function downloadLevels(state: Passed): Level[] {
   const current = currentLevel(state);
