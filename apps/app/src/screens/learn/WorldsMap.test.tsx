@@ -80,13 +80,26 @@ describe('mapa de mundos con paquetes por nivel', () => {
     expect(within(screen.getByTestId('world-A2')).queryByRole('link')).toBeNull();
   });
 
-  it('A1 listo dice «Tu camino de A1» y «Entrar a A1» lleva a /mundo/A1', async () => {
+  it('A1 listo: toda la tarjeta dice «Tu camino de A1» y «Continuar · Unidad 1 de 3» y lleva a /mundo/A1', async () => {
     const { router } = await abrir();
     const a1 = within(screen.getByTestId('world-A1'));
-    const entrar = await a1.findByRole('link', { name: 'Entrar a A1' });
-    expect(a1.getByText('Tu camino de A1')).toBeInTheDocument();
-    await userEvent.click(entrar);
+    const tarjeta = await a1.findByRole('link', { name: /Continuar · Unidad 1 de 3/ });
+    expect(tarjeta).toHaveTextContent('Tu camino de A1');
+    expect(tarjeta).toHaveTextContent('Listo para usar sin conexión');
+    expect(a1.queryByRole('button')).toBeNull();
+    await userEvent.click(tarjeta);
     expect(router.state.location.pathname).toBe('/mundo/A1');
+  });
+
+  it('con ahorro de datos y versión nueva, «Actualizar A1» queda fuera de la tarjeta', async () => {
+    conAhorroDeDatos(true);
+    await abrir({
+      publicados: { A1: { version: 3, content: A1 } },
+      guardado: { version: 1, content: A1 },
+    });
+    const boton = await screen.findByRole('button', { name: 'Actualizar A1' });
+    const tarjeta = within(screen.getByTestId('world-A1')).getByRole('link');
+    expect(tarjeta).not.toContainElement(boton);
   });
 
   it('mientras descarga muestra «Descargando A1…» con barra', async () => {

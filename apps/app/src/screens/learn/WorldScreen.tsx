@@ -4,6 +4,7 @@ import type { CSSProperties } from 'react';
 import { Link, Navigate, useParams } from 'react-router';
 import { useProgress } from '../../composition/context';
 import { localized, t } from '../../i18n';
+import { currentUnit } from './current-unit';
 import { UnitPath } from './UnitPath';
 import { useWorldPack } from './useWorldPack';
 import { INK_TEXT } from './WorldsMap';
@@ -28,10 +29,9 @@ function World({ level, pack }: { level: Level; pack: LevelPack }) {
     chestsOpened: progress.chestsOpened,
   });
   const n = LEVELS.indexOf(level) + 1;
-  // La unidad en curso: la primera sin terminar, o la última si ya terminó todas.
-  const firstOpen = path.findIndex((entry) => !entry.complete);
-  const currentIndex = firstOpen === -1 ? path.length - 1 : firstOpen;
-  const current = path[currentIndex]?.unit;
+  const now = currentUnit(path);
+  const currentIndex = now?.index ?? 0;
+  const current = now?.entry.unit;
 
   return (
     <div className={styles.world} data-testid={`world-screen-${level}`}>

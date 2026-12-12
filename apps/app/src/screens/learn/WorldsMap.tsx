@@ -1,9 +1,11 @@
 import type { CSSProperties } from 'react';
 import { LEVELS, type Level } from '@linguapop/content';
 import { Link } from 'react-router';
-import { useLevelPacks, useServices } from '../../composition/context';
+import { learningPath } from '@linguapop/domain';
+import { useLevelPacks, useProgress, useServices } from '../../composition/context';
 import { t } from '../../i18n';
 import type { PackStatus } from '../../stores';
+import { currentUnit } from './current-unit';
 import styles from './WorldsMap.module.css';
 
 /** Niveles con fondo claro: el texto va en tinta para llegar a 4,5:1; en B2 y C1, blanco. */
@@ -40,14 +42,14 @@ export function WorldsMap() {
             data-testid={`world-${level}`}
             data-state={state}
           >
-            <div className={styles.head}>
-              <div className={styles.code}>{level}</div>
-              <div className={styles.text}>
-                <b>{t('worlds.world', { n: i + 1 })}</b>
-                <h2>{t(state === 'ready' ? 'worlds.path' : 'worlds.soon', { level })}</h2>
-              </div>
-            </div>
-            <WorldStatus level={level} index={i} state={state} update={update} />
+            {state === 'ready' ? (
+              <ReadyWorld level={level} index={i} update={update} />
+            ) : (
+              <>
+                <WorldHead level={level} index={i} title={t('worlds.soon', { level })} />
+                <WorldStatus level={level} index={i} state={state} />
+              </>
+            )}
           </section>
         );
       })}
@@ -55,19 +57,22 @@ export function WorldsMap() {
   );
 }
 
-function WorldStatus({
-  level,
-  index,
-  state,
-  update,
-}: {
-  level: Level;
-  index: number;
-  state: PackStatus;
-  update: boolean;
-}) {
+function WorldHead({ level, index, title }: { level: Level; index: number; title: string }) {
+  return (
+    <div className={styles.head}>
+      <div className={styles.code}>{level}</div>
+      <div className={styles.text}>
+        <b>{t('worlds.world', { n: index + 1 })}</b>
+        <h2>{title}</h2>
+      </div>
+    </div>
+  );
+}
+
+/** Botón que baja ya el paquete del nivel («Descargar» o «Actualizar»). */
+function DownloadButton({ level, label }: { level: Level; label: string }) {
   const { levelPacks } = useServices();
-  const button = (label: string) => (
+  return (
     <button
       type="button"
       className={styles.download}
@@ -76,7 +81,55 @@ function WorldStatus({
       {label}
     </button>
   );
-  const download = button(t('worlds.download', { level }));
+}
+
+/**
+ * Mundo listo: toda la tarjeta entra a su camino (`/mundo/:level`) y dice en qué unidad va. El botón
+ * «Actualizar» queda fuera del enlace para no anidar controles.
+ */
+function ReadyWorld({ level, index, update }: { level: Level; index: number; update: boolean }) {
+  const pack = useLevelPacks((s) => s.packs[level]);
+  const progress = useProgress((s) => s.progress);
+  const path = pack
+    ? learningPath(pack.units, {
+        lessonsDone: progress.lessonsDone,
+        chestsOpened: progress.chestsOpened,
+      })
+    : [];
+  const now = currentUnit(path);
+  return (
+    <>
+      <Link className={styles.card} to={`/mundo/${level}`}>
+        <WorldHead level={level} index={index} title={t('worlds.path', { level })} />
+        <span className={styles.continue}>
+          <span>
+            {now
+              ? t('worlds.continue', { x: now.index + 1, y: path.length })
+              : t('worlds.continue.plain')}
+          </span>
+          <span className={styles.chevron} aria-hidden="true">
+            ›
+          </span>
+        </span>
+        <span className={styles.offline}>
+          <span aria-hidden="true">✓</span> {t('worlds.ready')}
+        </span>
+      </Link>
+      {update && <DownloadButton level={level} label={t('worlds.update', { level })} />}
+    </>
+  );
+}
+
+function WorldStatus({
+  level,
+  index,
+  state,
+}: {
+  level: Level;
+  index: number;
+  state: Exclude<PackStatus, 'ready'>;
+}) {
+  const download = <DownloadButton level={level} label={t('worlds.download', { level })} />;
   switch (state) {
     case 'locked':
       return (
@@ -91,18 +144,6 @@ function WorldStatus({
           <span className={styles.progress} aria-hidden="true">
             <span />
           </span>
-        </div>
-      );
-    case 'ready':
-      return (
-        <div className={styles.status}>
-          <span>
-            <span aria-hidden="true">✓</span> {t('worlds.ready')}
-          </span>
-          <Link className={styles.download} to={`/mundo/${level}`}>
-            {t('worlds.open', { level })}
-          </Link>
-          {update && button(t('worlds.update', { level }))}
         </div>
       );
     case 'error':

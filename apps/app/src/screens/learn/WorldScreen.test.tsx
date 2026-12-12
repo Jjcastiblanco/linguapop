@@ -41,10 +41,10 @@ async function abrir(
 }
 
 describe('mundo de un nivel', () => {
-  it('desde el mapa, «Entrar a A1» abre su camino con la cabecera y las 3 unidades del paquete', async () => {
+  it('desde el mapa, tocar la tarjeta de A1 abre su camino con la cabecera y las 3 unidades del paquete', async () => {
     const { router } = await abrir('/aprender');
     const a1 = within(screen.getByTestId('world-A1'));
-    await userEvent.click(await a1.findByRole('link', { name: 'Entrar a A1' }));
+    await userEvent.click(await a1.findByRole('link', { name: /Continuar/ }));
     expect(router.state.location.pathname).toBe('/mundo/A1');
 
     const cabecera = within(screen.getByRole('region', { name: 'Mundo 1 · A1' }));
