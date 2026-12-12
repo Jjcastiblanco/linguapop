@@ -1,0 +1,52 @@
+.world {
+  max-width: 520px;
+  margin: 0 auto;
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  margin-bottom: 8px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+/* Cabecera de mundo (DESIGN.md): banda con el color del nivel, código en `display`. */
+.header {
+  padding: 16px;
+  margin-bottom: 14px;
+  border-radius: 20px;
+  background: var(--level);
+  box-shadow: 0 5px 0 rgb(0 0 0 / 0.18);
+  color: #fff;
+}
+
+/* A1, A2, B1 y C2 son claros: el texto va en tinta para llegar a 4,5:1 (EXPERIENCE.md). */
+.ink {
+  color: #2b2140;
+}
+
+.kicker {
+  font-size: 12px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  opacity: 0.9;
+}
+
+.code {
+  margin: 2px 0;
+  font-size: 34px;
+  font-weight: 900;
+  line-height: 1.1;
+}
+
+.unitLine {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 800;
+  opacity: 0.95;
+}

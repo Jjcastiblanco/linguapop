@@ -1,4 +1,4 @@
-import { LEVELS, LevelPackSchema, type Level } from '@linguapop/content';
+import { LEVELS, LevelPackSchema, type Level, type LevelPack } from '@linguapop/content';
 import type { LevelPackRemote, PackStore } from '@linguapop/domain';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 
@@ -20,6 +20,13 @@ export type LevelPacksState = {
   versions: Partial<Record<Level, number>>;
   /** Niveles listos con una versión nueva sin bajar (con ahorro de datos solo se baja al tocar). */
   updates: Partial<Record<Level, boolean>>;
+  /**
+   * Contenido ya validado de cada nivel listo, en memoria, para que el mundo y la lección lo lean de
+   * forma síncrona y sin red.
+   */
+  packs: Partial<Record<Level, LevelPack>>;
+  /** Ya se leyó lo guardado en el dispositivo (antes, un nivel sin `ready` puede estar guardado). */
+  loaded: boolean;
   /** Lee lo guardado en el dispositivo y pide almacenamiento persistente (una vez). */
   load: () => Promise<void>;
   /** Consulta la versión vigente de cada nivel abierto y baja lo que falte o sea nuevo. Nunca lanza. */
@@ -62,9 +69,9 @@ function initialStatus(open: readonly Level[]): Record<Level, PackStatus> {
 }
 
 /** Un paquete guardado o bajado sirve solo si pasa el esquema y es del nivel pedido. */
-function isValidPack(level: Level, content: unknown): boolean {
+function validPack(level: Level, content: unknown): LevelPack | null {
   const parsed = LevelPackSchema.safeParse(content);
-  return parsed.success && parsed.data.level === level;
+  return parsed.success && parsed.data.level === level ? (parsed.data as LevelPack) : null;
 }
 
 /**
@@ -83,47 +90,71 @@ export function createLevelPacksStore({
   const inFlight = new Map<Level, Promise<void>>();
 
   return createStore<LevelPacksState>((set, get) => {
-    const setStatus = (level: Level, status: PackStatus, version?: number) =>
-      set((s) => ({
-        status: { ...s.status, [level]: status },
-        versions: version === undefined ? s.versions : { ...s.versions, [level]: version },
-        // Guardar una versión nueva salda la actualización pendiente.
-        updates: version === undefined ? s.updates : { ...s.updates, [level]: false },
-      }));
+    /**
+     * Cambia el estado de un nivel. Con `saved` (versión y contenido validado) lo deja listo en
+     * memoria y salda la actualización pendiente, salvo con `keepUpdate` (lo guardado sigue igual
+     * porque la descarga falló); un estado que no es `ready` suelta el contenido.
+     */
+    const setStatus = (
+      level: Level,
+      status: PackStatus,
+      saved?: { version: number; pack: LevelPack },
+      keepUpdate = false,
+    ) =>
+      set((s) => {
+        const nextPacks = { ...s.packs };
+        if (saved) nextPacks[level] = saved.pack;
+        else if (status !== 'ready') delete nextPacks[level];
+        return {
+          status: { ...s.status, [level]: status },
+          versions: saved ? { ...s.versions, [level]: saved.version } : s.versions,
+          // Guardar una versión nueva salda la actualización pendiente.
+          updates: saved && !keepUpdate ? { ...s.updates, [level]: false } : s.updates,
+          packs: nextPacks,
+        };
+      });
 
     /** Lo guardado de un nivel, si sigue siendo válido. */
-    async function stored(level: Level): Promise<number | null> {
+    async function stored(level: Level): Promise<{ version: number; pack: LevelPack } | null> {
       const found = await packs.get(level).catch(() => null);
-      return found && isValidPack(level, found.content) ? found.version : null;
+      const pack = found ? validPack(level, found.content) : null;
+      return found && pack ? { version: found.version, pack } : null;
     }
 
-    async function fetchAndSave(level: Level, current: number | null): Promise<void> {
+    async function fetchAndSave(
+      level: Level,
+      saved: { version: number; pack: LevelPack } | null,
+    ): Promise<void> {
+      const current = saved?.version ?? null;
       if (current === null) setStatus(level, 'downloading');
       // Lo que queda si algo falla: lo guardado sigue listo; sin nada, falta.
-      const fallback: PackStatus = current === null ? 'missing' : 'ready';
+      const fallback = () =>
+        saved ? setStatus(level, 'ready', saved, true) : setStatus(level, 'missing');
       let snapshot;
       try {
         snapshot = await remote.latest(level);
       } catch {
-        setStatus(level, fallback);
+        fallback();
         return;
       }
       if (!snapshot || (current !== null && snapshot.version <= current)) {
-        setStatus(level, fallback);
+        fallback();
         return;
       }
-      if (!isValidPack(level, snapshot.content)) {
+      const pack = validPack(level, snapshot.content);
+      if (!pack) {
         log(`Paquete ${level} v${snapshot.version} descartado: no pasa la validación`);
-        setStatus(level, current === null ? 'error' : 'ready');
+        if (saved) setStatus(level, 'ready', saved, true);
+        else setStatus(level, 'error');
         return;
       }
       try {
         await packs.put(level, { version: snapshot.version, content: snapshot.content });
       } catch {
-        setStatus(level, fallback);
+        fallback();
         return;
       }
-      setStatus(level, 'ready', snapshot.version);
+      setStatus(level, 'ready', { version: snapshot.version, pack });
     }
 
     /** Una sola descarga por nivel a la vez. */
@@ -141,6 +172,8 @@ export function createLevelPacksStore({
       status: initialStatus(openLevels),
       versions: {},
       updates: {},
+      packs: {},
+      loaded: false,
 
       async load() {
         if (!persistAsked) {
@@ -149,12 +182,13 @@ export function createLevelPacksStore({
         }
         await Promise.all(
           openLevels.map(async (level) => {
-            const version = await stored(level);
-            if (version !== null && get().status[level] !== 'ready') {
-              setStatus(level, 'ready', version);
+            const saved = await stored(level);
+            if (saved !== null && get().status[level] !== 'ready') {
+              setStatus(level, 'ready', saved);
             }
           }),
         );
+        if (!get().loaded) set({ loaded: true });
       },
 
       async refresh() {
@@ -162,8 +196,8 @@ export function createLevelPacksStore({
         await Promise.all(
           openLevels.map((level) =>
             once(level, async () => {
-              const current = await stored(level);
-              if (current === null && get().status[level] === 'ready') {
+              const saved = await stored(level);
+              if (saved === null && get().status[level] === 'ready') {
                 // El sistema lo borró mientras la app estaba abierta.
                 setStatus(level, 'missing');
               }
@@ -174,19 +208,19 @@ export function createLevelPacksStore({
                 return; // sin red: se usa lo guardado
               }
               if (published === null) return;
-              if (current !== null && published <= current) {
-                setStatus(level, 'ready', current);
+              if (saved !== null && published <= saved.version) {
+                setStatus(level, 'ready', saved);
                 return;
               }
               if (saveData()) {
                 // Con ahorro de datos solo se baja al tocar «Descargar» o «Actualizar».
-                if (current !== null) {
-                  setStatus(level, 'ready', current);
+                if (saved !== null) {
+                  setStatus(level, 'ready', saved);
                   set((s) => ({ updates: { ...s.updates, [level]: true } }));
                 }
                 return;
               }
-              await fetchAndSave(level, current);
+              await fetchAndSave(level, saved);
             }),
           ),
         );

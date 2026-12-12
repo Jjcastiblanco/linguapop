@@ -35,8 +35,8 @@ async function abrir({
     levelPackRemote: servidor.remoto,
     packStore,
   });
-  renderApp(services, '/aprender');
-  return { servidor, services, packStore };
+  const app = renderApp(services, '/aprender');
+  return { servidor, services, packStore, ...app };
 }
 
 function conAhorroDeDatos(activo: boolean) {
@@ -69,6 +69,24 @@ describe('mapa de mundos con paquetes por nivel', () => {
       within(screen.getByTestId('world-C2')).getByText(/Aprueba C1 o haz la prueba de ubicación/),
     ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Descargar/ })).toBeNull();
+  });
+
+  it('un mundo listo entra a su camino; uno sin descargar o cerrado no', async () => {
+    await abrir({ publicados: 'sin-red' });
+    const a1 = within(screen.getByTestId('world-A1'));
+    await screen.findByRole('button', { name: 'Descargar A1' });
+    expect(a1.queryByRole('link')).toBeNull();
+    expect(a1.getByText('Pronto: tu camino de A1')).toBeInTheDocument();
+    expect(within(screen.getByTestId('world-A2')).queryByRole('link')).toBeNull();
+  });
+
+  it('A1 listo dice «Tu camino de A1» y «Entrar a A1» lleva a /mundo/A1', async () => {
+    const { router } = await abrir();
+    const a1 = within(screen.getByTestId('world-A1'));
+    const entrar = await a1.findByRole('link', { name: 'Entrar a A1' });
+    expect(a1.getByText('Tu camino de A1')).toBeInTheDocument();
+    await userEvent.click(entrar);
+    expect(router.state.location.pathname).toBe('/mundo/A1');
   });
 
   it('mientras descarga muestra «Descargando A1…» con barra', async () => {

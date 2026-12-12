@@ -1,5 +1,7 @@
 import { Navigate, Outlet, type RouteObject } from 'react-router';
 import { LearnScreen } from './screens/learn/LearnScreen';
+import { WorldScreen } from './screens/learn/WorldScreen';
+import { WorldLessonScreen } from './screens/lesson/WorldLessonScreen';
 import { CallScreen } from './screens/call/CallScreen';
 import { LeaguesScreen } from './screens/leagues/LeaguesScreen';
 import { ProfileScreen } from './screens/profile/ProfileScreen';
@@ -23,6 +25,7 @@ const screens: RouteObject[] = [
     children: [
       { index: true, element: <Navigate to="/aprender" replace /> },
       { path: 'aprender', element: <LearnScreen /> },
+      { path: 'mundo/:level', element: <WorldScreen /> },
       { path: 'practicar', element: <PracticeScreen /> },
       { path: 'ligas', element: <LeaguesScreen /> },
       { path: 'perfil', element: <ProfileScreen /> },
@@ -32,6 +35,7 @@ const screens: RouteObject[] = [
   { path: '/practicar/lectura', element: <ReadingScreen /> },
   { path: '/practicar/sesion', element: <PracticeSessionScreen /> },
   { path: '/leccion/:unitId/:lessonId', element: <LessonScreen /> },
+  { path: '/mundo/:level/leccion/:unitId/:lessonId', element: <WorldLessonScreen /> },
   { path: '/llamada', element: <CallScreen /> },
   { path: '/privacidad', element: <LegalScreen doc="privacy" /> },
   { path: '/terminos', element: <LegalScreen doc="terms" /> },

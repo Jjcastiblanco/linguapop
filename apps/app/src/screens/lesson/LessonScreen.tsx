@@ -1,23 +1,39 @@
-import { taughtThrough } from '@linguapop/content';
+import { taughtThrough, type Unit } from '@linguapop/content';
 import { currentHearts, dayKey, exercisesOfLesson, isLessonUnlocked } from '@linguapop/domain';
 import { useEffect, useMemo } from 'react';
 import { Navigate, useParams } from 'react-router';
 import { useProgress, useServices } from '../../composition/context';
 import { SessionView } from './SessionView';
 
-/** Pantalla de lección: arma la sesión de la lección de la ruta y la muestra con `SessionView`. */
+/** Pantalla de lección del curso de siempre: arma la sesión de la lección de la ruta. */
 export function LessonScreen() {
+  const { composition } = useServices();
+  return <PlayLesson units={composition.course.units} exitTo="/aprender" />;
+}
+
+type PlayLessonProps = {
+  /** Unidades donde se busca la lección de la ruta (el curso de siempre o un paquete de nivel). */
+  units: readonly Unit[];
+  /** Adónde se vuelve al terminar o salir, y adónde se redirige si la lección no se puede jugar. */
+  exitTo: string;
+};
+
+/**
+ * Juega la lección `:unitId/:lessonId` de la ruta buscándola en `units`, con el motor de siempre, y
+ * la muestra con `SessionView`. La regla de apertura y el glosario salen de las mismas unidades.
+ */
+export function PlayLesson({ units, exitTo }: PlayLessonProps) {
   const { unitId, lessonId } = useParams();
   const { composition, lesson: sessionStore } = useServices();
   const progress = useProgress((s) => s.progress);
 
-  const unit = composition.course.units.find((u) => u.id === unitId);
+  const unit = units.find((u) => u.id === unitId);
   const lessonDef = unit?.lessons.find((l) => l.id === lessonId);
   // Una lección cerrada no se abre por URL: el camino la deja bloqueada y aquí tampoco se juega.
   const unlocked =
     unit !== undefined &&
     lessonDef !== undefined &&
-    isLessonUnlocked(composition.course.units, progress.lessonsDone, unit.id, lessonDef.id);
+    isLessonUnlocked(units, progress.lessonsDone, unit.id, lessonDef.id);
   const exercises = useMemo(
     () => (unit && lessonDef ? exercisesOfLesson(unit, lessonDef) : []),
     [unit, lessonDef],
@@ -43,13 +59,13 @@ export function LessonScreen() {
   }, [unit, lessonDef, exercises]);
 
   if (!unlocked || !unit || !lessonDef || exercises.length === 0)
-    return <Navigate to="/aprender" replace />;
+    return <Navigate to={exitTo} replace />;
   return (
     <SessionView
       unit={unit}
-      exitTo="/aprender"
+      exitTo={exitTo}
       teach={lessonDef.teach}
-      glossary={taughtThrough(composition.course.units, lessonDef.id)}
+      glossary={taughtThrough(units, lessonDef.id)}
     />
   );
 }

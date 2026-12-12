@@ -88,6 +88,29 @@ describe('paquetes de los niveles abiertos', () => {
     expect(store.getState().versions.A1).toBe(3);
   });
 
+  it('el contenido validado queda en memoria al leer lo guardado y al bajar', async () => {
+    const guardado = armar({ guardado: a1(1), publicados: 'sin-red' });
+    expect(guardado.store.getState().loaded).toBe(false);
+    expect(guardado.store.getState().packs.A1).toBeUndefined();
+    await guardado.store.getState().load();
+    expect(guardado.store.getState().loaded).toBe(true);
+    expect(guardado.store.getState().packs.A1?.units.map((u) => u.id)).toEqual(
+      A1!.units.map((u) => u.id),
+    );
+
+    const bajado = armar();
+    await bajado.abrir();
+    expect(bajado.store.getState().packs.A1).toEqual(A1);
+    expect(bajado.store.getState().packs.A2).toBeUndefined();
+  });
+
+  it('un paquete inválido no llega a memoria', async () => {
+    const { store, abrir } = armar({ publicados: { A1: { version: 2, content: { roto: true } } } });
+    await abrir();
+    expect(store.getState().status.A1).toBe('error');
+    expect(store.getState().packs.A1).toBeUndefined();
+  });
+
   it('borrado por el sistema: vuelve a bajarlo', async () => {
     const packs = createMemoryPackStore();
     const servidor = paquetesFingidos({ A1: a1(1) });
@@ -174,6 +197,33 @@ describe('paquetes de los niveles abiertos', () => {
     await store.getState().download('A1');
     expect(await packs.get('A1')).toEqual(a1(3));
     expect(store.getState().updates.A1).toBe(false);
+  });
+
+  it('una actualización pendiente se salda si el servidor ya no tiene versión más nueva', async () => {
+    const { store, servidor, abrir } = armar({
+      guardado: a1(1),
+      publicados: { A1: a1(3) },
+      saveData: true,
+    });
+    await abrir();
+    expect(store.getState().updates.A1).toBe(true);
+    servidor.publicados = { A1: a1(1) };
+    await store.getState().refresh();
+    expect(store.getState().updates.A1).toBe(false);
+  });
+
+  it('si falla la descarga de «Actualizar», la actualización sigue pendiente', async () => {
+    const { store, servidor, abrir } = armar({
+      guardado: a1(1),
+      publicados: { A1: a1(3) },
+      saveData: true,
+    });
+    await abrir();
+    servidor.publicados = 'sin-red';
+    await store.getState().download('A1');
+    expect(store.getState().status.A1).toBe('ready');
+    expect(store.getState().updates.A1).toBe(true);
+    expect(store.getState().packs.A1).toBeDefined();
   });
 
   it('un nivel cerrado no se baja ni con el botón', async () => {

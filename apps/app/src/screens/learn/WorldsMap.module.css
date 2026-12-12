@@ -94,6 +94,13 @@
   text-transform: uppercase;
 }
 
+/* «Entrar a A1» es un enlace con el mismo aspecto que el botón. */
+a.download {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
 /* Sin progreso real de bytes: barra indeterminada. */
 .progress {
   position: relative;
