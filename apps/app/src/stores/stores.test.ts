@@ -105,6 +105,25 @@ describe('almacén de progreso', () => {
   });
 });
 
+describe('almacén de progreso: lecciones de un mundo', () => {
+  const deMundo: PendingEvent = {
+    type: 'session_completed@1',
+    payload: { ...leccion.payload, level: 'A1', unitId: 'u-a1-hola', lessonId: 'u-a1-hola-l1' },
+  } as PendingEvent;
+
+  it('se repliegan con las unidades del paquete cuando llegan', async () => {
+    const { progress } = await arrancar(memoria(), { clock: relojFalso() });
+    await progress.getState().record([deMundo]);
+    expect(progress.getState().progress.lessonsDone['u-a1-hola'] ?? 0).toBe(0);
+    const units = { A1: [{ id: 'u-a1-hola', lessonIds: ['u-a1-hola-l1', 'u-a1-hola-l2'] }] };
+    progress.getState().setLevelUnits(units);
+    expect(progress.getState().progress.lessonsDone['u-a1-hola']).toBe(1);
+    const antes = progress.getState().progress;
+    progress.getState().setLevelUnits({ ...units });
+    expect(progress.getState().progress).toBe(antes); // mismas unidades: no se repliega
+  });
+});
+
 describe('almacén de preferencias', () => {
   it('empieza con tema automático, sonido y subtítulos activados', async () => {
     const { ui } = await arrancar();

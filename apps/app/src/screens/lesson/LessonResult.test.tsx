@@ -182,6 +182,20 @@ describe('pantalla final de lección', () => {
     expect(screen.getByTestId('result-gems')).toHaveTextContent('0');
   });
 
+  it('en el curso de siempre, con menos de 80 % la lección se completa como hoy y no ofrece repetir', async () => {
+    const { services } = await abrir(ids, { plan: 'pro' });
+    await resolver(ids, [ids[1], ids[2]]);
+    expect(
+      await screen.findByRole('heading', { name: '¡Lección completada!' }),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('result-accuracy')).toHaveTextContent('33%');
+    expect(screen.queryByTestId('result-lesson')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Repetir lección' })).toBeNull();
+    await waitFor(() =>
+      expect(services.progress.getState().progress.lessonsDone['u-saludos']).toBe(1),
+    );
+  });
+
   it('Continuar vuelve a Aprender', async () => {
     const { router } = await abrir(ids);
     await resolver(ids);

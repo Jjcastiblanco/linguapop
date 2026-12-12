@@ -461,6 +461,38 @@ describe('arranque detrás del interruptor', () => {
     parar();
   });
 
+  it('cada paquete listo pasa sus unidades al pliegue del progreso, sin repetir', async () => {
+    const flag = createCurriculumFlagStore(createLocalStore(memoria().storage), {
+      available: () => true,
+      enabled: async () => true,
+    });
+    await flag.getState().refresh();
+    const packs = createLevelPacksStore({
+      packs: createMemoryPackStore(),
+      remote: paquetesFingidos({ A1: a1(1) }).remoto,
+      persist: async () => true,
+    });
+    const setLevelUnits = vi.fn();
+    const progreso = createStore<{
+      progress: { levelsPassed: 'A1'[] };
+      setLevelUnits: typeof setLevelUnits;
+    }>(() => ({ progress: { levelsPassed: [] }, setLevelUnits }));
+    const parar = startLevelPacks(flag, packs, undefined, progreso);
+    expect(setLevelUnits).toHaveBeenLastCalledWith({});
+    await esperar();
+    await esperar();
+    expect(packs.getState().status.A1).toBe('ready');
+    const ultimo = setLevelUnits.mock.lastCall![0] as Record<string, unknown>;
+    expect(ultimo.A1).toEqual(
+      A1!.units.map((u) => ({ id: u.id, lessonIds: u.lessons.map((l) => l.id) })),
+    );
+    // Mismo paquete: mismas unidades (misma referencia), así el progreso no se repliega en vano.
+    packs.setState({ updates: { A1: true } });
+    packs.setState({ packs: { ...packs.getState().packs } });
+    expect((setLevelUnits.mock.lastCall![0] as Record<string, unknown>).A1).toBe(ultimo.A1);
+    parar();
+  });
+
   it('al volver la conexión vuelve a consultar', async () => {
     const flag = createCurriculumFlagStore(createLocalStore(memoria().storage), {
       available: () => true,

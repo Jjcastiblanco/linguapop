@@ -1,4 +1,11 @@
-import { currentExercise, lessonProgress, remainingSec, type Answer } from '@linguapop/domain';
+import {
+  currentExercise,
+  currentHearts,
+  dayKey,
+  lessonProgress,
+  remainingSec,
+  type Answer,
+} from '@linguapop/domain';
 import type { TeachCard, Unit } from '@linguapop/content';
 import { useEffect, useRef, useState } from 'react';
 import { useBlocker, useNavigate } from 'react-router';
@@ -110,9 +117,25 @@ export function SessionView({ unit, exitTo, teach = [], glossary = [] }: Props) 
   if (!lesson) return null;
 
   if (lesson.phase === 'finished' && lesson.summary) {
+    // Una lección de un mundo sin el 80 % se puede repetir aquí mismo, con las vidas de ahora.
+    const { config } = lesson;
+    const retry = () => {
+      setDraft(null);
+      setIntroDone(teach.length === 0);
+      const today = dayKey(composition.clock.now(), progress.settings.timeZone);
+      sessionStore
+        .getState()
+        .start({ ...config, plan: progress.settings.plan, hearts: currentHearts(progress, today) });
+    };
     return (
       <div className={styles.screen}>
-        <LessonResult lesson={lesson} summary={lesson.summary} unit={unit} onContinue={leave} />
+        <LessonResult
+          lesson={lesson}
+          summary={lesson.summary}
+          unit={unit}
+          onContinue={leave}
+          {...(config.level ? { onRetry: retry } : {})}
+        />
       </div>
     );
   }

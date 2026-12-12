@@ -266,6 +266,26 @@
   white-space: nowrap;
 }
 
+.withPercent {
+  margin-bottom: 34px;
+}
+
+/* Avance de una lección hecha (mundo del currículo nuevo), debajo de su nodo. */
+.percent {
+  position: absolute;
+  top: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 12px;
+  font-weight: 900;
+  color: var(--ink);
+  background: var(--card);
+  border: 2px solid var(--line);
+  border-radius: 9999px;
+  padding: 1px 8px;
+  white-space: nowrap;
+}
+
 .star {
   position: absolute;
   bottom: -2px;

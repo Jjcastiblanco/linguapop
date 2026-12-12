@@ -951,3 +951,156 @@ describe('nivel aprobado (server.level_passed@1)', () => {
     expect(parseKnownEvents([invalido])).toEqual([]);
   });
 });
+
+describe('lección de un mundo: 80 % y unidades del paquete', () => {
+  // Paquete A1 con una unidad que no está en el curso de siempre y otra después.
+  const conNivel = {
+    ...ctx,
+    levelUnits: {
+      A1: [
+        { id: 'u-a1-hola', lessonIds: ['u-a1-hola-l1', 'u-a1-hola-l2'] },
+        { id: 'u-a1-casa', lessonIds: ['u-a1-casa-l1'] },
+      ],
+    },
+  };
+  const deMundo = (
+    lessonId: string,
+    correct: number,
+    at = '2026-10-27T12:00:00.000Z',
+    extra: { outOfHearts?: boolean; unitId?: string } = {},
+  ) =>
+    sesion(
+      {
+        mode: 'lesson',
+        level: 'A1',
+        unitId: extra.unitId ?? 'u-a1-hola',
+        lessonId,
+        correct,
+        wrong: 10 - correct,
+        answered: 10,
+        ...(extra.outOfHearts ? { outOfHearts: true } : {}),
+      },
+      at,
+    );
+
+  it('aprueba con 8 de 10: la siguiente se abre', () => {
+    const s = foldEvents([deMundo('u-a1-hola-l1', 8)], conNivel);
+    expect(s.lessonsDone['u-a1-hola']).toBe(1);
+  });
+
+  it('con 7 de 10 no avanza, pero da XP, gemas y racha', () => {
+    const s = foldEvents([deMundo('u-a1-hola-l1', 7)], conNivel);
+    const inicial = initialProgress();
+    expect(s.lessonsDone['u-a1-hola'] ?? 0).toBe(0);
+    expect(s.xp).toBe(70);
+    expect(s.gems).toBeGreaterThan(inicial.gems);
+    expect(s.streak.streak).toBe(1);
+    expect(s.stats.lessons).toBe(1);
+  });
+
+  it('39 de 49 (79,6 %) no aprueba aunque redondeado dé 80 %; 40 de 50 sí', () => {
+    const con = (correct: number, answered: number) =>
+      foldEvents(
+        [
+          sesion({
+            mode: 'lesson',
+            level: 'A1',
+            unitId: 'u-a1-hola',
+            lessonId: 'u-a1-hola-l1',
+            correct,
+            wrong: answered - correct,
+            answered,
+          }),
+        ],
+        conNivel,
+      ).lessonsDone['u-a1-hola'] ?? 0;
+    expect(con(39, 49)).toBe(0);
+    expect(con(40, 50)).toBe(1);
+  });
+
+  it('una lección aprobada sigue aprobada si se repite con menos de 80 %', () => {
+    const s = foldEvents(
+      [deMundo('u-a1-hola-l1', 9), deMundo('u-a1-hola-l1', 5, '2026-10-27T13:00:00.000Z')],
+      conNivel,
+    );
+    expect(s.lessonsDone['u-a1-hola']).toBe(1);
+  });
+
+  it('sin vidas no avanza', () => {
+    const s = foldEvents([deMundo('u-a1-hola-l1', 9, undefined, { outOfHearts: true })], conNivel);
+    expect(s.lessonsDone['u-a1-hola'] ?? 0).toBe(0);
+  });
+
+  it('la unidad siguiente del paquete se abre por la anterior del mismo paquete', () => {
+    const casa = (at: string) => deMundo('u-a1-casa-l1', 10, at, { unitId: 'u-a1-casa' });
+    const cerrada = foldEvents([casa('2026-10-27T10:00:00.000Z')], conNivel);
+    expect(cerrada.lessonsDone['u-a1-casa'] ?? 0).toBe(0);
+    const abierta = foldEvents(
+      [
+        deMundo('u-a1-hola-l1', 10, '2026-10-27T10:00:00.000Z'),
+        deMundo('u-a1-hola-l2', 8, '2026-10-27T11:00:00.000Z'),
+        casa('2026-10-27T12:00:00.000Z'),
+      ],
+      conNivel,
+    );
+    expect(abierta.lessonsDone['u-a1-casa']).toBe(1);
+  });
+
+  it('con el paquete aún sin leer no avanza; al replegar con él, sí', () => {
+    const eventos = [deMundo('u-a1-hola-l1', 9)];
+    expect(foldEvents(eventos, ctx).lessonsDone['u-a1-hola'] ?? 0).toBe(0);
+    expect(foldEvents(eventos, conNivel).lessonsDone['u-a1-hola']).toBe(1);
+  });
+
+  it('el curso de siempre avanza como hoy con 5 de 10', () => {
+    const s = foldEvents(
+      [
+        sesion({
+          mode: 'lesson',
+          unitId: 'u-saludos',
+          lessonId: 'u-saludos-l1',
+          correct: 5,
+          wrong: 5,
+          answered: 10,
+        }),
+      ],
+      conNivel,
+    );
+    expect(s.lessonsDone['u-saludos']).toBe(1);
+  });
+
+  it('una lección de mundo con id del curso de siempre usa la regla del 80 %', () => {
+    const v1EnA1 = { ...ctx, levelUnits: { A1: ctx.units.slice(0, 1) } };
+    const s = foldEvents(
+      [
+        sesion({
+          mode: 'lesson',
+          level: 'A1',
+          unitId: 'u-saludos',
+          lessonId: 'u-saludos-l1',
+          correct: 7,
+          wrong: 3,
+          answered: 10,
+        }),
+      ],
+      v1EnA1,
+    );
+    expect(s.lessonsDone['u-saludos'] ?? 0).toBe(0);
+  });
+
+  it('el cofre de una unidad de paquete se abre con la unidad completa', () => {
+    const s = foldEvents(
+      [
+        deMundo('u-a1-hola-l1', 10, '2026-10-27T10:00:00.000Z'),
+        deMundo('u-a1-hola-l2', 10, '2026-10-27T11:00:00.000Z'),
+        evento(
+          'chest_opened@1',
+          { unitId: 'u-a1-hola', gems: 40, xp: 20 },
+          '2026-10-27T12:00:00.000Z',
+        ),
+      ],
+      conNivel,
+    );
+    expect(s.chestsOpened).toEqual(['u-a1-hola']);
+  });
+});

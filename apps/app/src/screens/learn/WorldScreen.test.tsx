@@ -112,6 +112,51 @@ describe('mundo de un nivel', () => {
     expect(screen.getByTestId(`chest-${saludos.id}`)).toHaveAttribute('data-status', 'ready');
   });
 
+  it('cada lección hecha muestra su avance, que baja al fallar en el repaso y vuelve al acertar', async () => {
+    const { services } = await abrir('/mundo/A1', {
+      publicados: 'sin-red',
+      guardado: { version: 1, content: A1 },
+    });
+    const saludos = A1!.units[0]!;
+    const leccion = saludos.lessons[0]!;
+    const ids = leccion.exerciseIds;
+    const responder = (exerciseId: string, correct: boolean, mode: 'lesson' | 'review') =>
+      ({ type: 'exercise_answered@1', payload: { exerciseId, correct, mode } }) as PendingEvent;
+    await act(() =>
+      services.progress.getState().record([
+        ...ids.map((id) => responder(id, true, 'lesson')),
+        {
+          type: 'session_completed@1',
+          payload: {
+            mode: 'lesson',
+            level: 'A1',
+            unitId: saludos.id,
+            lessonId: leccion.id,
+            correct: ids.length,
+            wrong: 0,
+            answered: ids.length,
+            durationSec: 60,
+            outOfHearts: false,
+          },
+        },
+      ]),
+    );
+    const nodo = await screen.findByTestId(`node-${leccion.id}`);
+    expect(nodo).toHaveAttribute('data-status', 'done');
+    expect(screen.getByTestId(`percent-${leccion.id}`)).toHaveTextContent('100 %');
+    expect(nodo).toHaveAccessibleName('Lección 1, completada, avance 100 %');
+    // La siguiente, sin hacer, no muestra porcentaje.
+    expect(screen.queryByTestId(`percent-${saludos.lessons[1]!.id}`)).toBeNull();
+
+    await act(() => services.progress.getState().record([responder(ids[0]!, false, 'review')]));
+    const bajo = Math.round((100 * (ids.length - 1)) / ids.length);
+    expect(screen.getByTestId(`percent-${leccion.id}`)).toHaveTextContent(`${bajo} %`);
+    expect(screen.getByTestId(`node-${leccion.id}`)).toHaveAttribute('data-status', 'done');
+
+    await act(() => services.progress.getState().record([responder(ids[0]!, true, 'review')]));
+    expect(screen.getByTestId(`percent-${leccion.id}`)).toHaveTextContent('100 %');
+  });
+
   it('sin red con A1 guardado, el mundo se abre', async () => {
     await abrir('/mundo/A1', { publicados: 'sin-red', guardado: { version: 1, content: A1 } });
     expect(await screen.findByTestId('world-screen-A1')).toBeInTheDocument();

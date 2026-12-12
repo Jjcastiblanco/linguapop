@@ -1,7 +1,13 @@
-import { LEVELS, type Achievement } from '@linguapop/content';
+import { LEVELS, type Achievement, type Level } from '@linguapop/content';
 import { ProgressEventSchema, type ProgressEvent } from '../events';
 import { canPlayLesson } from '../practice/unlock';
-import { ACHIEVEMENT_GEM_BONUS, dailyGoalBonus, scoreCall, scoreSession } from '../scoring';
+import {
+  ACHIEVEMENT_GEM_BONUS,
+  dailyGoalBonus,
+  passesLesson,
+  scoreCall,
+  scoreSession,
+} from '../scoring';
 import { addDays, dayKey, monthKey, registerActivity, type DayKey } from '../streak';
 import {
   MAX_HEARTS,
@@ -17,10 +23,19 @@ import {
   type ReviewSlot,
 } from './state';
 
+/** Estructura de unidades que mira el pliegue: el id y las lecciones en orden. */
+export type ProgressUnits = ReadonlyArray<{ id: string; lessonIds: readonly string[] }>;
+
 /** Lo que el pliegue necesita saber del contenido: la estructura de las unidades y los logros. */
 export type ProgressContext = {
-  units: ReadonlyArray<{ id: string; lessonIds: readonly string[] }>;
+  /** Unidades del curso de siempre (v1). */
+  units: ProgressUnits;
   achievements: readonly Achievement[];
+  /**
+   * Unidades del paquete de cada nivel ya leído (currículo nuevo). Una lección jugada desde un mundo
+   * (`session_completed@1` con `level`) se busca aquí y no en `units`.
+   */
+  levelUnits?: Partial<Record<Level, ProgressUnits>>;
 };
 
 const eventDay = (state: ProgressState, event: ProgressEvent): DayKey =>
@@ -175,13 +190,16 @@ function onSessionCompleted(
   day: DayKey,
 ): ProgressState {
   const p = e.payload;
-  const unit = ctx.units.find((u) => u.id === p.unitId);
+  // Una lección de un mundo usa las unidades del paquete de su nivel; si aún no se leyó, no avanza
+  // nada y se vuelve a plegar al leerlo.
+  const units = p.level ? (ctx.levelUnits?.[p.level] ?? []) : ctx.units;
+  const unit = units.find((u) => u.id === p.unitId);
   const lessonIndex = unit && p.lessonId ? unit.lessonIds.indexOf(p.lessonId) : -1;
   const done = unit ? (state.lessonsDone[unit.id] ?? 0) : 0;
   // Una lección adelantada (o de una unidad cerrada) no se puede jugar: el evento no cambia nada.
   if (p.mode === 'lesson' && unit && lessonIndex >= 0) {
-    const unitIndex = ctx.units.indexOf(unit);
-    const before = ctx.units[unitIndex - 1];
+    const unitIndex = units.indexOf(unit);
+    const before = units[unitIndex - 1];
     const unitOpen = !before || (state.lessonsDone[before.id] ?? 0) >= before.lessonIds.length;
     if (!canPlayLesson(lessonIndex, done, unitOpen)) return state;
   }
@@ -207,7 +225,10 @@ function onSessionCompleted(
     if (p.mode === 'lesson') {
       stats.lessons += 1;
       if (score.perfect) stats.perfect += 1;
-      if (unit && lessonIndex === done) lessonsDone[unit.id] = done + 1;
+      // En un mundo, la lección se aprueba (y abre la siguiente) solo con el 80 % exacto;
+      // una ya aprobada sigue aprobada aunque se repita con menos.
+      const passed = !p.level || passesLesson(p.correct, p.answered);
+      if (unit && lessonIndex === done && passed) lessonsDone[unit.id] = done + 1;
     } else if (p.mode === 'review' || p.mode === 'practice') {
       stats.lessons += 1;
     } else if (p.mode === 'timed') {
@@ -231,8 +252,11 @@ function onChestOpened(
   day: DayKey,
 ): ProgressState {
   const { unitId, gems, xp } = e.payload;
-  const unit = ctx.units.find((u) => u.id === unitId);
-  const complete = unit !== undefined && (state.lessonsDone[unitId] ?? 0) >= unit.lessonIds.length;
+  // La unidad puede ser del curso de siempre o del paquete de un nivel (el cofre se abre en el mundo).
+  const candidates = [ctx.units, ...Object.values(ctx.levelUnits ?? {})].flatMap((us) =>
+    (us ?? []).filter((u) => u.id === unitId),
+  );
+  const complete = candidates.some((u) => (state.lessonsDone[unitId] ?? 0) >= u.lessonIds.length);
   if (!complete || state.chestsOpened.includes(unitId)) return state; // solo se abre una vez y con la unidad completa
   let s = refreshHearts(state, day);
   s = addXp({ ...s, gems: s.gems + gems, chestsOpened: [...s.chestsOpened, unitId] }, day, xp);

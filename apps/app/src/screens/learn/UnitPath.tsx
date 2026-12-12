@@ -19,6 +19,11 @@ type Props = {
   lessonHref: (unitId: string, lessonId: string) => string;
   /** Muestra «Saltar» (prueba de la unidad) en las unidades sin terminar. */
   skip?: boolean;
+  /**
+   * Porcentaje de avance de una lección hecha, que se ve debajo de su nodo (mundo del currículo
+   * nuevo). Sin esta función, como el camino de siempre, no se muestra.
+   */
+  lessonPercent?: (unit: PathUnit['unit'], lesson: PathUnit['lessons'][number]['lesson']) => number;
 };
 
 /**
@@ -26,7 +31,7 @@ type Props = {
  * camino de siempre y el mundo de un nivel del currículo nuevo. Al abrir, la lección actual se
  * centra en pantalla; el cofre listo se abre aquí mismo (`chest_opened@1`).
  */
-export function UnitPath({ path, lessonHref, skip = false }: Props) {
+export function UnitPath({ path, lessonHref, skip = false, lessonPercent }: Props) {
   const { composition, progress: store } = useServices();
   const navigate = useNavigate();
   const [reward, setReward] = useState<Reward | null>(null);
@@ -87,17 +92,21 @@ export function UnitPath({ path, lessonHref, skip = false }: Props) {
             <div className={styles.path}>
               {entry.lessons.map(({ lesson, status }, i) => {
                 const style = nodeStyle(unit.color, unit.colorDark, ZIGZAG[k++ % ZIGZAG.length]!);
-                const label =
+                const percent =
+                  status === 'done' && lessonPercent ? lessonPercent(unit, lesson) : null;
+                const base =
                   status === 'done'
                     ? t('learn.lesson.done', { n: i + 1 })
                     : status === 'locked'
                       ? t('learn.lesson.locked', { n: i + 1 })
                       : t('learn.lesson', { n: i + 1 });
+                const label =
+                  percent === null ? base : `${base}, ${t('learn.lesson.percent', { n: percent })}`;
                 return (
                   <button
                     key={lesson.id}
                     type="button"
-                    className={`${styles.node} ${status === 'current' ? styles.current : ''}`}
+                    className={`${styles.node} ${status === 'current' ? styles.current : ''} ${percent === null ? '' : styles.withPercent}`}
                     style={style}
                     data-testid={`node-${lesson.id}`}
                     data-status={status}
@@ -110,6 +119,15 @@ export function UnitPath({ path, lessonHref, skip = false }: Props) {
                     {status === 'done' && (
                       <span className={styles.star} aria-hidden="true">
                         ⭐
+                      </span>
+                    )}
+                    {percent !== null && (
+                      <span
+                        className={styles.percent}
+                        aria-hidden="true"
+                        data-testid={`percent-${lesson.id}`}
+                      >
+                        {percent} %
                       </span>
                     )}
                   </button>

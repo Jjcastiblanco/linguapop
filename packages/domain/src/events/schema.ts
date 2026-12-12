@@ -26,6 +26,12 @@ const Payloads = {
     outOfHearts: z.boolean(),
     /** XP que dio la sesión; el servidor lo valida contra un tope (AD-7). Los eventos viejos no lo traen. */
     xp: Entero.optional(),
+    /**
+     * Nivel del mundo desde el que se jugó la lección (currículo nuevo): el pliegue busca la unidad
+     * en el paquete de ese nivel y la lección solo se aprueba con `LESSON_PASS_PERCENT`. Sin nivel,
+     * las reglas del curso de siempre.
+     */
+    level: z.enum(LEVELS).optional(),
   }),
   chest_opened: z.object({
     unitId: Id,

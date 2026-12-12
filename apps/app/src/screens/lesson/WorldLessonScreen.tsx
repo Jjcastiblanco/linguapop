@@ -20,5 +20,5 @@ export function WorldLessonScreen() {
 /** Fija las unidades del momento de abrir: si llega una versión nueva a mitad, la sesión sigue. */
 function PinnedLesson({ level, units }: { level: Level; units: readonly Unit[] }) {
   const pinned = useRef(units);
-  return <PlayLesson units={pinned.current} exitTo={`/mundo/${level}`} />;
+  return <PlayLesson units={pinned.current} exitTo={`/mundo/${level}`} level={level} />;
 }

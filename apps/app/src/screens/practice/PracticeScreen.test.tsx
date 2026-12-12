@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { LevelPackSchema, buildTestLevelPacks, type LevelPack } from '@linguapop/content';
 import type { PendingEvent } from '@linguapop/domain';
 import { StrictMode } from 'react';
 import { createMemoryRouter } from 'react-router';
@@ -9,7 +10,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppProvider } from '../../composition/context';
 import { appRoutes } from '../../routes';
 import { SALUDOS } from '../../test/curso-de-prueba';
-import { crearServicios, memoria, relojFalso, renderApp } from '../../test/helpers';
+import { createMemoryPackStore } from '../../composition/adapters/indexeddb-pack-store';
+import {
+  crearServicios,
+  interruptorFingido,
+  memoria,
+  paquetesFingidos,
+  relojFalso,
+  renderApp,
+} from '../../test/helpers';
 
 const DIA = 86_400_000;
 const fallo = (exerciseId: string): PendingEvent => ({
@@ -266,5 +275,64 @@ describe('tienda y protector de racha', () => {
     renderApp(services, '/practicar');
     await userEvent.click(screen.getByRole('button', { name: 'Escuchar water' }));
     expect(habladas).toEqual(['water']);
+  });
+});
+
+describe('Practicar con los paquetes de niveles', () => {
+  /** A1 de prueba con su primera unidad cambiada a ids que no están en el curso de siempre. */
+  function paqueteConUnidadNueva(): LevelPack {
+    const [a1] = buildTestLevelPacks();
+    const u = a1!.units[0]!;
+    const id = (e: string) => e.replace('u-saludos-', 'u-nueva-');
+    const nueva = {
+      ...u,
+      id: 'u-nueva',
+      exercises: u.exercises.map((e) => ({ ...e, id: id(e.id) })),
+      lessons: u.lessons.map((l, i) => ({
+        ...l,
+        id: `u-nueva-l${i + 1}`,
+        exerciseIds: l.exerciseIds.map(id),
+      })),
+    };
+    return { ...a1!, units: [nueva, ...a1!.units.slice(1)], dialogues: [] };
+  }
+
+  async function abrirConPaquete(encendido: boolean, antes: PendingEvent[]) {
+    const pack = paqueteConUnidadNueva();
+    expect(LevelPackSchema.safeParse(pack).success).toBe(true);
+    const packStore = createMemoryPackStore();
+    await packStore.put('A1', { version: 1, content: pack });
+    const services = await crearServicios({
+      storage: memoria().storage,
+      clock: relojFalso(),
+      random: { next: () => 0.4 },
+      featureFlags: interruptorFingido(encendido),
+      levelPackRemote: paquetesFingidos('sin-red').remoto,
+      packStore,
+    });
+    await services.progress
+      .getState()
+      .record([{ type: 'settings_changed@1', payload: { plan: 'pro' } }, ...antes]);
+    if (encendido) {
+      await waitFor(() => expect(services.levelPacks.getState().status.A1).toBe('ready'));
+    }
+    return { services, pack, ...renderApp(services, '/practicar') };
+  }
+
+  it('el repaso de errores incluye los fallos de ejercicios del paquete', async () => {
+    const id = SALUDOS.mc[0].replace('u-saludos-', 'u-nueva-');
+    const { services, router } = await abrirConPaquete(true, [fallo(id)]);
+    await userEvent.click(tarjeta(/Repaso de errores/));
+    expect(router.state.location.pathname).toBe('/practicar/sesion');
+    expect(services.lesson.getState().lesson?.config.exercises.map((e) => e.id)).toEqual([id]);
+  });
+
+  it('con el interruptor apagado, el repaso no los usa', async () => {
+    const { router } = await abrirConPaquete(false, [
+      fallo(SALUDOS.mc[0].replace('u-saludos-', 'u-nueva-')),
+    ]);
+    await userEvent.click(tarjeta(/Repaso de errores/));
+    expect(await screen.findByText('🎉 ¡Sin errores pendientes!')).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/practicar');
   });
 });

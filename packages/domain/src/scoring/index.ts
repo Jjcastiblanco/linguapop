@@ -1,8 +1,10 @@
 export {
   ACHIEVEMENT_GEM_BONUS,
   DAILY_GOAL_GEM_BONUS,
+  LESSON_PASS_PERCENT,
   PLACEMENT_PASS_PERCENT,
   dailyGoalBonus,
+  passesLesson,
   scoreSession,
   type SessionScore,
   type SessionScoreInput,

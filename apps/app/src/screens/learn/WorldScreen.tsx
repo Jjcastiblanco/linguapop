@@ -1,5 +1,5 @@
 import { LEVELS, type Level, type LevelPack } from '@linguapop/content';
-import { learningPath, previousLevel } from '@linguapop/domain';
+import { learningPath, lessonPercent, previousLevel } from '@linguapop/domain';
 import type { CSSProperties } from 'react';
 import { Link, Navigate, useParams } from 'react-router';
 import { useProgress } from '../../composition/context';
@@ -66,6 +66,7 @@ function World({ level, pack }: { level: Level; pack: LevelPack }) {
       <UnitPath
         path={path}
         lessonHref={(unitId, lessonId) => `/mundo/${level}/leccion/${unitId}/${lessonId}`}
+        lessonPercent={(unit, lesson) => lessonPercent(unit, lesson, progress)}
       />
     </div>
   );
