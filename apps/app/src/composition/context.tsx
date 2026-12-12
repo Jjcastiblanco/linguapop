@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 import { useStore } from 'zustand';
+import { LEVELS, type Course } from '@linguapop/content';
 import {
   createCallStore,
   createLessonSessionStore,
@@ -153,6 +154,12 @@ export function useCurriculumFlag(): boolean {
 /** Estado de los paquetes por nivel (descargando, listo, sin descargar…). */
 export function useLevelPacks<T>(selector: (s: LevelPacksState) => T): T {
   return useStore(useServices().levelPacks, selector);
+}
+
+/** Unidades de los paquetes de niveles ya cargados, en orden A1–C2 (para el repaso). */
+export function useLevelUnits(): ReadonlyArray<Course['units']> {
+  const packs = useLevelPacks((s) => s.packs);
+  return useMemo(() => LEVELS.flatMap((l) => (packs[l] ? [packs[l].units] : [])), [packs]);
 }
 
 /** ¿Hay conexión ahora mismo? */

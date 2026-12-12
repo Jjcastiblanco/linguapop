@@ -2,10 +2,11 @@ import type { CSSProperties, ReactNode } from 'react';
 import { LEVELS, type Level } from '@linguapop/content';
 import { Link } from 'react-router';
 import { currentLevel, learningPath, levelView } from '@linguapop/domain';
-import { useLevelPacks, useProgress, useServices } from '../../composition/context';
+import { useLevelPacks, useLevelUnits, useProgress, useServices } from '../../composition/context';
 import { t } from '../../i18n';
 import type { PackStatus } from '../../stores';
 import { currentUnit } from './current-unit';
+import { DailyReviewCard } from './DailyReviewCard';
 import styles from './WorldsMap.module.css';
 
 /** Niveles con fondo claro: el texto va en tinta para llegar a 4,5:1; en B2 y C1, blanco. */
@@ -21,50 +22,55 @@ export function WorldsMap() {
   const status = useLevelPacks((s) => s.status);
   const updates = useLevelPacks((s) => s.updates);
   const levelsPassed = useProgress((s) => s.progress.levelsPassed);
+  const levelUnits = useLevelUnits();
   return (
-    <div
-      className={styles.map}
-      data-testid="worlds-map"
-      role="group"
-      aria-label={t('worlds.title')}
-    >
+    <div className={styles.page}>
       <h1 className={styles.srOnly}>{t('screen.learn.title')}</h1>
-      {LEVELS.map((level, i) => {
-        const view = levelView({ levelsPassed }, level);
-        const mine = currentLevel({ levelsPassed });
-        const state = status[level];
-        const update = updates[level] === true;
-        const locked = view === 'locked';
-        return (
-          <section
-            key={level}
-            className={`${styles.world} ${locked ? styles.locked : INK_TEXT.has(level) ? styles.ink : ''}`}
-            style={
-              { ['--level' as string]: `var(--level-${level.toLowerCase()})` } as CSSProperties
-            }
-            aria-label={`${t('worlds.world', { n: i + 1 })} · ${level}`}
-            data-testid={`world-${level}`}
-            data-state={state}
-            data-view={view}
-          >
-            {view === 'reached' ? (
-              <ReachedWorld level={level} index={i} state={state} mine={mine} />
-            ) : view === 'locked' ? (
-              <>
-                <WorldHead level={level} index={i} title={t('worlds.soon', { level })} />
-                <WorldStatus level={level} state="locked" mine={mine} />
-              </>
-            ) : state === 'ready' ? (
-              <ReadyWorld level={level} index={i} update={update} />
-            ) : (
-              <>
-                <WorldHead level={level} index={i} current title={t('worlds.soon', { level })} />
-                <WorldStatus level={level} state={state} mine={mine} />
-              </>
-            )}
-          </section>
-        );
-      })}
+      {/* Repaso de hoy arriba de los mundos, para todos los planes (vencidos del curso y los paquetes). */}
+      <DailyReviewCard levelUnits={levelUnits} />
+      <div
+        className={styles.map}
+        data-testid="worlds-map"
+        role="group"
+        aria-label={t('worlds.title')}
+      >
+        {LEVELS.map((level, i) => {
+          const view = levelView({ levelsPassed }, level);
+          const mine = currentLevel({ levelsPassed });
+          const state = status[level];
+          const update = updates[level] === true;
+          const locked = view === 'locked';
+          return (
+            <section
+              key={level}
+              className={`${styles.world} ${locked ? styles.locked : INK_TEXT.has(level) ? styles.ink : ''}`}
+              style={
+                { ['--level' as string]: `var(--level-${level.toLowerCase()})` } as CSSProperties
+              }
+              aria-label={`${t('worlds.world', { n: i + 1 })} · ${level}`}
+              data-testid={`world-${level}`}
+              data-state={state}
+              data-view={view}
+            >
+              {view === 'reached' ? (
+                <ReachedWorld level={level} index={i} state={state} mine={mine} />
+              ) : view === 'locked' ? (
+                <>
+                  <WorldHead level={level} index={i} title={t('worlds.soon', { level })} />
+                  <WorldStatus level={level} state="locked" mine={mine} />
+                </>
+              ) : state === 'ready' ? (
+                <ReadyWorld level={level} index={i} update={update} />
+              ) : (
+                <>
+                  <WorldHead level={level} index={i} current title={t('worlds.soon', { level })} />
+                  <WorldStatus level={level} state={state} mine={mine} />
+                </>
+              )}
+            </section>
+          );
+        })}
+      </div>
     </div>
   );
 }

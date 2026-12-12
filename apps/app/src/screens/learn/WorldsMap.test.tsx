@@ -269,3 +269,89 @@ describe('nivel alcanzado y TU NIVEL', () => {
     expect(a1.getByRole('button', { name: 'Descargar A1' })).toBeInTheDocument();
   });
 });
+
+describe('repaso de hoy en el mapa', () => {
+  const DIA = 24 * 3600 * 1000;
+  const acierto = (exerciseId: string) => ({
+    type: 'exercise_answered@1' as const,
+    payload: { exerciseId, correct: true, mode: 'lesson' as const },
+  });
+
+  /** A1 con unidades, lecciones y ejercicios propios (ids que no están en el curso de siempre). */
+  const A1Propio = JSON.parse(JSON.stringify(A1).replaceAll('"u-', '"pk-u-')) as typeof A1;
+
+  async function preparar({
+    encendido = true,
+    aciertos = [],
+    dias = 0,
+    content = A1!,
+  }: {
+    encendido?: boolean;
+    aciertos?: string[];
+    dias?: number;
+    content?: LevelPackSnapshot['content'];
+  } = {}) {
+    const clock = relojFalso();
+    const services = await crearServicios({
+      storage: memoria().storage,
+      clock,
+      featureFlags: interruptorFingido(encendido),
+      levelPackRemote: paquetesFingidos({ A1: { version: 1, content } }).remoto,
+      packStore: createMemoryPackStore(),
+    });
+    const store = services.progress.getState();
+    await store.record([{ type: 'settings_changed@1', payload: { plan: 'free' } }]);
+    if (aciertos.length > 0) await store.record(aciertos.map(acierto));
+    clock.avanzar(dias * DIA);
+    return { services, ...renderApp(services, '/aprender') };
+  }
+
+  it('con vencidos, la tarjeta va arriba de los mundos con el contador (plan gratis)', async () => {
+    await preparar({ aciertos: ['u-saludos-e01', 'u-saludos-e02', 'u-saludos-e03'], dias: 2 });
+    const tarjeta = await screen.findByTestId('daily-review');
+    expect(tarjeta).toHaveTextContent('3 por repasar');
+    expect(tarjeta).toBeEnabled();
+    const mapa = screen.getByTestId('worlds-map');
+    expect(mapa.contains(tarjeta)).toBe(false);
+    expect(tarjeta.compareDocumentPosition(mapa) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('al tocarla empieza un repaso y al terminar vuelve a Aprender', async () => {
+    const { services, router } = await preparar({
+      aciertos: ['u-saludos-e01', 'u-saludos-e02'],
+      dias: 2,
+    });
+    await userEvent.click(await screen.findByTestId('daily-review'));
+    expect(router.state.location.pathname).toBe('/practicar/sesion');
+    expect(router.state.location.state).toEqual({ exitTo: '/aprender' });
+    expect(services.lesson.getState().lesson?.config.mode).toBe('review');
+  });
+
+  it('un vencido solo de un paquete descargado cuenta y entra al repaso', async () => {
+    const id = A1Propio!.units[0]!.exercises[0]!.id;
+    expect(id.startsWith('pk-u-')).toBe(true);
+    const { services } = await preparar({ aciertos: [id], dias: 2, content: A1Propio! });
+    const a1 = within(screen.getByTestId('world-A1'));
+    await waitFor(() => expect(a1.getByText('Listo para usar sin conexión')).toBeInTheDocument());
+    const tarjeta = screen.getByTestId('daily-review');
+    await waitFor(() => expect(tarjeta).toHaveTextContent('1 por repasar'));
+    await userEvent.click(tarjeta);
+    const ids = services.lesson.getState().lesson?.config.exercises.map((e) => e.id);
+    expect(ids).toHaveLength(1);
+    expect(ids?.[0]).toContain(id);
+  });
+
+  it('sin vencidos la tarjeta se ve deshabilitada y dice que estás al día', async () => {
+    await preparar({ aciertos: ['u-saludos-e01'] });
+    const tarjeta = await screen.findByTestId('daily-review');
+    expect(tarjeta).toHaveTextContent('Estás al día');
+    expect(tarjeta).toBeDisabled();
+  });
+
+  it('con el interruptor apagado, el camino de siempre con su tarjeta y sin mapa', async () => {
+    await preparar({ encendido: false, aciertos: ['u-saludos-e01'], dias: 2 });
+    expect(screen.getByTestId('daily-review')).toHaveTextContent('1 por repasar');
+    expect(screen.queryByTestId('worlds-map')).toBeNull();
+    expect(document.querySelectorAll('[data-testid^="unit-"]')).toHaveLength(5);
+  });
+});

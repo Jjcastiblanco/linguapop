@@ -8,12 +8,11 @@ import {
   type PracticeFailure,
   type PracticeKind,
 } from '@linguapop/domain';
-import { LEVELS } from '@linguapop/content';
 import { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import {
   useCurriculumFlag,
-  useLevelPacks,
+  useLevelUnits,
   useProgress,
   useServices,
 } from '../../composition/context';
@@ -52,11 +51,8 @@ export function PracticeScreen() {
   const { units } = composition.course;
   // Con el currículo nuevo, el repaso también usa los ejercicios de los paquetes de niveles abiertos.
   const curriculum = useCurriculumFlag();
-  const packs = useLevelPacks((s) => s.packs);
-  const levelUnits = useMemo(
-    () => (curriculum ? LEVELS.flatMap((l) => (packs[l] ? [packs[l].units] : [])) : []),
-    [curriculum, packs],
-  );
+  const packUnits = useLevelUnits();
+  const levelUnits = useMemo(() => (curriculum ? packUnits : []), [curriculum, packUnits]);
 
   // Al volver aquí no queda ninguna sesión anterior a medias.
   useEffect(() => {
