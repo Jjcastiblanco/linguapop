@@ -8,6 +8,8 @@ import type {
   DialogueAgent,
   FeatureFlags,
   LeagueRemote,
+  LevelPackRemote,
+  PackStore,
   ProgressRemote,
   Random,
   Speech,
@@ -20,6 +22,7 @@ import { createWebUpdate, type WebUpdate } from './adapters/web-update';
 import { createWebSound, type WebSound } from './adapters/web-sound';
 import { createWebSpeech } from './adapters/web-speech';
 import { createCachedContent } from './adapters/cached-content';
+import { createIndexedDbPackStore } from './adapters/indexeddb-pack-store';
 import { createSupabaseServices, type NativeGoogle } from './adapters/supabase';
 
 /** Todo lo que la app necesita del exterior, ya conectado. Se crea una sola vez al arrancar. */
@@ -55,6 +58,10 @@ export type Composition = {
   dialogueAgent: DialogueAgent;
   /** Interruptores remotos por entorno y cuenta (AD-23); sin Supabase configurado no hay a quién preguntar. */
   featureFlags: FeatureFlags;
+  /** Paquetes por nivel publicados (AD-19); sin Supabase configurado no hay qué bajar. */
+  levelPackRemote: LevelPackRemote;
+  /** Paquetes por nivel guardados en el dispositivo, en IndexedDB (AD-17). */
+  packStore: PackStore;
   /** Ofrecer «Seguir hablando con Nova» al terminar un tema (`VITE_NOVA_IA=on`, hoy solo en staging). */
   novaIa: boolean;
   /** Estructura del contenido que el pliegue de eventos necesita. */
@@ -86,6 +93,8 @@ export type CompositionOverrides = Partial<
     | 'leagueRemote'
     | 'dialogueAgent'
     | 'featureFlags'
+    | 'levelPackRemote'
+    | 'packStore'
     | 'novaIa'
     | 'store'
     | 'contentVersion'
@@ -112,7 +121,8 @@ export function createComposition(overrides: CompositionOverrides = {}): Composi
     overrides.progressRemote &&
     overrides.leagueRemote &&
     overrides.dialogueAgent &&
-    overrides.featureFlags
+    overrides.featureFlags &&
+    overrides.levelPackRemote
       ? null
       : createSupabaseServices({
           url: import.meta.env.VITE_SUPABASE_URL,
@@ -141,6 +151,8 @@ export function createComposition(overrides: CompositionOverrides = {}): Composi
     leagueRemote: overrides.leagueRemote ?? supabase!.leagueRemote,
     dialogueAgent: overrides.dialogueAgent ?? supabase!.dialogueAgent,
     featureFlags: overrides.featureFlags ?? supabase!.featureFlags,
+    levelPackRemote: overrides.levelPackRemote ?? supabase!.levelPackRemote,
+    packStore: overrides.packStore ?? createIndexedDbPackStore(),
     novaIa: overrides.novaIa ?? import.meta.env.VITE_NOVA_IA === 'on',
     progressContext: { units, achievements: course.achievements },
     timeZone: overrides.timeZone ?? deviceTimeZone(),
@@ -189,6 +201,7 @@ export async function composeWithContent(
     leagueRemote: supabase.leagueRemote,
     dialogueAgent: supabase.dialogueAgent,
     featureFlags: supabase.featureFlags,
+    levelPackRemote: supabase.levelPackRemote,
     ...overrides,
     store,
     course,

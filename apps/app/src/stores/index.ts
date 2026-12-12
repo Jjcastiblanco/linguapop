@@ -42,3 +42,20 @@ export {
   type CurriculumFlagStore,
 } from './curriculum-flag-store';
 export { createUiStore, type Theme, type UiState, type UiStore } from './ui-store';
+export {
+  OPEN_LEVELS,
+  browserPersist,
+  browserSaveData,
+  createLevelPacksStore,
+  startLevelPacks,
+  type LevelPacksOptions,
+  type LevelPacksState,
+  type LevelPacksStore,
+  type PackStatus,
+} from './level-packs-store';
+export {
+  createConnectivityStore,
+  type ConnectivityState,
+  type ConnectivityStore,
+  type ConnectivityWindow,
+} from './connectivity-store';

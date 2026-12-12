@@ -15,13 +15,19 @@ import {
   createToastStore,
   createUiStore,
   createCurriculumFlagStore,
+  createConnectivityStore,
+  createLevelPacksStore,
   notifyProgress,
   startNotifications,
   startCurriculumFlagRefresh,
+  startLevelPacks,
   startProgressSync,
   type CallStore,
   type CurriculumFlagStore,
   type CallStoreState,
+  type ConnectivityStore,
+  type LevelPacksState,
+  type LevelPacksStore,
   type LessonSessionState,
   type LessonSessionStore,
   type ProgressStore,
@@ -42,6 +48,10 @@ export type AppServices = {
   toast: ToastStore;
   /** Interruptor «currículo nuevo» (AD-23): elige qué muestra la pestaña Aprender. */
   curriculumFlag: CurriculumFlagStore;
+  /** Paquetes de los niveles abiertos en el dispositivo (AD-17); solo corre con el interruptor encendido. */
+  levelPacks: LevelPacksStore;
+  /** ¿Hay conexión? Alimenta el banner sin conexión del currículo nuevo. */
+  connectivity: ConnectivityStore;
 };
 
 const AppContext = createContext<AppServices | null>(null);
@@ -62,7 +72,24 @@ export function createServices(composition: Composition): AppServices {
   const curriculumFlag = createCurriculumFlagStore(composition.store, composition.featureFlags);
   // Al entrar o salir una cuenta, el interruptor puede cambiar: se vuelve a preguntar.
   startCurriculumFlagRefresh(composition.auth, curriculumFlag);
-  return { composition, progress, ui, lesson, call, toast, curriculumFlag };
+  const connectivity = createConnectivityStore();
+  const levelPacks = createLevelPacksStore({
+    packs: composition.packStore,
+    remote: composition.levelPackRemote,
+  });
+  // Con el interruptor apagado no se lee ni se baja nada; si se enciende después, arranca entonces.
+  startLevelPacks(curriculumFlag, levelPacks, connectivity);
+  return {
+    composition,
+    progress,
+    ui,
+    lesson,
+    call,
+    toast,
+    curriculumFlag,
+    levelPacks,
+    connectivity,
+  };
 }
 
 export function AppProvider({
@@ -120,6 +147,16 @@ export function useCall<T>(selector: (s: CallStoreState) => T): T {
 /** ¿Está encendido el currículo nuevo A1–C2 para esta sesión? (último valor conocido) */
 export function useCurriculumFlag(): boolean {
   return useStore(useServices().curriculumFlag, (s) => s.enabled);
+}
+
+/** Estado de los paquetes por nivel (descargando, listo, sin descargar…). */
+export function useLevelPacks<T>(selector: (s: LevelPacksState) => T): T {
+  return useStore(useServices().levelPacks, selector);
+}
+
+/** ¿Hay conexión ahora mismo? */
+export function useOnline(): boolean {
+  return useStore(useServices().connectivity, (s) => s.online);
 }
 
 /** ¿Se puede ofrecer instalar la app ahora mismo? */

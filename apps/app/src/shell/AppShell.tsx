@@ -3,6 +3,7 @@ import { Outlet } from 'react-router';
 import { useUi } from '../composition/context';
 import { BottomNav } from './BottomNav';
 import styles from './AppShell.module.css';
+import { OfflineBanner } from '../ui/OfflineBanner';
 import { UpdateBanner } from '../ui/UpdateBanner';
 import { TopBar } from './TopBar';
 
@@ -33,7 +34,11 @@ export function AppShell() {
 
   return (
     <>
-      <TopBar dark={dark} />
+      {/* La barra y el banner sin conexión quedan fijos arriba juntos al desplazar. */}
+      <div className={styles.top}>
+        <TopBar dark={dark} />
+        <OfflineBanner />
+      </div>
       <main className={styles.content}>
         <Outlet />
       </main>

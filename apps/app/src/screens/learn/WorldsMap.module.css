@@ -18,8 +18,8 @@
 /* Cabecera de mundo (DESIGN.md): banda con el color del nivel. */
 .world {
   display: flex;
-  align-items: center;
-  gap: 12px;
+  flex-direction: column;
+  gap: 10px;
   min-height: 44px;
   padding: 14px 16px;
   border-radius: 20px;
@@ -28,9 +28,22 @@
   color: #fff;
 }
 
+.head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
 /* A1, A2, B1 y C2 son claros: el texto va en tinta para llegar a 4,5:1 (EXPERIENCE.md). */
 .ink {
   color: #2b2140;
+}
+
+/* Nivel cerrado (DESIGN.md `{colors.locked}`): sin el color del nivel; el código y el candado lo dicen. */
+.locked {
+  background: var(--locked);
+  box-shadow: 0 5px 0 var(--locked-d);
+  color: var(--ink);
 }
 
 .code {
@@ -57,4 +70,62 @@
   margin: 2px 0 0;
   font-size: 16px;
   font-weight: 900;
+}
+
+.status {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.download {
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 10px 16px;
+  border-radius: 16px;
+  background: var(--brand);
+  box-shadow: 0 5px 0 var(--brand-d);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+/* Sin progreso real de bytes: barra indeterminada. */
+.progress {
+  position: relative;
+  display: block;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 9999px;
+  background: rgb(255 255 255 / 0.35);
+}
+
+.progress span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 40%;
+  border-radius: inherit;
+  background: currentColor;
+  animation: slide 1.2s ease-in-out infinite;
+}
+
+@keyframes slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .progress span {
+    animation: none;
+    width: 100%;
+    opacity: 0.5;
+  }
 }

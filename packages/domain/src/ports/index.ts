@@ -13,7 +13,9 @@ export type { DialogueAgent, DialogueFailure, DialogueMessage } from './dialogue
 export { DialogueAgentError } from './dialogue-agent';
 export type { FeatureFlags } from './feature-flags';
 export type { LeagueRemote, LeagueStanding } from './league-remote';
+export type { LevelPackRemote, LevelPackSnapshot, PackLevel } from './level-pack-remote';
 export type { LocalStore } from './local-store';
+export type { PackStore, StoredPack } from './pack-store';
 export type { ProgressRemote, PullResult, PushOutcome } from './progress-remote';
 export type { ProgressSink } from './progress-sink';
 export type { Random } from './random';
