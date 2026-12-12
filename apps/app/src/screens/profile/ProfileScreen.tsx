@@ -10,10 +10,11 @@ import {
 import { useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { useInstallAvailable, useProgress, useServices, useUi } from '../../composition/context';
-import { localized, t } from '../../i18n';
+import { localized, t, type TextKey } from '../../i18n';
 import { Fox } from '../../mascots';
 import { useDark } from '../../shell/AppShell';
 import { Modal } from '../../ui/Modal';
+import { eraseProgress } from '../../stores';
 import { AccountCard } from './AccountCard';
 import styles from './ProfileScreen.module.css';
 import { buildExport, parseImport } from './progress-file';
@@ -58,6 +59,8 @@ export function ProfileScreen() {
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState('');
   const [confirmReset, setConfirmReset] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const [resetError, setResetError] = useState<TextKey | null>(null);
   const file = useRef<HTMLInputElement>(null);
 
   const { settings, stats } = progress;
@@ -94,10 +97,27 @@ export function ProfileScreen() {
     setNotice(t('profile.import.done'));
   }
 
+  /** Con cuenta borra también en el servidor; si falla, el aviso sigue abierto y no se borra nada. */
   async function reset() {
+    if (resetting) return;
+    setResetting(true);
+    setResetError(null);
+    const result = await eraseProgress(composition, store);
+    setResetting(false);
+    if (result.kind === 'failed') return setResetError(`profile.reset.error.${result.reason}`);
     setConfirmReset(false);
-    await store.getState().reset();
     setNotice(t('profile.reset.done'));
+  }
+
+  /** Un error de una petición que terminó con el aviso cerrado no se muestra al reabrirlo. */
+  function openReset() {
+    setResetError(null);
+    setConfirmReset(true);
+  }
+
+  function closeReset() {
+    setConfirmReset(false);
+    setResetError(null);
   }
 
   return (
@@ -346,7 +366,7 @@ export function ProfileScreen() {
             }}
           />
         </div>
-        <button type="button" className={styles.danger} onClick={() => setConfirmReset(true)}>
+        <button type="button" className={styles.danger} onClick={openReset}>
           {t('profile.reset')}
         </button>
       </section>
@@ -392,13 +412,23 @@ export function ProfileScreen() {
       )}
 
       {confirmReset && (
-        <Modal title={t('profile.reset.title')} onClose={() => setConfirmReset(false)}>
+        <Modal title={t('profile.reset.title')} onClose={closeReset}>
           <p className={styles.muted}>{t('profile.reset.text')}</p>
+          {resetError && (
+            <p className={styles.muted} role="alert">
+              {t(resetError)}
+            </p>
+          )}
           <div className={styles.sheet}>
-            <button type="button" className={styles.danger} onClick={() => void reset()}>
-              {t('profile.reset.confirm')}
+            <button
+              type="button"
+              className={styles.danger}
+              disabled={resetting}
+              onClick={() => void reset()}
+            >
+              {resetting ? t('account.sending') : t('profile.reset.confirm')}
             </button>
-            <button type="button" className={styles.btn} onClick={() => setConfirmReset(false)}>
+            <button type="button" className={styles.btn} onClick={closeReset}>
               {t('practice.cancel')}
             </button>
           </div>

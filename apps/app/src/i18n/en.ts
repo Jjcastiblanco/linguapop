@@ -380,9 +380,11 @@ export const en: Record<TextKey, string> = {
   'profile.reset': 'Erase all progress',
   'profile.reset.title': 'Erase all progress?',
   'profile.reset.text':
-    'You will lose your XP, streak, gems and achievements. This cannot be undone.',
+    "You will lose your XP, streak, gems, achievements, passed levels and this week's league XP, on all your devices. This cannot be undone.",
   'profile.reset.confirm': 'Yes, erase everything',
   'profile.reset.done': 'Progress erased',
+  'profile.reset.error.network': 'You need a connection to erase your progress.',
+  'profile.reset.error.error': 'Your progress could not be erased. Try again.',
   'call.locked.title': "🔒 Nova isn't answering yet",
   'call.locked.text': 'Finish the 3 lessons of unit {unit} to unlock calls.',
   'call.locked.ok': 'Got it',
