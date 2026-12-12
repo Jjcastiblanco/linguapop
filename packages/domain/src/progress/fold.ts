@@ -161,6 +161,22 @@ function scheduleReview(
   return { ...state, retention7, reviews: { ...state.reviews, [exerciseId]: slot } };
 }
 
+/**
+ * Habla escrita: un acierto escribiendo la frase la marca (no cuenta como aprendida en habla); un
+ * acierto sin `typed` (en voz alta, o un evento viejo) la quita. Un fallo no cambia la marca.
+ */
+function markSpeakTyped(
+  state: ProgressState,
+  exerciseId: string,
+  correct: boolean,
+  typed: boolean,
+): ProgressState {
+  if (!correct || exerciseId.startsWith(WORD_EXERCISE_PREFIX)) return state;
+  const has = state.speakTyped.includes(exerciseId);
+  if (typed) return has ? state : { ...state, speakTyped: [...state.speakTyped, exerciseId] };
+  return has ? { ...state, speakTyped: state.speakTyped.filter((id) => id !== exerciseId) } : state;
+}
+
 type Of<T extends ProgressEvent['type']> = Extract<ProgressEvent, { type: T }>;
 
 function onExerciseAnswered(
@@ -171,9 +187,14 @@ function onExerciseAnswered(
   // «Entrena tu oído» no es del curso: sus respuestas no tocan errores, vidas, calendario ni dominio.
   if (e.payload.exerciseId.startsWith(PAIR_EXERCISE_PREFIX)) return state;
   const s = refreshHearts(state, day);
-  const { exerciseId, correct, mode, skipped } = e.payload;
+  const { exerciseId, correct, mode, skipped, typed } = e.payload;
   if (skipped) return s;
-  const scheduled = scheduleReview(s, exerciseId, correct, day);
+  const scheduled = markSpeakTyped(
+    scheduleReview(s, exerciseId, correct, day),
+    exerciseId,
+    correct,
+    typed === true,
+  );
   // Una pregunta de lectura fallada vuelve a +1 día en el calendario, sin errores ni vidas: el
   // repaso de errores no tiene el texto delante.
   if (exerciseId.startsWith(READING_EXERCISE_PREFIX)) return scheduled;

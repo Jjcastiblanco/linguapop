@@ -8,6 +8,15 @@ export {
 } from './fold';
 export { lessonPercent } from './lesson-progress';
 export {
+  SKILL_PASS_PERCENT,
+  reinforceText,
+  skillReport,
+  toReinforce,
+  type ReinforceItem,
+  type SkillBar,
+  type SkillReport,
+} from './skill-progress';
+export {
   DEFAULT_DAILY_GOAL_XP,
   MAX_HEARTS,
   MAX_PENDING_ERRORS,

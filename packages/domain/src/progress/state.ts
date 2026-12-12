@@ -78,6 +78,11 @@ export type ProgressState = {
   words: Record<string, number>;
   /** Logros desbloqueados y cuándo (fecha ISO del evento). */
   achievements: Record<string, string>;
+  /**
+   * Ejercicios de hablar cuyo último acierto fue escribiendo la frase (`typed`): cuentan para la
+   * lección pero no como aprendidos en habla. Un acierto en voz alta los quita.
+   */
+  speakTyped: string[];
   /** Niveles aprobados (`server.level_passed@1`), sin repetir y en orden de `LEVELS`. */
   levelsPassed: Level[];
   settings: ProgressSettings;
@@ -109,6 +114,7 @@ export function initialProgress(): ProgressState {
     retention7: [],
     words: {},
     achievements: {},
+    speakTyped: [],
     levelsPassed: [],
     settings: {
       dailyGoalXp: DEFAULT_DAILY_GOAL_XP,

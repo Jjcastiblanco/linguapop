@@ -14,6 +14,11 @@ const Payloads = {
     mode: SessionModeSchema,
     /** El estudiante omitió el ejercicio (por ejemplo, sin micrófono); no cuenta como acierto ni fallo. */
     skipped: z.boolean().optional(),
+    /**
+     * Ejercicio de hablar respondido escribiendo la frase (sin reconocimiento de voz): cuenta para la
+     * lección pero no como aprendido en habla. Sin la clave, se dijo en voz alta (eventos viejos).
+     */
+    typed: z.boolean().optional(),
   }),
   session_completed: z.object({
     mode: SessionModeSchema,

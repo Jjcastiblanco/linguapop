@@ -1,7 +1,14 @@
-import { readingExercises, type Course, type Exercise, type ReadingText } from '@linguapop/content';
+import {
+  readingExercises,
+  type Course,
+  type Exercise,
+  type ExerciseSkill,
+  type ReadingText,
+} from '@linguapop/content';
 import {
   WORD_EXERCISE_PREFIX,
   skillOf,
+  toReinforce,
   type ProgressState,
   type ReinforceReason,
   type Skill,
@@ -153,6 +160,20 @@ export function buildReinforceList(
     items.push(e);
   }
   return forRecall(items.slice(0, REINFORCE_SIZE));
+}
+
+/**
+ * Refuerzo de una habilidad en un nivel: lo que `toReinforce` lista de esa habilidad en las unidades
+ * del paquete, hasta 12. Sin pasar a recordar: un ejercicio de escucha o de habla sigue siéndolo.
+ */
+export function buildLevelReinforceList(
+  units: Course['units'],
+  progress: Pick<ProgressState, 'reviews' | 'errors' | 'speakTyped' | 'lessonsDone'>,
+  skill: ExerciseSkill,
+): Exercise[] {
+  return toReinforce(units, progress, skill)
+    .map((i) => i.exercise)
+    .slice(0, REINFORCE_SIZE);
 }
 
 /** Ejercicios vencidos (hoy o antes) de unidades abiertas, del vencimiento más antiguo al más nuevo. */

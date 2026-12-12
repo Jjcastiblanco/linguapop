@@ -150,6 +150,7 @@ function submit(state: LessonState, answer: Answer): LessonStep {
         correct: result.ok,
         mode: state.config.mode,
         ...(result.skipped ? { skipped: true } : {}),
+        ...(answer.type === 'speak-typed' && exercise.type === 'speak' ? { typed: true } : {}),
       },
     },
   });

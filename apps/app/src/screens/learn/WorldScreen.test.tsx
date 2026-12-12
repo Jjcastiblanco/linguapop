@@ -157,6 +157,15 @@ describe('mundo de un nivel', () => {
     expect(screen.getByTestId(`percent-${leccion.id}`)).toHaveTextContent('100 %');
   });
 
+  it('la cabecera muestra las cuatro barras por habilidad con la marca de 60 %', async () => {
+    await abrir('/mundo/A1', { publicados: 'sin-red', guardado: { version: 1, content: A1 } });
+    const cabecera = within(await screen.findByRole('region', { name: 'Mundo 1 · A1' }));
+    expect(cabecera.getByText('Tus habilidades')).toBeInTheDocument();
+    expect(cabecera.getByText('▏ 60 % para el examen')).toBeInTheDocument();
+    expect(cabecera.getAllByTestId(/^skill-(read|write|listen|speak)$/)).toHaveLength(4);
+    expect(cabecera.getByRole('button', { name: 'Escucha, 0 %, sin empezar' })).toBeInTheDocument();
+  });
+
   it('sin red con A1 guardado, el mundo se abre', async () => {
     await abrir('/mundo/A1', { publicados: 'sin-red', guardado: { version: 1, content: A1 } });
     expect(await screen.findByTestId('world-screen-A1')).toBeInTheDocument();

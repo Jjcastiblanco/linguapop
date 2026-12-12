@@ -1,0 +1,194 @@
+import {
+  EXERCISE_SKILLS,
+  buildTestLevelPacks,
+  type ExerciseSkill,
+  type Unit,
+} from '@linguapop/content';
+import { describe, expect, it } from 'vitest';
+import { exercisesOfLesson } from '../lesson/lesson-list';
+import { foldEvents } from './fold';
+import { SKILL_PASS_PERCENT, reinforceText, skillReport, toReinforce } from './skill-progress';
+import { initialProgress, type ProgressState } from './state';
+import { TEST_CONTEXT as ctx, evento } from './test-support';
+
+const a1 = buildTestLevelPacks()[0]!;
+const units: Unit[] = a1.units;
+
+/** Ids de las lecciones del nivel de una habilidad, en orden y sin repetir. */
+function idsOf(skill: ExerciseSkill): string[] {
+  const out: string[] = [];
+  for (const u of units)
+    for (const l of u.lessons)
+      for (const e of exercisesOfLesson(u, l))
+        if ((e.skill ?? '') === skill && !out.includes(e.id)) out.push(e.id);
+  return out;
+}
+
+let minuto = 0;
+const at = () => {
+  minuto += 1;
+  const h = String(10 + Math.floor(minuto / 60)).padStart(2, '0');
+  return `2026-10-27T${h}:${String(minuto % 60).padStart(2, '0')}:00.000Z`;
+};
+const resp = (
+  exerciseId: string,
+  correct: boolean,
+  extra: { mode?: 'lesson' | 'review'; skipped?: boolean; typed?: boolean } = {},
+) => {
+  const { mode = 'lesson', ...rest } = extra;
+  return evento('exercise_answered@1', { exerciseId, correct, mode, ...rest }, at());
+};
+
+const conLecciones = (s: ProgressState, done: Record<string, number>): ProgressState => ({
+  ...s,
+  lessonsDone: done,
+});
+
+describe('avance por habilidad de un nivel', () => {
+  it('sin progreso: las cuatro en 0 %, sin empezar y por debajo de la marca', () => {
+    const r = skillReport(units, initialProgress());
+    for (const k of EXERCISE_SKILLS) {
+      expect(r[k]).toMatchObject({ percent: 0, learned: 0, started: false, weak: true });
+      expect(r[k].total).toBe(idsOf(k).length);
+    }
+  });
+
+  it('el denominador son todos los ejercicios de la habilidad del nivel', () => {
+    const listen = idsOf('listen');
+    const n = Math.ceil(listen.length * 0.7);
+    const s = foldEvents(
+      listen.slice(0, n).map((id) => resp(id, true)),
+      ctx,
+    );
+    const bar = skillReport(units, s).listen;
+    expect(bar).toMatchObject({
+      learned: n,
+      total: listen.length,
+      started: true,
+      percent: Math.floor((100 * n) / listen.length),
+    });
+    expect(bar.weak).toBe(bar.percent < SKILL_PASS_PERCENT);
+    expect(skillReport(units, s).read.started).toBe(false);
+  });
+
+  it('por encima de la marca no es débil', () => {
+    const listen = idsOf('listen');
+    const s = foldEvents(
+      listen.map((id) => resp(id, true)),
+      ctx,
+    );
+    expect(skillReport(units, s).listen).toMatchObject({ percent: 100, weak: false });
+  });
+
+  it('olvido: fallar en el repaso un ejercicio de escucha baja la barra', () => {
+    const listen = idsOf('listen');
+    const hechos = listen.map((id) => resp(id, true));
+    const antes = skillReport(units, foldEvents(hechos, ctx)).listen.percent;
+    const despues = skillReport(
+      units,
+      foldEvents([...hechos, resp(listen[0]!, false, { mode: 'review' })], ctx),
+    ).listen.percent;
+    expect(despues).toBeLessThan(antes);
+  });
+
+  it('un fallo cuenta como empezado aunque no haya aprendidos', () => {
+    const s = foldEvents([resp(idsOf('write')[0]!, false)], ctx);
+    expect(skillReport(units, s).write).toMatchObject({ started: true, percent: 0, weak: true });
+  });
+
+  it('habla escrita: cuenta como respondida pero no sube la barra; en voz alta sí', () => {
+    const speak = idsOf('speak');
+    const escrita = foldEvents([resp(speak[0]!, true, { typed: true })], ctx);
+    expect(skillReport(units, escrita).speak).toMatchObject({ learned: 0, started: true });
+    const voz = foldEvents(
+      [resp(speak[0]!, true, { typed: true }), resp(speak[0]!, true, { mode: 'review' })],
+      ctx,
+    );
+    expect(skillReport(units, voz).speak.learned).toBe(1);
+  });
+
+  it('habla omitida no sube la barra ni la empieza', () => {
+    const s = foldEvents([resp(idsOf('speak')[0]!, true, { skipped: true })], ctx);
+    expect(skillReport(units, s).speak).toMatchObject({ learned: 0, started: false });
+  });
+
+  it('una habilidad sin ejercicios queda en 0 con total 0', () => {
+    const sinHabla = units.map((u) => ({
+      ...u,
+      exercises: u.exercises.filter((e) => e.skill !== 'speak'),
+    }));
+    expect(skillReport(sinHabla, initialProgress()).speak).toMatchObject({
+      total: 0,
+      percent: 0,
+      started: false,
+    });
+  });
+});
+
+describe('qué reforzar', () => {
+  it('lista los ejercicios de la habilidad fallados y pendientes, con su texto', () => {
+    const listen = idsOf('listen');
+    const s = foldEvents(
+      [resp(listen[1]!, false), resp(listen[0]!, true), resp(idsOf('write')[0]!, false)],
+      ctx,
+    );
+    const lista = toReinforce(units, s, 'listen');
+    expect(lista.map((i) => i.exercise.id)).toEqual([listen[1]]);
+    expect(lista[0]).toMatchObject({ reason: 'error', text: reinforceText(lista[0]!.exercise) });
+    // Acertado en el repaso deja de estar.
+    const repasado = foldEvents(
+      [resp(listen[1]!, false), resp(listen[1]!, true, { mode: 'review' })],
+      ctx,
+    );
+    expect(toReinforce(units, repasado, 'listen')).toEqual([]);
+  });
+
+  it('sin pendientes, vacía', () => {
+    expect(toReinforce(units, initialProgress(), 'read')).toEqual([]);
+  });
+
+  it('el texto: la frase en inglés, la opción correcta o el primer par', () => {
+    const all = units.flatMap((u) => u.exercises);
+    const mc = all.find((e) => e.type === 'mc');
+    const match = all.find((e) => e.type === 'match');
+    const write = all.find((e) => e.type === 'write');
+    if (mc?.type === 'mc') expect(reinforceText(mc)).toBe(mc.options[mc.answerIndex]!.text);
+    if (match?.type === 'match') expect(reinforceText(match)).toBe(match.pairs[0]!.en);
+    if (write?.type === 'write') expect(reinforceText(write)).toBe(write.en);
+  });
+
+  it('habla: omitidos de lecciones hechas y escritos van «por practicar en voz alta»', () => {
+    const u = units[0]!;
+    const l0 = exercisesOfLesson(u, u.lessons[0]!).filter((e) => e.skill === 'speak');
+    const escrito = idsOf('speak').find((id) => !l0.some((e) => e.id === id))!;
+    expect(l0.length).toBeGreaterThan(0);
+    expect(escrito).toBeDefined();
+    const s = conLecciones(
+      foldEvents(
+        [
+          ...l0.map((e) => resp(e.id, true, { skipped: true })),
+          resp(escrito, true, { typed: true }),
+        ],
+        ctx,
+      ),
+      { [u.id]: 1 },
+    );
+    const lista = toReinforce(units, s, 'speak');
+    expect(lista.every((i) => i.reason === 'voice')).toBe(true);
+    expect(lista.map((i) => i.exercise.id).sort()).toEqual(
+      [...l0.map((e) => e.id), escrito].sort(),
+    );
+    // Los de lecciones aún no hechas y sin responder no aparecen.
+    expect(toReinforce(units, conLecciones(initialProgress(), {}), 'speak')).toEqual([]);
+  });
+
+  it('habla: un fallo va primero como error, sin repetirse como voz', () => {
+    const speak = idsOf('speak');
+    const s = foldEvents([resp(speak[1]!, true, { typed: true }), resp(speak[0]!, false)], ctx);
+    const lista = toReinforce(units, s, 'speak');
+    expect(lista.map((i) => [i.exercise.id, i.reason])).toEqual([
+      [speak[0], 'error'],
+      [speak[1], 'voice'],
+    ]);
+  });
+});

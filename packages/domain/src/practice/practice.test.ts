@@ -1,4 +1,10 @@
-import { readingExercises, seedCourse, seedReadings, type Exercise } from '@linguapop/content';
+import {
+  buildTestLevelPacks,
+  readingExercises,
+  seedCourse,
+  seedReadings,
+  type Exercise,
+} from '@linguapop/content';
 import { describe, expect, it } from 'vitest';
 import { completeEvent } from '../events';
 import type { Answer } from '../exercises';
@@ -14,6 +20,8 @@ import { TEST_CONTEXT } from '../progress/test-support';
 import {
   PERSONALIZED_SIZE,
   PLACEMENT_SIZE,
+  REINFORCE_SIZE,
+  buildLevelReinforceList,
   REVIEW_SIZE,
   DAILY_REVIEW_SIZE,
   buildDailyReviewList,
@@ -715,5 +723,45 @@ describe('repaso con ejercicios de los paquetes de niveles', () => {
     const p = progreso({ settings: { ...initialProgress().settings, plan: 'pro' } });
     const lista = buildTimedList({ ...conPaquete(p), progress: p });
     expect(new Set(ids(lista)).size).toBe(lista.length);
+  });
+});
+
+describe('refuerzo por habilidad de un nivel (reinforce-level)', () => {
+  const nivel = buildTestLevelPacks()[0]!.units;
+  const escucha = nivel
+    .flatMap((u) => u.exercises)
+    .filter((e) => e.skill === 'listen' && !e.retired);
+  const lectura = nivel.flatMap((u) => u.exercises).filter((e) => e.skill === 'read' && !e.retired);
+  const gratis = (o: Partial<ProgressState> = {}) =>
+    progreso({ ...o, settings: { ...initialProgress().settings, plan: 'free' } });
+
+  it('es para todos los planes, en modo repaso, solo con la habilidad pedida', () => {
+    const p = gratis({ errors: [escucha[0]!.id, lectura[0]!.id] });
+    const r = practiceConfig(
+      { kind: 'reinforce-level', units: nivel, skill: 'listen' },
+      entrada(p),
+      TODAY,
+    );
+    if (!r.ok) throw new Error(r.reason);
+    expect(r.config.mode).toBe('review');
+    expect(ids(r.config.exercises as Exercise[])).toEqual([escucha[0]!.id]);
+    // Sin pasar a recordar: el de escucha sigue siendo de escucha.
+    expect(r.config.exercises[0]!.type).toBe(escucha[0]!.type);
+  });
+
+  it('sin nada que reforzar no arma la sesión', () => {
+    const r = practiceConfig(
+      { kind: 'reinforce-level', units: nivel, skill: 'listen' },
+      entrada(gratis()),
+      TODAY,
+    );
+    expect(r).toEqual({ ok: false, reason: 'nothing-to-review' });
+  });
+
+  it('hasta REINFORCE_SIZE ejercicios', () => {
+    const p = gratis({ errors: escucha.map((e) => e.id) });
+    expect(buildLevelReinforceList(nivel, p, 'listen').length).toBe(
+      Math.min(REINFORCE_SIZE, escucha.length),
+    );
   });
 });
