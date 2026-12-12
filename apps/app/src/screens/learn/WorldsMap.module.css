@@ -94,11 +94,76 @@
   text-transform: uppercase;
 }
 
-/* «Entrar a A1» es un enlace con el mismo aspecto que el botón. */
-a.download {
-  display: inline-flex;
-  align-items: center;
+/* Mundo listo: toda la tarjeta es el enlace a su camino. */
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: -14px -16px;
+  padding: 14px 16px;
+  border-radius: inherit;
+  color: inherit;
   text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.card:focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: 3px;
+}
+
+/* Cuando el botón «Actualizar» va debajo, la tarjeta deja de ocupar el borde inferior. */
+.card:not(:last-child) {
+  margin-bottom: 0;
+}
+
+.continue {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 8px 8px 16px;
+  border-radius: 16px;
+  background: rgb(255 255 255 / 0.28);
+  font-size: 15px;
+  font-weight: 900;
+}
+
+.chevron {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9999px;
+  background: rgb(255 255 255 / 0.45);
+  font-size: 22px;
+  line-height: 1;
+  transition: transform 0.15s ease;
+}
+
+.card:hover .chevron,
+.card:active .chevron {
+  transform: translateX(3px);
+}
+
+.card:active {
+  transform: translateY(2px);
+}
+
+.offline {
+  font-size: 13px;
+  font-weight: 800;
+  opacity: 0.85;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chevron,
+  .card:active {
+    transition: none;
+    transform: none;
+  }
 }
 
 /* Sin progreso real de bytes: barra indeterminada. */
