@@ -31,4 +31,18 @@ describe('archivo de progreso', () => {
     const texto = JSON.stringify({ app: 'linguapop', events: [{ x: 1 }, evento] });
     expect(parseImport(texto)).toEqual([evento]);
   });
+
+  it('descarta los eventos del servidor (server.*): un archivo no abre niveles', () => {
+    const nivel = {
+      id: '00000000-0000-4000-8000-000000000002',
+      type: 'server.level_passed@1',
+      occurredAt: '2026-10-28T12:00:00.000Z',
+      contentVersion: 0,
+      payload: { level: 'A1' },
+    };
+    expect(parseImport(JSON.stringify({ app: 'linguapop', events: [nivel, evento] }))).toEqual([
+      evento,
+    ]);
+    expect(parseImport(JSON.stringify({ app: 'linguapop', events: [nivel] }))).toBeNull();
+  });
 });

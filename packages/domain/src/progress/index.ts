@@ -33,6 +33,7 @@ export {
   type MasteryShare,
   type Skill,
 } from './mastery';
+export { currentLevel, downloadLevels, levelView, previousLevel, type LevelView } from './levels';
 export { A1_UNITS, estimatedLevel, type EstimatedLevel } from './level';
 export {
   RETENTION_LOW_PERCENT,

@@ -1,3 +1,4 @@
+import type { Level } from '@linguapop/content';
 import { INITIAL_STREAK, type DayKey, type StreakPlan, type StreakState } from '../streak';
 
 /** Prefijo de los ids de ejercicios de palabra suelta (repaso de palabras a mejorar). */
@@ -77,6 +78,8 @@ export type ProgressState = {
   words: Record<string, number>;
   /** Logros desbloqueados y cuándo (fecha ISO del evento). */
   achievements: Record<string, string>;
+  /** Niveles aprobados (`server.level_passed@1`), sin repetir y en orden de `LEVELS`. */
+  levelsPassed: Level[];
   settings: ProgressSettings;
 };
 
@@ -106,6 +109,7 @@ export function initialProgress(): ProgressState {
     retention7: [],
     words: {},
     achievements: {},
+    levelsPassed: [],
     settings: {
       dailyGoalXp: DEFAULT_DAILY_GOAL_XP,
       plan: 'pro',

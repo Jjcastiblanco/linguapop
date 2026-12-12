@@ -1,12 +1,15 @@
 import type { ProgressEvent } from './schema';
 
+/** Tipos que solo escribe el servidor (`server.*`, AD-21): la app nunca los produce. */
+type AppEventType = Exclude<ProgressEvent['type'], `server.${string}`>;
+
 /** Un evento tal como lo produce el dominio, antes de que el adaptador le ponga id, fecha y versión. */
 export type PendingEvent = {
-  [T in ProgressEvent['type']]: {
+  [T in AppEventType]: {
     type: T;
     payload: Extract<ProgressEvent, { type: T }>['payload'];
   };
-}[ProgressEvent['type']];
+}[AppEventType];
 
 /**
  * Completa un evento pendiente con lo que solo el exterior sabe: un id nuevo, el instante y la

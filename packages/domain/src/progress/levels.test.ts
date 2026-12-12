@@ -1,0 +1,44 @@
+import { describe, expect, it } from 'vitest';
+import type { Level } from '@linguapop/content';
+import { currentLevel, downloadLevels, levelView, previousLevel } from './levels';
+
+const st = (...levelsPassed: Level[]) => ({ levelsPassed });
+
+describe('niveles abiertos', () => {
+  it('sin niveles aprobados, TU NIVEL es A1 y solo se baja A1', () => {
+    expect(currentLevel(st())).toBe('A1');
+    expect(downloadLevels(st())).toEqual(['A1']);
+    expect(levelView(st(), 'A1')).toBe('current');
+    expect(levelView(st(), 'A2')).toBe('locked');
+    expect(previousLevel(st(), 'A1')).toBeNull();
+  });
+
+  it('con A1 aprobado, TU NIVEL es A2 y se bajan A1 y A2', () => {
+    const s = st('A1');
+    expect(currentLevel(s)).toBe('A2');
+    expect(downloadLevels(s)).toEqual(['A1', 'A2']);
+    expect(levelView(s, 'A1')).toBe('reached');
+    expect(levelView(s, 'A2')).toBe('current');
+    expect(levelView(s, 'B1')).toBe('locked');
+    expect(previousLevel(s, 'A2')).toBe('A1');
+    expect(previousLevel(s, 'A1')).toBeNull();
+  });
+
+  it('TU NIVEL sigue al más alto aprobado aunque falten intermedios', () => {
+    const s = st('B1');
+    expect(currentLevel(s)).toBe('B2');
+    expect(downloadLevels(s)).toEqual(['B1', 'B2']);
+    expect(levelView(s, 'A2')).toBe('locked');
+    expect(previousLevel(s, 'B2')).toBe('B1');
+    expect(previousLevel(s, 'B1')).toBeNull();
+  });
+
+  it('con C2 aprobado, TU NIVEL sigue siendo C2', () => {
+    const s = st('A1', 'A2', 'B1', 'B2', 'C1', 'C2');
+    expect(currentLevel(s)).toBe('C2');
+    expect(levelView(s, 'C2')).toBe('current');
+    expect(levelView(s, 'C1')).toBe('reached');
+    expect(downloadLevels(s)).toEqual(['A1', 'A2', 'B1', 'B2', 'C1', 'C2']);
+    expect(previousLevel(s, 'C2')).toBe('C1');
+  });
+});

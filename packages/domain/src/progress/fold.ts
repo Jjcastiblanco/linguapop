@@ -1,4 +1,4 @@
-import type { Achievement } from '@linguapop/content';
+import { LEVELS, type Achievement } from '@linguapop/content';
 import { ProgressEventSchema, type ProgressEvent } from '../events';
 import { canPlayLesson } from '../practice/unlock';
 import { ACHIEVEMENT_GEM_BONUS, dailyGoalBonus, scoreCall, scoreSession } from '../scoring';
@@ -353,6 +353,15 @@ function onLegacyImported(state: ProgressState, e: Of<'legacy_imported@1'>): Pro
   };
 }
 
+/** Nivel aprobado por el servidor: se agrega una vez; los niveles quedan en el orden de `LEVELS`. */
+function onLevelPassed(state: ProgressState, e: Of<'server.level_passed@1'>): ProgressState {
+  if (state.levelsPassed.includes(e.payload.level)) return state;
+  return {
+    ...state,
+    levelsPassed: LEVELS.filter((l) => l === e.payload.level || state.levelsPassed.includes(l)),
+  };
+}
+
 /** Aplica un evento al estado. Pura: no modifica el estado recibido ni revisa ids repetidos. */
 export function applyEvent(
   state: ProgressState,
@@ -375,6 +384,8 @@ export function applyEvent(
       return onPurchase(state, event, day);
     case 'legacy_imported@1':
       return onLegacyImported(state, event);
+    case 'server.level_passed@1':
+      return onLevelPassed(state, event);
   }
 }
 

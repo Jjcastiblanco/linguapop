@@ -44,7 +44,6 @@ export {
 } from './curriculum-flag-store';
 export { createUiStore, type Theme, type UiState, type UiStore } from './ui-store';
 export {
-  OPEN_LEVELS,
   browserPersist,
   browserSaveData,
   createLevelPacksStore,

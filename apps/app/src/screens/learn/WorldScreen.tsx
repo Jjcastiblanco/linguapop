@@ -1,5 +1,5 @@
 import { LEVELS, type Level, type LevelPack } from '@linguapop/content';
-import { learningPath } from '@linguapop/domain';
+import { learningPath, previousLevel } from '@linguapop/domain';
 import type { CSSProperties } from 'react';
 import { Link, Navigate, useParams } from 'react-router';
 import { useProgress } from '../../composition/context';
@@ -14,6 +14,8 @@ import styles from './WorldScreen.module.css';
  * Mundo de un nivel del currículo nuevo (`/mundo/:level`): cabecera del nivel y el camino de
  * unidades y lecciones de su paquete guardado, con la misma regla de apertura que el camino de
  * siempre. Funciona sin red. Si el nivel no está listo o el interruptor está apagado, vuelve al mapa.
+ * Con un nivel aprobado inferior, «Ir a un nivel anterior» abre su mundo sin cambiar TU NIVEL ni
+ * guardar nada; allí se juega con las mismas reglas.
  */
 export function WorldScreen() {
   const world = useWorldPack(useParams().level);
@@ -32,6 +34,7 @@ function World({ level, pack }: { level: Level; pack: LevelPack }) {
   const now = currentUnit(path);
   const currentIndex = now?.index ?? 0;
   const current = now?.entry.unit;
+  const previous = previousLevel(progress, level);
 
   return (
     <div className={styles.world} data-testid={`world-screen-${level}`}>
@@ -53,6 +56,11 @@ function World({ level, pack }: { level: Level; pack: LevelPack }) {
               name: localized(current.name, current.en?.name),
             })}
           </p>
+        )}
+        {previous && (
+          <Link className={styles.previous} to={`/mundo/${previous}`}>
+            {t('world.back')}
+          </Link>
         )}
       </section>
       <UnitPath

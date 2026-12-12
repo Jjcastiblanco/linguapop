@@ -11,6 +11,7 @@ export function buildExport(events: readonly ProgressEvent[]): string {
 /**
  * Eventos válidos de un archivo exportado, o nulo si el archivo no sirve: no es JSON, no tiene la
  * forma esperada o no trae ningún evento válido (una importación vacía borraría el progreso por error).
+ * Descarta los eventos del servidor (`server.*`).
  */
 export function parseImport(text: string): ProgressEvent[] | null {
   let data: unknown;
@@ -22,6 +23,7 @@ export function parseImport(text: string): ProgressEvent[] | null {
   if (typeof data !== 'object' || data === null) return null;
   const { app, events } = data as { app?: unknown; events?: unknown };
   if (app !== EXPORT_APP || !Array.isArray(events)) return null;
-  const known = parseKnownEvents(events);
+  // Los `server.*` solo los escribe el servidor: un archivo no puede abrir niveles.
+  const known = parseKnownEvents(events).filter((e) => !e.type.startsWith('server.'));
   return known.length > 0 ? known : null;
 }
