@@ -10,6 +10,13 @@ import {
   summarizeChange,
 } from '../../packages/content/src/publish.ts';
 import { validateContent } from '../../packages/content/src/validate.ts';
+import {
+  LevelPackSchema,
+  buildPackContent,
+  neededPackAudio,
+  validatePack,
+} from '../../packages/content/src/level-pack.ts';
+import { LEVELS } from '../../packages/content/src/schema.ts';
 
 export class ContenidoInvalido extends Error {
   constructor(problems) {
@@ -77,6 +84,40 @@ export async function crearBorrador({ api, fuente, bundledKeys, generar, schemaV
   };
 }
 
+/**
+ * Que el audio remoto de un borrador sea de este proyecto y que cada clip se sirva por su dirección
+ * pública. Solo se piden clips a la dirección de este proyecto, nunca a la que escriba un borrador
+ * ajeno.
+ */
+async function problemasDeAudio(api, audio, concurrency) {
+  const problems = [];
+  const propia = audio.baseUrl === api.publicBase();
+  if (!propia) {
+    problems.push({
+      code: 'audio-schema',
+      where: 'audio.baseUrl',
+      message: `no es la dirección pública de este proyecto (${api.publicBase()})`,
+    });
+  }
+  const faltan = [];
+  const cola = propia && Array.isArray(audio.keys) ? [...audio.keys] : [];
+  await Promise.all(
+    Array.from({ length: concurrency }, async () => {
+      for (let clave = cola.shift(); clave; clave = cola.shift()) {
+        if (!(await api.audioPublic(audio.baseUrl, clave).catch(() => false))) faltan.push(clave);
+      }
+    }),
+  );
+  for (const clave of faltan.sort()) {
+    problems.push({
+      code: 'audio-missing',
+      where: `audio.${clave}`,
+      message: 'el clip no se sirve desde el bucket público',
+    });
+  }
+  return problems;
+}
+
 /** Lee el borrador abierto y lo vuelve a validar tal como lo vería la app; comprueba que el audio exista. */
 export async function revisar({ api, bundledKeys, schemaVersion, concurrency = 8 }) {
   const draft = await api.draft(schemaVersion);
@@ -100,34 +141,7 @@ export async function revisar({ api, bundledKeys, schemaVersion, concurrency = 8
       });
     }
   }
-  if (audio) {
-    const propia = audio.baseUrl === api.publicBase();
-    if (!propia) {
-      problems.push({
-        code: 'audio-schema',
-        where: 'audio.baseUrl',
-        message: `no es la dirección pública de este proyecto (${api.publicBase()})`,
-      });
-    }
-    const faltan = [];
-    const cola = [...audio.keys];
-    // Solo se piden clips a la dirección de este proyecto, nunca a la que escriba un borrador ajeno.
-    if (!propia) cola.length = 0;
-    await Promise.all(
-      Array.from({ length: concurrency }, async () => {
-        for (let clave = cola.shift(); clave; clave = cola.shift()) {
-          if (!(await api.audioPublic(audio.baseUrl, clave).catch(() => false))) faltan.push(clave);
-        }
-      }),
-    );
-    for (const clave of faltan.sort()) {
-      problems.push({
-        code: 'audio-missing',
-        where: `audio.${clave}`,
-        message: 'el clip no se sirve desde el bucket público',
-      });
-    }
-  }
+  if (audio) problems.push(...(await problemasDeAudio(api, audio, concurrency)));
   const publicado = await api.published(schemaVersion);
   return {
     version: draft.version,
@@ -181,8 +195,186 @@ export async function publicar({
  * El comando exacto para publicar lo revisado, con su huella (`updatedAt` del borrador) entre comillas:
  * `publicar` la exige, así que la sugerencia que imprime `revisar` debe poder copiarse tal cual.
  */
-export function comandoPublicar({ version, updatedAt }) {
-  return `pnpm contenido publicar --version ${version} --revision "${updatedAt}" --confirmar`;
+export function comandoPublicar({ version, updatedAt, nivel }) {
+  const deNivel = nivel ? ` --nivel ${nivel}` : '';
+  return `pnpm contenido publicar${deNivel} --version ${version} --revision "${updatedAt}" --confirmar`;
+}
+
+// Paquetes por nivel ----------------------------------------------------------------------------
+// El mismo flujo para un `LevelPack` (`schema_version` 2) de un solo nivel, en `content_pack`. No
+// toca las tablas de la versión 1. Lo que se evalúa debe estar enseñado en el propio paquete o en
+// los niveles inferiores publicados, uno por nivel (el que apunta su `latest`).
+
+/** Si el texto es un código de nivel (`A1` … `C2`). */
+export const esNivel = (nivel) => LEVELS.includes(nivel);
+
+/** Los paquetes publicados vigentes de los niveles inferiores a `nivel`, ya leídos con el esquema. */
+export async function nivelesInferiores(api, nivel) {
+  const rango = LEVELS.indexOf(nivel);
+  const inferiores = rango > 0 ? LEVELS.slice(0, rango) : [];
+  const packs = [];
+  for (const inferior of inferiores) {
+    const publicado = await api.publishedPack(inferior);
+    if (!publicado) continue;
+    const leido = LevelPackSchema.safeParse(publicado.content);
+    if (!leido.success) {
+      throw new Error(
+        `El paquete publicado de ${inferior} (versión ${publicado.version}) no se puede leer con el esquema actual.`,
+      );
+    }
+    packs.push(leido.data);
+  }
+  return packs;
+}
+
+/** Las claves de audio que pide un paquete crudo, o ninguna si ni siquiera se pueden recorrer. */
+function audioDeCrudo(pack) {
+  try {
+    return neededPackAudio(pack);
+  } catch {
+    return new Map();
+  }
+}
+
+/** Arma el paquete a publicar y lo valida con los niveles inferiores dados; no toca la red. */
+export function prepararNivel({
+  pack,
+  lowerPacks = [],
+  bundledKeys,
+  uploadedKeys = new Set(),
+  baseUrl,
+}) {
+  const primero = validatePack(pack, { lowerPacks });
+  const needed = primero.ok ? neededPackAudio(primero.pack) : audioDeCrudo(pack);
+  const plan = planAudio(needed, bundledKeys, uploadedKeys);
+  if (!primero.ok) return { needed, plan, content: null, problems: primero.problems };
+  // Se guarda lo validado (sin campos desconocidos) con el audio calculado aquí, y se vuelve a
+  // validar así: la comprobación de audio vale por construcción, la de `baseUrl` no.
+  const content = buildPackContent(primero.pack, { baseUrl, keys: plan.remote });
+  const result = validatePack(content, { lowerPacks, audioKeys: new Set(needed.keys()) });
+  return {
+    needed,
+    plan,
+    content: result.ok ? content : null,
+    problems: result.ok ? [] : result.problems,
+  };
+}
+
+/**
+ * Valida el paquete de un nivel contra los inferiores publicados, genera y sube el audio que falta
+ * y guarda el borrador de ese nivel. Con un paquete inválido no cambia nada.
+ */
+export async function crearBorradorNivel({ api, nivel, pack, bundledKeys, generar, log }) {
+  await exigirRol(api, ['author', 'publisher']);
+  if (!esNivel(nivel)) throw new Error(`Nivel no válido: ${nivel}.`);
+  if (pack?.level !== nivel) {
+    throw new Error(`El paquete es del nivel ${pack?.level ?? '(sin nivel)'}, no del ${nivel}.`);
+  }
+  const lowerPacks = await nivelesInferiores(api, nivel);
+  const subidas = new Set([...(await api.audioNames())].map(SIN_EXTENSION));
+  const listo = prepararNivel({
+    pack,
+    lowerPacks,
+    bundledKeys,
+    uploadedKeys: subidas,
+    baseUrl: api.publicBase(),
+  });
+  if (listo.problems.length > 0) throw new ContenidoInvalido(listo.problems);
+
+  const { toGenerate } = listo.plan;
+  log(`${listo.plan.remote.length} clips remotos, ${toGenerate.length} por generar y subir`);
+  let n = 0;
+  for (const clave of toGenerate) {
+    const resultado = await api.uploadAudio(clave, await generar(listo.needed.get(clave)));
+    n += 1;
+    if (n % 10 === 0 || n === toGenerate.length) log(`  ${n}/${toGenerate.length} (${resultado})`);
+  }
+
+  const [guardado] = await api.rpc('save_pack_draft', { p_level: nivel, p_content: listo.content });
+  const publicado = await api.publishedPack(nivel);
+  return {
+    version: guardado.version,
+    changes: summarizeChange(publicado?.content, listo.content),
+  };
+}
+
+/** Lee el borrador abierto de un nivel y lo vuelve a validar con los inferiores publicados y su audio. */
+export async function revisarNivel({ api, nivel, bundledKeys, concurrency = 8 }) {
+  if (!esNivel(nivel)) throw new Error(`Nivel no válido: ${nivel}.`);
+  const draft = await api.draftPack(nivel);
+  if (!draft) return null;
+  const content = draft.content;
+  const audio = content?.audio;
+  const audioKeys = new Set([...bundledKeys, ...(Array.isArray(audio?.keys) ? audio.keys : [])]);
+  const lowerPacks = await nivelesInferiores(api, nivel);
+  const result = validatePack(content, { lowerPacks, audioKeys });
+  const problems = result.ok ? [] : [...result.problems];
+  if (result.ok) {
+    if (result.pack.level !== nivel) {
+      problems.push({
+        code: 'pack-schema',
+        where: 'level',
+        message: `el borrador es del nivel ${result.pack.level}, no del ${nivel}`,
+      });
+    }
+    // Lo guardado debe ser exactamente lo validado: un campo que el validador no reconoce no se publica.
+    const esperado = buildPackContent(result.pack, result.pack.audio ?? null);
+    if (stableStringify(esperado) !== stableStringify(content)) {
+      problems.push({
+        code: 'pack-schema',
+        where: '(raíz)',
+        message: 'el borrador trae campos que el validador no reconoce o difiere de lo validado',
+      });
+    }
+  }
+  if (audio && typeof audio === 'object') {
+    problems.push(...(await problemasDeAudio(api, audio, concurrency)));
+  }
+  const publicado = await api.publishedPack(nivel);
+  return {
+    nivel,
+    version: draft.version,
+    updatedAt: draft.updated_at,
+    problems,
+    changes: summarizeChange(publicado?.content, content),
+  };
+}
+
+/** Publica el borrador revisado de un nivel. Sin `confirmar` solo muestra qué se publicaría. */
+export async function publicarNivel({
+  api,
+  nivel,
+  bundledKeys,
+  confirmar,
+  version,
+  revision: huella,
+}) {
+  await exigirRol(api, ['publisher']);
+  const revision = await revisarNivel({ api, nivel, bundledKeys });
+  if (!revision) throw new Error(`No hay un borrador de ${nivel} para publicar.`);
+  if (revision.problems.length > 0) throw new ContenidoInvalido(revision.problems);
+  if (!confirmar) return { ...revision, publicado: false };
+  if (version !== revision.version) {
+    throw new Error(
+      `El borrador de ${nivel} es la versión ${revision.version}, no la ${version ?? '(sin indicar)'}: revisa y confirma con --version ${revision.version}.`,
+    );
+  }
+  if (!huella) {
+    throw new Error(
+      `Falta --revision: copia el comando completo que imprime \`pnpm contenido revisar --nivel ${nivel}\`.`,
+    );
+  }
+  if (huella !== revision.updatedAt) {
+    throw new Error(
+      `El borrador cambió desde que se revisó. Vuelve a correr \`pnpm contenido revisar --nivel ${nivel}\`.`,
+    );
+  }
+  await api.rpc('publish_pack', {
+    p_level: nivel,
+    p_version: revision.version,
+    p_updated_at: revision.updatedAt,
+  });
+  return { ...revision, publicado: true };
 }
 
 /**

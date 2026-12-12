@@ -75,6 +75,26 @@ export function createApi({ url, anonKey, token = null, fetchFn = fetch }) {
       return draft ?? null;
     },
 
+    /** El paquete publicado vigente de un nivel (o null): al que apunta su `latest`. */
+    async publishedPack(level) {
+      const [latest] = await call(
+        `/rest/v1/content_pack_latest?level=eq.${encodeURIComponent(level)}&select=pack_id`,
+      );
+      if (!latest) return null;
+      const [pack] = await call(
+        `/rest/v1/content_pack?id=eq.${encodeURIComponent(latest.pack_id)}&select=version,content`,
+      );
+      return pack ?? null;
+    },
+
+    /** El borrador abierto de un nivel (o null); solo lo ven autores y publicadores. */
+    async draftPack(level) {
+      const [draft] = await call(
+        `/rest/v1/content_pack?level=eq.${encodeURIComponent(level)}&status=eq.draft&select=version,content,updated_at,updated_by`,
+      );
+      return draft ?? null;
+    },
+
     /** Los nombres de los archivos del bucket de audio. */
     async audioNames() {
       const nombres = new Set();

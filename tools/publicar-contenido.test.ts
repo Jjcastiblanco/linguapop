@@ -1,6 +1,15 @@
+import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { CourseSchema, seedCourse, seedPairs, seedReadings } from '../packages/content/src';
+import {
+  buildTestLevelPacks,
+  CourseSchema,
+  neededPackAudio,
+  seedCourse,
+  seedPairs,
+  seedReadings,
+  type LevelPack,
+} from '../packages/content/src';
 // @ts-expect-error módulos .mjs de herramienta, sin tipos
 import { cargarFuente } from '../scripts/lib/fuente.mjs';
 // @ts-expect-error módulos .mjs de herramienta, sin tipos
@@ -8,10 +17,14 @@ import {
   ContenidoInvalido,
   comandoPublicar,
   crearBorrador,
+  crearBorradorNivel,
   leerOpcion,
   preparar,
+  prepararNivel,
   publicar,
+  publicarNivel,
   revisar,
+  revisarNivel,
 } from '../scripts/lib/publicar.mjs';
 // @ts-expect-error módulos .mjs de herramienta, sin tipos
 import { ApiError, createApi } from '../scripts/lib/supabase-http.mjs';
@@ -398,7 +411,200 @@ describe('revisar y publicar', () => {
   });
 });
 
+describe('paquetes por nivel', () => {
+  const paquetes = () => copia(buildTestLevelPacks()) as LevelPack[];
+  const empaquetadasDe = (packs: LevelPack[]) =>
+    new Set(packs.flatMap((p) => [...neededPackAudio(p).keys()]));
+
+  /** A2 con un ejercicio que evalúa una palabra enseñada solo en A1. */
+  const a2ConPalabraDeA1 = () => {
+    const [a1, a2] = paquetes();
+    const unidad = a2!.units[0]!;
+    const leccion = unidad.lessons.find((l) => l.teach)!;
+    unidad.exercises.push({
+      id: `${unidad.id}-x1`,
+      type: 'write',
+      es: 'x',
+      en: a1!.units[0]!.lessons[0]!.teach![4]!.en,
+      alternatives: [],
+      skill: 'write',
+    });
+    leccion.exerciseIds.push(`${unidad.id}-x1`);
+    return { a1: a1!, a2: a2! };
+  };
+
+  type EstadoNivel = {
+    role?: string | null;
+    names?: string[];
+    drafts?: Record<string, Record<string, any>>;
+    published?: Record<string, Record<string, any>>;
+  };
+  function apiNivel(estado: EstadoNivel = {}) {
+    const rpc = vi.fn(async (nombre: string) =>
+      nombre === 'save_pack_draft' ? [{ id: 'x', version: 7 }] : 7,
+    );
+    const api = {
+      myRole: async () => (estado.role === undefined ? 'publisher' : estado.role),
+      audioNames: async () => new Set(estado.names ?? []),
+      uploadAudio: vi.fn(async () => 'subido'),
+      rpc,
+      publishedPack: async (nivel: string) => estado.published?.[nivel] ?? null,
+      draftPack: async (nivel: string) => estado.drafts?.[nivel] ?? null,
+      audioPublic: async () => true,
+      publicBase: () => BASE,
+    };
+    return { api, rpc };
+  }
+
+  it('un paquete de prueba válido no tiene audio remoto si todo está empaquetado', () => {
+    const [a1] = paquetes();
+    const listo = prepararNivel({ pack: a1, bundledKeys: empaquetadasDe([a1!]), baseUrl: BASE });
+    expect(listo.problems).toEqual([]);
+    expect(listo.plan.remote).toEqual([]);
+    expect(listo.content).toEqual(a1);
+  });
+
+  it('una frase nueva va al audio remoto y se sube solo lo que falta', async () => {
+    const [a1] = paquetes();
+    const bundledKeys = empaquetadasDe([a1!]);
+    a1!.units[0]!.lessons[0]!.teach!.push({ en: 'Howdy partner', es: 'Hola, compañero' });
+    const { api, rpc } = apiNivel({ role: 'author' });
+    const r = await crearBorradorNivel({
+      api,
+      nivel: 'A1',
+      pack: a1,
+      bundledKeys,
+      log: () => undefined,
+      generar: async () => Buffer.from('mp3'),
+    });
+    expect(r.version).toBe(7);
+    const [[nombre, args]] = rpc.mock.calls as unknown as [[string, any]];
+    expect(nombre).toBe('save_pack_draft');
+    expect(args.p_level).toBe('A1');
+    expect(args.p_content.audio.baseUrl).toBe(BASE);
+    expect(args.p_content.audio.keys.length).toBeGreaterThan(0);
+    expect(api.uploadAudio).toHaveBeenCalledTimes(args.p_content.audio.keys.length);
+  });
+
+  it('un estudiante no guarda, y un paquete inválido no sube audio ni guarda', async () => {
+    const [a1] = paquetes();
+    const opciones = {
+      nivel: 'A1',
+      bundledKeys: new Set(),
+      log: () => undefined,
+      generar: vi.fn(),
+    };
+    const estudiante = apiNivel({ role: 'student' });
+    await expect(
+      crearBorradorNivel({ api: estudiante.api, pack: a1, ...opciones }),
+    ).rejects.toThrow(/rol «student»/);
+    delete (a1!.units[0]!.exercises[0] as { skill?: string }).skill;
+    const autor = apiNivel({ role: 'author' });
+    await expect(
+      crearBorradorNivel({ api: autor.api, pack: a1, ...opciones }),
+    ).rejects.toBeInstanceOf(ContenidoInvalido);
+    expect(opciones.generar).not.toHaveBeenCalled();
+    expect(autor.api.uploadAudio).not.toHaveBeenCalled();
+    expect(autor.rpc).not.toHaveBeenCalled();
+  });
+
+  it('un paquete de otro nivel no se guarda', async () => {
+    const [, a2] = paquetes();
+    const { api, rpc } = apiNivel();
+    await expect(
+      crearBorradorNivel({
+        api,
+        nivel: 'A1',
+        pack: a2,
+        bundledKeys: new Set(),
+        log: () => undefined,
+      }),
+    ).rejects.toThrow(/nivel A2, no del A1/);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('A2 usa lo que enseña el A1 publicado; sin A1 publicado, se reporta', async () => {
+    const { a1, a2 } = a2ConPalabraDeA1();
+    const opciones = {
+      nivel: 'A2',
+      pack: a2,
+      bundledKeys: empaquetadasDe([a1, a2]),
+      log: () => undefined,
+      generar: vi.fn(),
+    };
+    const sin = apiNivel();
+    const error = await crearBorradorNivel({ api: sin.api, ...opciones }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ContenidoInvalido);
+    expect((error as { problems: { code: string }[] }).problems.map((p) => p.code)).toEqual([
+      'untaught-term',
+    ]);
+    expect(sin.rpc).not.toHaveBeenCalled();
+    const con = apiNivel({ published: { A1: { version: 3, content: a1 } } });
+    await crearBorradorNivel({ api: con.api, ...opciones });
+    expect(con.rpc).toHaveBeenCalledWith(
+      'save_pack_draft',
+      expect.objectContaining({ p_level: 'A2' }),
+    );
+  });
+
+  it('revisar y publicar un nivel: exige versión y huella, y llama a publish_pack', async () => {
+    const [a1] = paquetes();
+    const borrador = { version: 7, content: a1, updated_at: MARCA };
+    const bundledKeys = empaquetadasDe([a1!]);
+    const { api, rpc } = apiNivel({ drafts: { A1: borrador } });
+    const r = await revisarNivel({ api, nivel: 'A1', bundledKeys });
+    expect(r).toMatchObject({ nivel: 'A1', version: 7, updatedAt: MARCA, problems: [] });
+    expect(comandoPublicar(r)).toBe(
+      `pnpm contenido publicar --nivel A1 --version 7 --revision "${MARCA}" --confirmar`,
+    );
+    const base = { api, nivel: 'A1', bundledKeys, confirmar: true };
+    await expect(publicarNivel({ ...base, version: 6, revision: MARCA })).rejects.toThrow(
+      /--version 7/,
+    );
+    await expect(publicarNivel({ ...base, version: 7, revision: 'otra' })).rejects.toThrow(
+      /cambió/,
+    );
+    await expect(publicarNivel({ ...base, version: 7 })).rejects.toThrow(/--revision/);
+    expect(rpc).not.toHaveBeenCalled();
+    expect((await publicarNivel({ ...base, version: 7, revision: MARCA })).publicado).toBe(true);
+    expect(rpc).toHaveBeenCalledWith('publish_pack', {
+      p_level: 'A1',
+      p_version: 7,
+      p_updated_at: MARCA,
+    });
+  });
+
+  it('un borrador de nivel con un campo desconocido se reporta y un autor no publica', async () => {
+    const [a1] = paquetes();
+    const content = { ...copia(a1!), extra: true };
+    const { api } = apiNivel({ drafts: { A1: { version: 7, content, updated_at: MARCA } } });
+    const r = await revisarNivel({ api, nivel: 'A1', bundledKeys: empaquetadasDe([a1!]) });
+    expect(r.problems.map((p: { code: string }) => p.code)).toEqual(['pack-schema']);
+    const autor = apiNivel({ role: 'author' });
+    await expect(
+      publicarNivel({ api: autor.api, nivel: 'A1', bundledKeys: new Set(), confirmar: true }),
+    ).rejects.toThrow(/rol «author»/);
+    expect(await revisarNivel({ api: autor.api, nivel: 'A2', bundledKeys: new Set() })).toBeNull();
+  });
+});
+
 describe('línea de comandos', () => {
+  it('`pnpm contenido validar` corre de verdad con Node, con y sin --nivel (sin red)', () => {
+    const correr = (...args: string[]) =>
+      execFileSync(
+        process.execPath,
+        ['--import', './scripts/lib/registrar.mjs', 'scripts/publicar-contenido.mjs', ...args],
+        {
+          cwd: RAIZ,
+          encoding: 'utf8',
+          env: { ...process.env, SUPABASE_URL: '', SUPABASE_ANON_KEY: '' },
+        },
+      );
+    // execFileSync lanza si el código de salida no es 0.
+    expect(correr('validar')).toMatch(/válido/);
+    expect(correr('validar', '--nivel', 'A2')).toMatch(/Paquete A2 válido/);
+  }, 60_000);
+
   it('el comando sugerido lleva la huella entre comillas y la acepta `publicar`', () => {
     const comando = comandoPublicar({ version: 2, updatedAt: MARCA });
     expect(comando).toBe(`pnpm contenido publicar --version 2 --revision "${MARCA}" --confirmar`);
