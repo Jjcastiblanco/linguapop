@@ -2,7 +2,16 @@
 import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { crearServicios, memoria, relojFalso, renderApp } from '../test/helpers';
+import { buildTestLevelPacks } from '@linguapop/content';
+import { createMemoryPackStore } from '../composition/adapters/indexeddb-pack-store';
+import {
+  crearServicios,
+  interruptorFingido,
+  memoria,
+  paquetesFingidos,
+  relojFalso,
+  renderApp,
+} from '../test/helpers';
 import type { PendingEvent } from '@linguapop/domain';
 
 const leccion: PendingEvent = {
@@ -107,6 +116,24 @@ describe('navegación', () => {
     ).toEqual(['Aprender', 'Practicar', 'Ligas', 'Perfil']);
     expect(nav.getByRole('link', { name: /Practicar/ })).toHaveAttribute('aria-current', 'page');
     expect(nav.getByRole('link', { name: /Aprender/ })).not.toHaveAttribute('aria-current');
+  });
+
+  it('en el mundo de un nivel la pestaña Aprender queda marcada', async () => {
+    const [A1] = buildTestLevelPacks();
+    const packStore = createMemoryPackStore();
+    await packStore.put('A1', { version: 1, content: A1 });
+    const services = await crearServicios({
+      storage: memoria().storage,
+      clock: relojFalso(),
+      featureFlags: interruptorFingido(true),
+      levelPackRemote: paquetesFingidos('sin-red').remoto,
+      packStore,
+    });
+    renderApp(services, '/mundo/A1');
+    await screen.findByTestId('world-screen-A1');
+    const nav = within(screen.getByRole('navigation', { name: 'Navegación principal' }));
+    expect(nav.getByRole('link', { name: /Aprender/ })).toHaveAttribute('aria-current', 'page');
+    expect(nav.getByRole('link', { name: /Practicar/ })).not.toHaveAttribute('aria-current');
   });
 
   it('la navegación inferior cambia de pantalla', async () => {

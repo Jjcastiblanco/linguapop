@@ -1,17 +1,18 @@
 import type { CSSProperties } from 'react';
 import { LEVELS, type Level } from '@linguapop/content';
+import { Link } from 'react-router';
 import { useLevelPacks, useServices } from '../../composition/context';
 import { t } from '../../i18n';
 import type { PackStatus } from '../../stores';
 import styles from './WorldsMap.module.css';
 
 /** Niveles con fondo claro: el texto va en tinta para llegar a 4,5:1; en B2 y C1, blanco. */
-const INK_TEXT = new Set<string>(['A1', 'A2', 'B1', 'C2']);
+export const INK_TEXT = new Set<string>(['A1', 'A2', 'B1', 'C2']);
 
 /**
  * Mapa de seis mundos del currículo nuevo, detrás del interruptor «curriculo_nuevo» (AD-23). Cada
- * mundo muestra si está cerrado, descargando, sin descargar o listo; el camino de unidades de cada
- * nivel llega después.
+ * mundo muestra si está cerrado, descargando, sin descargar o listo; uno listo entra a su camino
+ * (`/mundo/:level`).
  */
 export function WorldsMap() {
   const status = useLevelPacks((s) => s.status);
@@ -43,7 +44,7 @@ export function WorldsMap() {
               <div className={styles.code}>{level}</div>
               <div className={styles.text}>
                 <b>{t('worlds.world', { n: i + 1 })}</b>
-                <h2>{t('worlds.soon', { level })}</h2>
+                <h2>{t(state === 'ready' ? 'worlds.path' : 'worlds.soon', { level })}</h2>
               </div>
             </div>
             <WorldStatus level={level} index={i} state={state} update={update} />
@@ -98,6 +99,9 @@ function WorldStatus({
           <span>
             <span aria-hidden="true">✓</span> {t('worlds.ready')}
           </span>
+          <Link className={styles.download} to={`/mundo/${level}`}>
+            {t('worlds.open', { level })}
+          </Link>
           {update && button(t('worlds.update', { level }))}
         </div>
       );
