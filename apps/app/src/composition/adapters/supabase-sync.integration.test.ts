@@ -62,7 +62,12 @@ describe.skipIf(!url || !anonKey)('copia del progreso contra Supabase local', ()
     expect(siguiente.cursor! >= inicial.cursor!).toBe(true);
     // Un cursor posterior a todo lo recibido (más allá del solape) no trae nada.
     const futuro = new Date(Date.now() + 60 * 60 * 1000).toISOString();
-    expect(await b.pull(futuro)).toEqual({ events: [], rejected: [], cursor: futuro });
+    expect(await b.pull(futuro)).toEqual({
+      events: [],
+      rejected: [],
+      cursor: futuro,
+      resetAt: null,
+    });
   });
 
   it('una cuenta no baja los eventos de otra y un id ajeno no pisa nada', async () => {

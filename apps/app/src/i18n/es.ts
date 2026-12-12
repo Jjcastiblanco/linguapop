@@ -373,9 +373,12 @@ export const es = {
   'profile.import.done': '✅ Progreso importado',
   'profile.reset': 'Borrar todo el progreso',
   'profile.reset.title': '¿Borrar todo el progreso?',
-  'profile.reset.text': 'Se perderán tu XP, racha, gemas y logros. No se puede deshacer.',
+  'profile.reset.text':
+    'Se perderán tu XP, racha, gemas, logros, los niveles aprobados y el XP de la liga de esta semana, en todos tus dispositivos. No se puede deshacer.',
   'profile.reset.confirm': 'Sí, borrar todo',
   'profile.reset.done': 'Progreso borrado',
+  'profile.reset.error.network': 'Necesitas conexión para borrar tu progreso.',
+  'profile.reset.error.error': 'No se pudo borrar el progreso. Inténtalo de nuevo.',
   'call.locked.title': '🔒 Nova aún no contesta',
   'call.locked.text': 'Termina las 3 lecciones de la unidad {unit} para desbloquear las llamadas.',
   'call.locked.ok': 'Entendido',

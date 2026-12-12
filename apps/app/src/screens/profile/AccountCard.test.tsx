@@ -371,6 +371,7 @@ describe('cuenta en el perfil', () => {
           pull: async () => {
             throw new Error('sin red');
           },
+          erase: async () => ({ kind: 'failed', reason: 'network' }),
         },
       });
       renderApp(servicios, '/perfil');

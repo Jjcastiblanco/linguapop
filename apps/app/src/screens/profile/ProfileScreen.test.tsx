@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { PendingEvent } from '@linguapop/domain';
+import type { Auth, EraseResult, PendingEvent, ProgressRemote } from '@linguapop/domain';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { crearServicios, memoria, relojFalso, renderApp } from '../../test/helpers';
 
@@ -185,6 +185,14 @@ describe('exportar, importar y borrar', () => {
     expect(progreso(services).xp).toBeGreaterThan(0);
   });
 
+  it('el aviso dice que también se pierden los niveles aprobados y el XP de la liga', async () => {
+    await abrir({ antes: [sesion(10)] });
+    await userEvent.click(screen.getByRole('button', { name: 'Borrar todo el progreso' }));
+    expect(within(screen.getByRole('dialog')).getByText(/niveles aprobados/)).toHaveTextContent(
+      /XP de la liga de esta semana, en todos tus dispositivos/,
+    );
+  });
+
   it('confirmar el borrado deja el progreso en cero', async () => {
     const { services } = await abrir({ antes: [sesion(10)] });
     await userEvent.click(screen.getByRole('button', { name: 'Borrar todo el progreso' }));
@@ -192,6 +200,72 @@ describe('exportar, importar y borrar', () => {
     expect(await screen.findByText('Progreso borrado')).toBeInTheDocument();
     expect(progreso(services).xp).toBe(0);
     expect(progreso(services).stats.lessons).toBe(0);
+  });
+});
+
+describe('borrar todo el progreso con cuenta', () => {
+  /** Una cuenta con la sesión abierta y un servidor que responde `respuesta` al borrar. */
+  async function conCuenta(respuesta: EraseResult | Promise<EraseResult>) {
+    const cuenta = { id: 'u1', email: 'ana@prueba.test' };
+    const auth: Auth = {
+      available: () => true,
+      account: () => cuenta,
+      subscribe: () => () => undefined,
+      signUp: async () => ({ kind: 'failed', reason: 'error' }),
+      signIn: async () => ({ kind: 'failed', reason: 'error' }),
+      signOut: async () => undefined,
+      googleAvailable: () => false,
+      signInWithGoogle: async () => ({ kind: 'failed', reason: 'error' }),
+      deleteAccount: async () => ({ kind: 'failed', reason: 'error' }),
+    };
+    const erase = vi.fn(async () => respuesta);
+    const progressRemote: ProgressRemote = {
+      available: () => true,
+      push: async (events) => ({ accepted: events.map((e) => e.id), rejected: [] }),
+      pull: async () => ({ events: [], rejected: [], cursor: null, resetAt: null }),
+      erase,
+    };
+    const services = await crearServicios({
+      storage: memoria().storage,
+      clock: relojFalso(MIERCOLES),
+      auth,
+      progressRemote,
+    });
+    await services.progress.getState().record([sesion(10)]);
+    renderApp(services, '/perfil');
+    await userEvent.click(screen.getByRole('button', { name: 'Borrar todo el progreso' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Sí, borrar todo' }));
+    return { services, erase };
+  }
+
+  it('borra en el servidor y deja el progreso en cero', async () => {
+    const { services, erase } = await conCuenta({ kind: 'ok' });
+    expect(await screen.findByText('Progreso borrado')).toBeInTheDocument();
+    expect(erase).toHaveBeenCalledTimes(1);
+    expect(progreso(services).xp).toBe(0);
+    expect(services.composition.auth.account()).not.toBeNull();
+  });
+
+  it.each([
+    ['network', 'Necesitas conexión para borrar tu progreso.'],
+    ['error', 'No se pudo borrar el progreso. Inténtalo de nuevo.'],
+  ] as const)('si falla (%s) avisa y no borra nada', async (reason, texto) => {
+    const { services } = await conCuenta({ kind: 'failed', reason });
+    expect(await within(screen.getByRole('dialog')).findByRole('alert')).toHaveTextContent(texto);
+    expect(screen.queryByText('Progreso borrado')).not.toBeInTheDocument();
+    expect(progreso(services).xp).toBeGreaterThan(0);
+  });
+
+  it('un fallo que llega con el aviso cerrado no aparece al reabrirlo', async () => {
+    let responder!: (r: EraseResult) => void;
+    await conCuenta(new Promise<EraseResult>((r) => (responder = r)));
+    await userEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancelar' }),
+    );
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await act(async () => responder({ kind: 'failed', reason: 'network' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Borrar todo el progreso' }));
+    expect(within(screen.getByRole('dialog')).queryByRole('alert')).not.toBeInTheDocument();
   });
 });
 

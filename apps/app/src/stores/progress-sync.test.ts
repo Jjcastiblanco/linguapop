@@ -3,7 +3,7 @@ import type { Account, Auth, PendingEvent, ProgressEvent, ProgressRemote } from 
 import { createComposition } from '../composition';
 import { createServices } from '../composition/context';
 import { memoria, nuevoId, relojFalso } from '../test/helpers';
-import { deleteAccount, pendingXp, signOut, syncProgress } from './progress-sync';
+import { deleteAccount, eraseProgress, pendingXp, signOut, syncProgress } from './progress-sync';
 
 const leccion = (n = 10): PendingEvent => ({
   type: 'session_completed@1',
@@ -32,6 +32,20 @@ function servidorFalso() {
     pedidos: [] as Array<string | null>,
     /** Contador de recepción del servidor: hace de `received_at`. */
     recibidos: 0,
+    /** Hora del servidor al borrar el progreso de una cuenta (la de los relojes de prueba al empezar). */
+    horaServidor: Date.UTC(2026, 9, 27, 12, 0, 0),
+    /** Momento en que cada cuenta borró su progreso: lo ocurrido hasta entonces se rechaza (PT409). */
+    reinicio: new Map<string, number>(),
+    /** Si no es nulo, `erase` falla así sin borrar nada. */
+    fallarBorrado: null as null | 'error',
+    /** Cuántas veces se borró el progreso de una cuenta en el servidor. */
+    borrados: 0,
+    /** Si es verdadero, `erase` borra en el servidor pero la respuesta se pierde (falla por la red). */
+    perderRespuesta: false,
+    /** Se llama en `pull` con la respuesta ya armada y antes de entregarla (una pasada en vuelo). */
+    antesDeResponder: null as null | (() => Promise<void>),
+    /** Se llama en `pull` entre la lectura de los eventos y la de la marca del reinicio. */
+    entreLecturas: null as null | (() => Promise<void>),
   };
   const recepcion = new Map<string, number>();
   const eventos = (id: string) => porCuenta.get(id) ?? porCuenta.set(id, new Map()).get(id)!;
@@ -42,9 +56,12 @@ function servidorFalso() {
       estado.envios += lote.length;
       const out = { accepted: [] as string[], rejected: [] as string[] };
       for (const e of lote) {
+        const mios = eventos(cuenta()!.id);
+        const reinicio = estado.reinicio.get(cuenta()!.id);
         if (estado.rechazar.has(e.id)) out.rejected.push(e.id);
+        else if (!mios.has(e.id) && reinicio !== undefined && Date.parse(e.occurredAt) <= reinicio)
+          out.rejected.push(e.id);
         else {
-          const mios = eventos(cuenta()!.id);
           if (!mios.has(e.id)) {
             mios.set(e.id, e);
             recepcion.set(e.id, ++estado.recibidos);
@@ -61,11 +78,30 @@ function servidorFalso() {
       const nuevos = [...eventos(cuenta()!.id).values()].filter(
         (e) => recepcion.get(e.id)! > desde,
       );
-      return {
+      // Como el adaptador: la marca se lee después de los eventos.
+      const entreLecturas = estado.entreLecturas;
+      estado.entreLecturas = null;
+      if (entreLecturas) await entreLecturas();
+      const reinicio = estado.reinicio.get(cuenta()!.id);
+      const respuesta = {
         events: nuevos,
         rejected: [...estado.rechazadosEnServidor],
         cursor: String(Math.max(desde, ...nuevos.map((e) => recepcion.get(e.id)!))),
+        resetAt: reinicio === undefined ? null : new Date(reinicio).toISOString(),
       };
+      const gancho = estado.antesDeResponder;
+      estado.antesDeResponder = null;
+      if (gancho) await gancho();
+      return respuesta;
+    },
+    async erase() {
+      if (!estado.enLinea) return { kind: 'failed', reason: 'network' };
+      if (estado.fallarBorrado) return { kind: 'failed', reason: estado.fallarBorrado };
+      estado.borrados++;
+      eventos(cuenta()!.id).clear();
+      estado.reinicio.set(cuenta()!.id, estado.horaServidor);
+      if (estado.perderRespuesta) return { kind: 'failed', reason: 'network' };
+      return { kind: 'ok' };
     },
   });
   return { estado, eventos, remoto, recepcion };
@@ -101,19 +137,20 @@ async function dispositivo(
   m = memoria(),
 ) {
   const sesion = authFalso(cuenta);
+  const reloj = relojFalso();
   const services = createServices(
     createComposition({
       storage: m.storage,
       timeZone: 'UTC',
       newId: nuevoId,
-      clock: relojFalso(),
+      clock: reloj,
       auth: sesion.auth,
       progressRemote: servidor.remoto(sesion.auth.account),
     }),
   );
   await services.progress.getState().load();
   const sync = () => syncProgress(services.composition, services.progress);
-  return { ...services, ...sesion, sync, m };
+  return { ...services, ...sesion, sync, m, reloj };
 }
 
 /** Un evento válido de cada clase, con el `xp` que se le diga (puede ser inválido a propósito). */
@@ -426,6 +463,184 @@ describe('sincronizar el progreso', () => {
       reason: 'network',
     });
     expect(a.progress.getState().progress.xp).toBe(xp);
+  });
+
+  describe('borrar todo el progreso', () => {
+    const borrar = (d: Awaited<ReturnType<typeof dispositivo>>) =>
+      eraseProgress(d.composition, d.progress);
+
+    it('con cuenta borra en el servidor y en el dispositivo, sigue en la cuenta y al recargar sigue en cero', async () => {
+      const s = servidorFalso();
+      const a = await dispositivo(s);
+      await a.progress.getState().record([leccion()]);
+      await a.sync();
+      expect(s.eventos('ana').size).toBeGreaterThan(0);
+      expect(await borrar(a)).toEqual({ kind: 'ok' });
+      expect(s.eventos('ana').size).toBe(0);
+      expect(a.composition.auth.account()).toEqual(ana);
+      expect(a.progress.getState().progress.xp).toBe(0);
+      expect(a.progress.getState().progress.stats.lessons).toBe(0);
+      expect(a.m.data.has('linguapop:synced-ids:v1')).toBe(false);
+      expect(a.m.data.has('linguapop:pull-cursor:v1')).toBe(false);
+      await a.sync();
+      expect(a.progress.getState().progress.xp).toBe(0);
+      const recargada = await dispositivo(s, ana, a.m);
+      await recargada.sync();
+      expect(recargada.progress.getState().progress.xp).toBe(0);
+      // Otro dispositivo de la cuenta también queda en cero.
+      const otro = await dispositivo(s);
+      await otro.sync();
+      expect(otro.progress.getState().progress.xp).toBe(0);
+    });
+
+    it('otra pestaña abierta no trae de vuelta lo borrado: el servidor lo rechaza y queda en cero', async () => {
+      const s = servidorFalso();
+      const a = await dispositivo(s);
+      await a.progress.getState().record([leccion()]);
+      await a.sync();
+      // La otra pestaña comparte el almacenamiento y ya tiene los eventos en su caché.
+      const b = await dispositivo(s, ana, a.m);
+      expect(b.progress.getState().progress.xp).toBeGreaterThan(0);
+      expect(await borrar(a)).toEqual({ kind: 'ok' });
+      expect(await b.sync()).toBe('synced');
+      expect(s.eventos('ana').size).toBe(0);
+      expect(b.progress.getState().progress.xp).toBe(0);
+      const recargada = await dispositivo(s, ana, a.m);
+      await recargada.sync();
+      expect(recargada.progress.getState().progress.xp).toBe(0);
+      expect(s.eventos('ana').size).toBe(0);
+    });
+
+    it('otro dispositivo con su propio almacenamiento, ya sincronizado, queda en cero en su siguiente sincronización', async () => {
+      const s = servidorFalso();
+      const a = await dispositivo(s);
+      await a.progress.getState().record([leccion()]);
+      await a.sync();
+      const otro = await dispositivo(s);
+      await otro.sync();
+      expect(otro.progress.getState().progress.stats.lessons).toBe(1);
+      expect(await borrar(a)).toEqual({ kind: 'ok' });
+      expect(await otro.sync()).toBe('synced');
+      expect(otro.progress.getState().progress.xp).toBe(0);
+      expect(otro.progress.getState().progress.stats.lessons).toBe(0);
+      expect(await otro.composition.progressSink.readAll()).toEqual([]);
+      expect(otro.m.data.get('linguapop:synced-ids:v1')).toBe('[]');
+      expect(otro.m.data.has('linguapop:pull-cursor:v1')).toBe(false);
+      // Lo nuevo de ese dispositivo se sube y cuenta; la siguiente pasada ya no descarta nada.
+      otro.reloj.avanzar(60_000);
+      await otro.progress.getState().record([leccion()]);
+      await otro.sync();
+      await otro.sync();
+      expect(s.eventos('ana').size).toBe(1);
+      expect(otro.progress.getState().progress.stats.lessons).toBe(1);
+      await a.sync();
+      expect(a.progress.getState().progress.stats.lessons).toBe(1);
+    });
+
+    it('si se pierde la respuesta del borrado, la siguiente sincronización deja el dispositivo en cero', async () => {
+      const s = servidorFalso();
+      const a = await dispositivo(s);
+      await a.progress.getState().record([leccion()]);
+      await a.sync();
+      s.estado.perderRespuesta = true;
+      expect(await borrar(a)).toEqual({ kind: 'failed', reason: 'network' });
+      expect(a.progress.getState().progress.stats.lessons).toBe(1);
+      expect(await a.sync()).toBe('synced');
+      expect(a.progress.getState().progress.stats.lessons).toBe(0);
+      expect(a.progress.getState().progress.xp).toBe(0);
+      expect(s.eventos('ana').size).toBe(0);
+    });
+
+    it('una pasada de sincronización en vuelo durante el borrado no deja el progreso de vuelta', async () => {
+      const s = servidorFalso();
+      const a = await dispositivo(s);
+      await a.progress.getState().record([leccion()]);
+      await a.sync();
+      // Desde otro dispositivo, para que la pasada pida todo y traiga los eventos viejos.
+      const b = await dispositivo(s);
+      s.estado.antesDeResponder = async () => {
+        expect(await borrar(b)).toEqual({ kind: 'ok' });
+      };
+      await b.sync();
+      // La pasada en vuelo volvió a escribir lo traído; la siguiente lo descarta.
+      await b.sync();
+      expect(b.progress.getState().progress.stats.lessons).toBe(0);
+      expect(await b.composition.progressSink.readAll()).toEqual([]);
+      await a.sync();
+      expect(a.progress.getState().progress.stats.lessons).toBe(0);
+      expect(s.eventos('ana').size).toBe(0);
+    });
+
+    it('si el borrado ocurre entre las dos lecturas del pull, lo traído de antes no se agrega', async () => {
+      const s = servidorFalso();
+      const a = await dispositivo(s);
+      await a.progress.getState().record([leccion()]);
+      await a.sync();
+      const b = await dispositivo(s);
+      s.estado.entreLecturas = async () => {
+        expect(await borrar(a)).toEqual({ kind: 'ok' });
+      };
+      await b.sync();
+      expect(await b.composition.progressSink.readAll()).toEqual([]);
+      expect(b.progress.getState().progress.stats.lessons).toBe(0);
+      expect(b.m.data.get('linguapop:synced-ids:v1')).toBe('[]');
+    });
+
+    it('lo hecho después del borrado se acepta y cuenta', async () => {
+      const s = servidorFalso();
+      const a = await dispositivo(s);
+      await a.progress.getState().record([leccion()]);
+      await a.sync();
+      expect(await borrar(a)).toEqual({ kind: 'ok' });
+      a.reloj.avanzar(60_000);
+      await a.progress.getState().record([leccion()]);
+      await a.sync();
+      expect(s.eventos('ana').size).toBe(1);
+      expect(await a.composition.progressSink.rejectedIds()).toEqual(new Set());
+      expect(a.progress.getState().progress.stats.lessons).toBe(1);
+    });
+
+    it.each([
+      ['sin red', 'network'],
+      ['con un error del servidor', 'error'],
+    ] as const)('%s avisa y no borra nada', async (_caso, reason) => {
+      const s = servidorFalso();
+      const a = await dispositivo(s);
+      await a.progress.getState().record([leccion()]);
+      await a.sync();
+      const xp = a.progress.getState().progress.xp;
+      const enServidor = s.eventos('ana').size;
+      if (reason === 'network') s.estado.enLinea = false;
+      else s.estado.fallarBorrado = 'error';
+      expect(await borrar(a)).toEqual({ kind: 'failed', reason });
+      expect(a.progress.getState().progress.xp).toBe(xp);
+      expect(s.eventos('ana').size).toBe(enServidor);
+      expect(s.estado.reinicio.size).toBe(0);
+      expect(a.m.data.has('linguapop:synced-ids:v1')).toBe(true);
+    });
+
+    it('sin cuenta solo borra el dispositivo, como siempre', async () => {
+      const s = servidorFalso();
+      const a = await dispositivo(s, null);
+      await a.progress.getState().record([leccion()]);
+      expect(await borrar(a)).toEqual({ kind: 'ok' });
+      expect(a.progress.getState().progress.xp).toBe(0);
+      expect(s.estado.borrados).toBe(0);
+    });
+
+    it('no toca el progreso de otra cuenta', async () => {
+      const s = servidorFalso();
+      const b = await dispositivo(s, beto);
+      await b.progress.getState().record([leccion()]);
+      await b.sync();
+      const a = await dispositivo(s);
+      await a.progress.getState().record([leccion()]);
+      await a.sync();
+      expect(await borrar(a)).toEqual({ kind: 'ok' });
+      expect(s.eventos('beto').size).toBe(1);
+      await b.sync();
+      expect(b.progress.getState().progress.stats.lessons).toBe(1);
+    });
   });
 
   describe('cerrar sesión', () => {

@@ -1,4 +1,5 @@
 import {
+  type EraseResult,
   LEGACY_EVENT_TYPE,
   parseKnownEvents,
   type ProgressEvent,
@@ -34,6 +35,17 @@ export type EventsClientLike = {
     ): PromiseLike<{ error: RemoteError | null; status?: number }>;
     select(columns: string): OrderedQuery;
   };
+  /** La RLS (`profiles_select_own`) solo deja ver el perfil propio: a lo sumo una fila. */
+  from(table: 'profiles'): {
+    select(columns: 'progress_reset_at'): {
+      maybeSingle(): PromiseLike<{
+        data: { progress_reset_at: string | null } | null;
+        error: RemoteError | null;
+      }>;
+    };
+  };
+  /** Borra los eventos de la cuenta de la sesión y anota el reinicio (`reset_my_progress`). */
+  rpc(fn: 'reset_my_progress'): PromiseLike<{ error: RemoteError | null }>;
 };
 
 type OrderedQuery = {
@@ -64,7 +76,8 @@ export const PULL_OVERLAP_MS = 30 * 1000;
 export const unavailableRemote: ProgressRemote = {
   available: () => false,
   push: async () => ({ accepted: [], rejected: [] }),
-  pull: async () => ({ events: [], rejected: [], cursor: null }),
+  pull: async () => ({ events: [], rejected: [], cursor: null, resetAt: null }),
+  erase: async () => ({ kind: 'failed', reason: 'error' }),
 };
 
 /**
@@ -151,12 +164,33 @@ export function createSupabaseProgressRemote(client: EventsClientLike): Progress
       let latest = Number.isNaN(sinceMs) ? Number.NEGATIVE_INFINITY : sinceMs;
       for (const r of rows) latest = Math.max(latest, Date.parse(r.received_at));
       const cursor = Number.isFinite(latest) ? new Date(latest).toISOString() : null;
+      // Después de los eventos: si el reinicio ocurre entre las dos lecturas, lo traído de antes queda
+      // cubierto por la marca y el dispositivo lo descarta.
+      const profile = await client.from('profiles').select('progress_reset_at').maybeSingle();
+      if (profile.error) throw new Error(profile.error.message);
+      const resetRaw = profile.data?.progress_reset_at ?? null;
+      const resetMs = resetRaw === null ? Number.NaN : Date.parse(resetRaw);
       const result: PullResult = {
         events: parseKnownEvents(rows.filter((r) => r.status === 'accepted').map(fromRow)),
         rejected: rows.filter((r) => r.status === 'rejected').map((r) => r.id),
         cursor,
+        resetAt: Number.isNaN(resetMs) ? null : new Date(resetMs).toISOString(),
       };
       return result;
+    },
+    async erase(): Promise<EraseResult> {
+      try {
+        const { error } = await client.rpc('reset_my_progress');
+        if (error) {
+          return {
+            kind: 'failed',
+            reason: /fetch|network/i.test(error.message) ? 'network' : 'error',
+          };
+        }
+      } catch {
+        return { kind: 'failed', reason: 'network' };
+      }
+      return { kind: 'ok' };
     },
   };
 }

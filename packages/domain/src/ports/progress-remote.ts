@@ -18,7 +18,15 @@ export type PullResult = {
   /** Ids de los eventos que el servidor guardó como rechazados (AD-7): no cuentan. */
   rejected: string[];
   cursor: string | null;
+  /**
+   * Cuándo borró la cuenta todo su progreso por última vez (`profiles.progress_reset_at`), o nulo si
+   * nunca. Lo ocurrido hasta entonces ya no está en el servidor: el dispositivo lo descarta.
+   */
+  resetAt: string | null;
 };
+
+/** Cómo terminó borrar el progreso de la cuenta en el servidor. Si falla, no se borró nada. */
+export type EraseResult = { kind: 'ok' } | { kind: 'failed'; reason: 'network' | 'error' };
 
 /**
  * Copia del progreso en el servidor (AD-6, AD-7). Solo conoce los eventos de la cuenta con la
@@ -35,4 +43,10 @@ export interface ProgressRemote {
    * cliente lo ignora por su id.
    */
   pull(since: string | null): Promise<PullResult>;
+  /**
+   * Borra todos los eventos de la cuenta (también los del servidor) y pone en 0 su XP de la liga de
+   * esta semana. Desde entonces el servidor rechaza para siempre los eventos ocurridos antes, aunque
+   * otra pestaña o dispositivo los reenvíe. No lanza: dice si falló por la red o por otra causa.
+   */
+  erase(): Promise<EraseResult>;
 }

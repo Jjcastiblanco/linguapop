@@ -33,8 +33,9 @@ async function arrancar(cuenta: Account | null = ana) {
       push: async () => ({ accepted: [], rejected: [] }),
       pull: async () => {
         pulls.n++;
-        return { events: [], rejected: [], cursor: null };
+        return { events: [], rejected: [], cursor: null, resetAt: null };
       },
+      erase: async () => ({ kind: 'ok' }),
     },
   });
   const progress = createProgressStore(c);

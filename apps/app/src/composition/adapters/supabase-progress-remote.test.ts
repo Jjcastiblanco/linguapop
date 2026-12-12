@@ -21,6 +21,9 @@ type Respuesta = { error: { code?: string; message: string } | null; status?: nu
 function clienteFalso(opciones: {
   upsert?: (rows: Array<{ id: string }>) => Respuesta;
   filas?: unknown[];
+  /** El perfil propio que deja ver la RLS; sin él, ninguna fila. */
+  perfil?: { progress_reset_at: string | null } | null;
+  errorPerfil?: { message: string };
 }) {
   const upsert = vi.fn(async (rows: Array<{ id: string }>) =>
     (opciones.upsert ?? (() => ({ error: null, status: 201 })))(rows),
@@ -29,33 +32,46 @@ function clienteFalso(opciones: {
   const desdes: Array<string | null> = [];
   const desdesPorPagina: Array<string | null> = [];
   const columnasPedidas: string[] = [];
-  const cliente = {
-    from: () => ({
-      upsert,
-      select: (columnas: string) => {
-        columnasPedidas.push(columnas);
-        let desde: string | null = null;
-        const q = {
-          gte: (_columna: string, valor: string) => {
-            desde = valor;
-            return q;
-          },
-          order: () => q,
-          range: async (from: number, to: number) => {
-            consultas.push([from, to]);
-            if (from === 0) desdes.push(desde);
-            desdesPorPagina.push(desde);
-            const fuente = (opciones.filas ?? []) as Array<{ received_at: string }>;
-            const filtradas =
-              desde === null
-                ? fuente
-                : fuente.filter((r) => Date.parse(r.received_at) >= Date.parse(desde!));
-            return { data: filtradas.slice(from, to + 1), error: null };
-          },
-        };
-        return q;
+  const perfil = {
+    select: (columnas: string) => ({
+      maybeSingle: async () => {
+        expect(columnas).toBe('progress_reset_at');
+        return opciones.errorPerfil
+          ? { data: null, error: opciones.errorPerfil }
+          : { data: opciones.perfil ?? null, error: null };
       },
     }),
+  };
+  const cliente = {
+    from: (tabla: string) =>
+      tabla === 'profiles'
+        ? perfil
+        : {
+            upsert,
+            select: (columnas: string) => {
+              columnasPedidas.push(columnas);
+              let desde: string | null = null;
+              const q = {
+                gte: (_columna: string, valor: string) => {
+                  desde = valor;
+                  return q;
+                },
+                order: () => q,
+                range: async (from: number, to: number) => {
+                  consultas.push([from, to]);
+                  if (from === 0) desdes.push(desde);
+                  desdesPorPagina.push(desde);
+                  const fuente = (opciones.filas ?? []) as Array<{ received_at: string }>;
+                  const filtradas =
+                    desde === null
+                      ? fuente
+                      : fuente.filter((r) => Date.parse(r.received_at) >= Date.parse(desde!));
+                  return { data: filtradas.slice(from, to + 1), error: null };
+                },
+              };
+              return q;
+            },
+          },
   } as unknown as EventsClientLike;
   return { cliente, upsert, consultas, desdes, desdesPorPagina, columnasPedidas };
 }
@@ -77,7 +93,13 @@ const fila = (
 describe('copia del progreso en Supabase', () => {
   it('sin servidor no está disponible y no hace nada', async () => {
     expect(unavailableRemote.available()).toBe(false);
-    expect(await unavailableRemote.pull(null)).toEqual({ events: [], rejected: [], cursor: null });
+    expect(await unavailableRemote.pull(null)).toEqual({
+      events: [],
+      rejected: [],
+      cursor: null,
+      resetAt: null,
+    });
+    expect(await unavailableRemote.erase()).toEqual({ kind: 'failed', reason: 'error' });
   });
 
   it('envía los eventos de forma idempotente, con el contenido como texto y sin user_id', async () => {
@@ -123,6 +145,60 @@ describe('copia del progreso en Supabase', () => {
     const out = await createSupabaseProgressRemote(cliente).push([evento(1), evento(2), evento(3)]);
     expect(out.accepted).toEqual([evento(1).id, evento(3).id]);
     expect(out.rejected).toEqual([malo]);
+  });
+
+  it('lo anterior a un reinicio del progreso (PT409) se rechaza sin frenar lo nuevo', async () => {
+    const viejos = new Set([evento(1).id, evento(2).id]);
+    const { cliente } = clienteFalso({
+      upsert: (rows) =>
+        rows.some((r) => viejos.has(r.id))
+          ? {
+              error: { code: 'PT409', message: 'el evento es anterior al reinicio del progreso' },
+              status: 409,
+            }
+          : { error: null, status: 201 },
+    });
+    const out = await createSupabaseProgressRemote(cliente).push([evento(1), evento(2), evento(3)]);
+    expect(out).toEqual({ accepted: [evento(3).id], rejected: [evento(1).id, evento(2).id] });
+  });
+
+  describe('borrar el progreso de la cuenta', () => {
+    const conRpc = (rpc: () => Promise<{ error: { message: string } | null }>) =>
+      ({ ...clienteFalso({}).cliente, rpc: vi.fn(rpc) }) as unknown as EventsClientLike & {
+        rpc: ReturnType<typeof vi.fn>;
+      };
+
+    it('llama a reset_my_progress y responde ok', async () => {
+      const cliente = conRpc(async () => ({ error: null }));
+      expect(await createSupabaseProgressRemote(cliente).erase()).toEqual({ kind: 'ok' });
+      expect(cliente.rpc).toHaveBeenCalledWith('reset_my_progress');
+    });
+
+    it.each([
+      [
+        'un fallo de red',
+        async () => ({ error: { message: 'TypeError: Failed to fetch' } }),
+        'network',
+      ],
+      [
+        'una excepción',
+        async () => {
+          throw new Error('sin red');
+        },
+        'network',
+      ],
+      [
+        'un error del servidor',
+        async () => ({ error: { message: 'se necesita una sesión abierta' } }),
+        'error',
+      ],
+    ] as const)('%s se informa sin lanzar', async (_caso, rpc, reason) => {
+      const cliente = conRpc(rpc);
+      expect(await createSupabaseProgressRemote(cliente).erase()).toEqual({
+        kind: 'failed',
+        reason,
+      });
+    });
   });
 
   it.each([
@@ -210,6 +286,21 @@ describe('copia del progreso en Supabase', () => {
     const { cliente, desdes } = clienteFalso({ filas: [fila(1)] });
     await createSupabaseProgressRemote(cliente).pull('no-es-una-fecha');
     expect(desdes).toEqual([null]);
+  });
+
+  it('trae el momento del último reinicio del progreso de la cuenta, o nulo', async () => {
+    const remoto = (perfil: { progress_reset_at: string | null } | null) =>
+      createSupabaseProgressRemote(clienteFalso({ filas: [fila(1)], perfil }).cliente);
+    expect((await remoto(null).pull(null)).resetAt).toBeNull();
+    expect((await remoto({ progress_reset_at: null }).pull(null)).resetAt).toBeNull();
+    expect(
+      (await remoto({ progress_reset_at: '2026-12-12T10:00:00.123456+00:00' }).pull(null)).resetAt,
+    ).toBe('2026-12-12T10:00:00.123Z');
+  });
+
+  it('un fallo al leer el reinicio lanza para reintentar en la próxima pasada', async () => {
+    const { cliente } = clienteFalso({ filas: [fila(1)], errorPerfil: { message: 'sin red' } });
+    await expect(createSupabaseProgressRemote(cliente).pull(null)).rejects.toThrow('sin red');
   });
 
   it('un fallo al pedir los eventos lanza para reintentar en la próxima pasada', async () => {

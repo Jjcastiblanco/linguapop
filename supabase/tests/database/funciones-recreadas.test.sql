@@ -3,9 +3,9 @@
 -- en silencio lo que añadió otra. Cada aserción exige, en la versión vigente, la marca de lo que añadió una
 -- migración (nombrada en la descripción). Al recrear una de estas funciones, conservar todas las marcas o
 -- cambiar la aserción a conciencia. El comportamiento lo prueban tope-de-xp, tope-de-eventos, freno-global,
--- cohortes, liga-mas-barata, retencion y eventos-del-servidor.
+-- cohortes, liga-mas-barata, retencion, eventos-del-servidor y reiniciar-progreso.
 begin;
-select plan(19);
+select plan(20);
 
 -- Por firma exacta (como retencion.test.sql): si cambia la firma, falla en vez de leer otra sobrecarga.
 create function pg_temp.cuerpo(p_funcion regprocedure) returns text
@@ -23,6 +23,8 @@ select ok(pg_temp.cuerpo('public.progress_events_validate()') ~ 'new := public\.
   '20261210 eventos_del_servidor: el despachador llama al validador de época');
 select ok(pg_temp.cuerpo('public.progress_events_validate()') ~ 'new := public\.progress_events_validate_limits\(new\)',
   '20261210 eventos_del_servidor: el despachador llama al validador de límites');
+select ok(pg_temp.cuerpo('public.progress_events_validate()') ~ 'new := public\.progress_events_validate_reset\(new\)',
+  '20261212 reiniciar_progreso: el despachador llama al validador del reinicio del progreso');
 
 -- Eventos del servidor (AD-21) -----------------------------------------------------------------------
 -- La verificación de quién escribe un `server.*` es una lista de roles negados sobre `current_user`: toda función

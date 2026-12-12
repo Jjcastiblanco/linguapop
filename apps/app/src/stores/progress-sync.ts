@@ -4,7 +4,7 @@ import {
   legacyEventId,
   legacyImportEvent,
 } from '@linguapop/domain';
-import type { DeleteAccountResult } from '@linguapop/domain';
+import type { DeleteAccountResult, EraseResult } from '@linguapop/domain';
 import type { Composition } from '../composition';
 import type { ProgressStore } from './progress-store';
 
@@ -85,7 +85,12 @@ async function importLegacy(c: Composition, accountId: string): Promise<void> {
 async function pullNew(c: Composition, synced: Set<string>): Promise<void> {
   const local = await c.progressSink.readAll();
   const result = await c.progressRemote.pull(local.length > 0 ? await readCursor(c) : null);
+  const dropped =
+    result.resetAt === null ? false : await dropBeforeReset(c, synced, result.resetAt);
+  // Si el reinicio ocurrió entre la lectura de los eventos y la de la marca, lo traído de antes ya no existe.
+  const resetMs = result.resetAt === null ? Number.NaN : Date.parse(result.resetAt);
   for (const e of result.events) {
+    if (Date.parse(e.occurredAt) <= resetMs) continue;
     await c.progressSink.append(e);
     synced.add(e.id);
   }
@@ -93,7 +98,37 @@ async function pullNew(c: Composition, synced: Set<string>): Promise<void> {
     const held = new Set((await c.progressSink.readAll()).map((e) => e.id));
     await c.progressSink.reject(result.rejected.filter((id) => held.has(id)));
   }
-  if (result.cursor !== null) await c.store.set(PULL_CURSOR_KEY, `${CURSOR_TAG}|${result.cursor}`);
+  // Tras descartar, el cursor ya no dice qué tiene el dispositivo: la próxima pasada pide todo.
+  if (dropped) await c.store.remove(PULL_CURSOR_KEY);
+  else if (result.cursor !== null) {
+    await c.store.set(PULL_CURSOR_KEY, `${CURSOR_TAG}|${result.cursor}`);
+  }
+}
+
+/**
+ * La cuenta borró todo su progreso en `resetAt` (quizá desde otro dispositivo, o se perdió la respuesta):
+ * el servidor ya no tiene lo ocurrido hasta entonces y rechaza reenviarlo. Se quita del dispositivo,
+ * enviado o no, y de la lista de enviados. Idempotente: el servidor no guarda eventos anteriores a la
+ * marca, así que solo descarta algo la primera vez, o si una pasada en vuelo durante el borrado volvió a
+ * escribir lo de antes. Dice si descartó algo.
+ */
+async function dropBeforeReset(
+  c: Composition,
+  synced: Set<string>,
+  resetAt: string,
+): Promise<boolean> {
+  const resetMs = Date.parse(resetAt);
+  if (Number.isNaN(resetMs)) return false;
+  const all = await c.progressSink.readAll();
+  const old = all.filter((e) => Date.parse(e.occurredAt) <= resetMs);
+  if (old.length === 0) return false;
+  const rejected = await c.progressSink.rejectedIds();
+  const kept = all.filter((e) => Date.parse(e.occurredAt) > resetMs);
+  await c.progressSink.clear();
+  for (const e of kept) await c.progressSink.append(e);
+  await c.progressSink.reject(kept.filter((e) => rejected.has(e.id)).map((e) => e.id));
+  old.forEach((e) => synced.delete(e.id));
+  return true;
 }
 
 /**
@@ -223,6 +258,21 @@ export async function deleteAccount(
   progress: ProgressStore,
 ): Promise<DeleteAccountResult> {
   const result = await c.auth.deleteAccount();
+  if (result.kind === 'ok') await resetDeviceProgress(c, progress);
+  return result;
+}
+
+/**
+ * Borra todo el progreso. Sin cuenta, solo el del dispositivo. Con cuenta, primero en el servidor, que
+ * desde entonces rechaza lo ocurrido antes aunque otra pestaña o dispositivo lo reenvíe; solo si responde
+ * bien se reinicia el dispositivo como al cerrar sesión (la sesión sigue abierta). Si falla, no cambia nada.
+ */
+export async function eraseProgress(c: Composition, progress: ProgressStore): Promise<EraseResult> {
+  if (!c.auth.account() || !c.progressRemote.available()) {
+    await progress.getState().reset();
+    return { kind: 'ok' };
+  }
+  const result = await c.progressRemote.erase();
   if (result.kind === 'ok') await resetDeviceProgress(c, progress);
   return result;
 }
