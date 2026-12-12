@@ -1,0 +1,9 @@
+/* Banner sin conexión (DESIGN.md `offline-banner`): fondo tinta y texto del color de tarjeta. */
+.banner {
+  padding: 8px 14px;
+  background: var(--ink);
+  color: var(--card);
+  font-size: 13px;
+  font-weight: 800;
+  text-align: center;
+}

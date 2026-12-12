@@ -1,0 +1,312 @@
+import { buildTestLevelPacks } from '@linguapop/content';
+import { describe, expect, it, vi } from 'vitest';
+import type { PackStore } from '@linguapop/domain';
+import { createMemoryPackStore } from '../composition/adapters/indexeddb-pack-store';
+import { unavailableLevelPackRemote } from '../composition/adapters/supabase-level-pack-remote';
+import { createLocalStore } from '../composition/adapters/local-store';
+import { memoria, paquetesFingidos } from '../test/helpers';
+import { createConnectivityStore, type ConnectivityWindow } from './connectivity-store';
+import { createCurriculumFlagStore } from './curriculum-flag-store';
+import { OPEN_LEVELS, createLevelPacksStore, startLevelPacks } from './level-packs-store';
+
+const [A1] = buildTestLevelPacks();
+const a1 = (version: number) => ({ version, content: A1 });
+
+function armar({
+  guardado,
+  publicados = { A1: a1(1) },
+  saveData = false,
+}: {
+  guardado?: { version: number; content: unknown };
+  publicados?: Parameters<typeof paquetesFingidos>[0];
+  saveData?: boolean;
+} = {}) {
+  const packs = createMemoryPackStore();
+  if (guardado) void packs.put('A1', guardado);
+  const servidor = paquetesFingidos(publicados);
+  const persist = vi.fn(async () => true);
+  const log = vi.fn();
+  const store = createLevelPacksStore({
+    packs,
+    remote: servidor.remoto,
+    persist,
+    saveData: () => saveData,
+    log,
+  });
+  const abrir = async () => {
+    await store.getState().load();
+    await store.getState().refresh();
+  };
+  return { packs, servidor, persist, log, store, abrir };
+}
+
+describe('paquetes de los niveles abiertos', () => {
+  it('hoy el único nivel abierto es A1; los demás están cerrados y no se bajan', async () => {
+    expect(OPEN_LEVELS).toEqual(['A1']);
+    const { store, servidor, abrir } = armar({ publicados: { A1: a1(1), A2: a1(2) } });
+    expect(store.getState().status).toEqual({
+      A1: 'missing',
+      A2: 'locked',
+      B1: 'locked',
+      B2: 'locked',
+      C1: 'locked',
+      C2: 'locked',
+    });
+    await abrir();
+    expect(servidor.descargas).toEqual(['A1']);
+    expect(store.getState().status.A2).toBe('locked');
+  });
+
+  it('primera vez: baja A1, lo guarda y pide almacenamiento persistente una vez', async () => {
+    const { store, packs, persist, abrir } = armar();
+    const vistos: string[] = [];
+    store.subscribe((s) => vistos.push(s.status.A1));
+    await abrir();
+    expect(vistos).toContain('downloading');
+    expect(store.getState().status.A1).toBe('ready');
+    expect(store.getState().versions.A1).toBe(1);
+    expect(await packs.get('A1')).toEqual(a1(1));
+    await store.getState().load();
+    expect(persist).toHaveBeenCalledTimes(1);
+  });
+
+  it('ya guardado y sin versión nueva: listo sin bajar el contenido', async () => {
+    const { store, servidor, abrir } = armar({ guardado: a1(1) });
+    await abrir();
+    expect(store.getState().status.A1).toBe('ready');
+    expect(servidor.versiones).toBe(1);
+    expect(servidor.descargas).toEqual([]);
+  });
+
+  it('versión nueva: baja la nueva y la reemplaza', async () => {
+    const { store, packs, abrir } = armar({ guardado: a1(1), publicados: { A1: a1(3) } });
+    const vistos: string[] = [];
+    store.subscribe((s) => vistos.push(s.status.A1));
+    await abrir();
+    expect(vistos).not.toContain('downloading'); // lo guardado sigue listo mientras se actualiza
+    expect(await packs.get('A1')).toEqual(a1(3));
+    expect(store.getState().versions.A1).toBe(3);
+  });
+
+  it('borrado por el sistema: vuelve a bajarlo', async () => {
+    const packs = createMemoryPackStore();
+    const servidor = paquetesFingidos({ A1: a1(1) });
+    const crear = (p: PackStore) =>
+      createLevelPacksStore({ packs: p, remote: servidor.remoto, persist: async () => true });
+    const antes = crear(packs);
+    await antes.getState().load();
+    await antes.getState().refresh();
+    expect(servidor.descargas).toEqual(['A1']);
+    // Otra apertura con IndexedDB vacía.
+    const despues = crear(createMemoryPackStore());
+    await despues.getState().load();
+    expect(despues.getState().status.A1).toBe('missing');
+    await despues.getState().refresh();
+    expect(servidor.descargas).toEqual(['A1', 'A1']);
+    expect(despues.getState().status.A1).toBe('ready');
+  });
+
+  it('sin red con paquete: A1 sigue listo y no se toca lo guardado', async () => {
+    const { store, packs, abrir } = armar({ guardado: a1(1), publicados: 'sin-red' });
+    await abrir();
+    expect(store.getState().status.A1).toBe('ready');
+    expect(await packs.get('A1')).toEqual(a1(1));
+  });
+
+  it('sin red sin paquete: sigue sin descargar', async () => {
+    const { store, abrir } = armar({ publicados: 'sin-red' });
+    await abrir();
+    expect(store.getState().status.A1).toBe('missing');
+    await store.getState().download('A1');
+    expect(store.getState().status.A1).toBe('missing');
+  });
+
+  it('paquete inválido: no se escribe; sin nada guardado queda en error', async () => {
+    const roto = { version: 2, content: { ...A1, schemaVersion: 1 } };
+    const sinNada = armar({ publicados: { A1: roto } });
+    await sinNada.abrir();
+    expect(sinNada.store.getState().status.A1).toBe('error');
+    expect(await sinNada.packs.get('A1')).toBeNull();
+    expect(sinNada.log).toHaveBeenCalledWith(expect.stringContaining('A1 v2 descartado'));
+
+    const conGuardado = armar({ guardado: a1(1), publicados: { A1: roto } });
+    await conGuardado.abrir();
+    expect(conGuardado.store.getState().status.A1).toBe('ready');
+    expect(await conGuardado.packs.get('A1')).toEqual(a1(1));
+  });
+
+  it('un paquete de otro nivel tampoco se guarda', async () => {
+    const [, A2] = buildTestLevelPacks();
+    const { store, packs, abrir } = armar({ publicados: { A1: { version: 2, content: A2 } } });
+    await abrir();
+    expect(store.getState().status.A1).toBe('error');
+    expect(await packs.get('A1')).toBeNull();
+  });
+
+  it('lo guardado que ya no valida cuenta como faltante y se vuelve a bajar', async () => {
+    const { store, servidor, abrir } = armar({ guardado: { version: 1, content: { roto: true } } });
+    await store.getState().load();
+    expect(store.getState().status.A1).toBe('missing');
+    await abrir();
+    expect(servidor.descargas).toEqual(['A1']);
+    expect(store.getState().status.A1).toBe('ready');
+  });
+
+  it('ahorro de datos: no baja solo; al tocar «Descargar» sí', async () => {
+    const { store, servidor, abrir } = armar({ saveData: true });
+    await abrir();
+    expect(store.getState().status.A1).toBe('missing');
+    expect(servidor.descargas).toEqual([]);
+    await store.getState().download('A1');
+    expect(store.getState().status.A1).toBe('ready');
+  });
+
+  it('ahorro de datos con versión nueva: marca la actualización y «Actualizar» la baja', async () => {
+    const { store, servidor, packs, abrir } = armar({
+      guardado: a1(1),
+      publicados: { A1: a1(3) },
+      saveData: true,
+    });
+    await abrir();
+    expect(store.getState().status.A1).toBe('ready');
+    expect(store.getState().updates.A1).toBe(true);
+    expect(servidor.descargas).toEqual([]);
+    await store.getState().download('A1');
+    expect(await packs.get('A1')).toEqual(a1(3));
+    expect(store.getState().updates.A1).toBe(false);
+  });
+
+  it('un nivel cerrado no se baja ni con el botón', async () => {
+    const { store, servidor } = armar({ publicados: { A2: a1(2) } });
+    await store.getState().download('A2');
+    expect(servidor.descargas).toEqual([]);
+    expect(store.getState().status.A2).toBe('locked');
+  });
+
+  it('dos descargas a la vez del mismo nivel bajan una sola vez', async () => {
+    const { store, servidor } = armar();
+    await Promise.all([store.getState().download('A1'), store.getState().download('A1')]);
+    expect(servidor.descargas).toEqual(['A1']);
+  });
+
+  it('sin servidor no consulta nada', async () => {
+    const store = createLevelPacksStore({
+      packs: createMemoryPackStore(),
+      remote: unavailableLevelPackRemote,
+      persist: async () => true,
+    });
+    await store.getState().refresh();
+    await store.getState().download('A1');
+    expect(store.getState().status.A1).toBe('missing');
+  });
+});
+
+function ventanaFingida(onLine: boolean) {
+  const oyentes = new Map<string, Set<() => void>>();
+  const win: ConnectivityWindow & { emitir(tipo: 'online' | 'offline'): void } = {
+    navigator: { onLine },
+    addEventListener: (tipo, l) => {
+      if (!oyentes.has(tipo)) oyentes.set(tipo, new Set());
+      oyentes.get(tipo)!.add(l);
+    },
+    removeEventListener: (tipo, l) => void oyentes.get(tipo)?.delete(l),
+    emitir: (tipo) => {
+      win.navigator.onLine = tipo === 'online';
+      oyentes.get(tipo)?.forEach((l) => l());
+    },
+  };
+  return win;
+}
+
+describe('arranque detrás del interruptor', () => {
+  const esperar = () => new Promise((r) => setTimeout(r, 0));
+
+  it('apagado no lee ni consulta nada; al encenderse arranca', async () => {
+    let encendido = false;
+    const flag = createCurriculumFlagStore(createLocalStore(memoria().storage), {
+      available: () => true,
+      enabled: async () => encendido,
+    });
+    const servidor = paquetesFingidos({ A1: a1(1) });
+    const get = vi.fn(async () => null);
+    const persist = vi.fn(async () => true);
+    const packs = createLevelPacksStore({
+      packs: { get, put: async () => undefined },
+      remote: servidor.remoto,
+      persist,
+    });
+    startLevelPacks(flag, packs);
+    await flag.getState().refresh();
+    await esperar();
+    expect(get).not.toHaveBeenCalled();
+    expect(persist).not.toHaveBeenCalled();
+    expect(servidor.versiones).toBe(0);
+
+    encendido = true;
+    await flag.getState().refresh();
+    await esperar();
+    await esperar();
+    expect(persist).toHaveBeenCalledTimes(1);
+    expect(servidor.versiones).toBe(1);
+  });
+
+  it('encendido y luego apagado: al volver la red no consulta nada', async () => {
+    let encendido = true;
+    const flag = createCurriculumFlagStore(createLocalStore(memoria().storage), {
+      available: () => true,
+      enabled: async () => encendido,
+    });
+    await flag.getState().refresh();
+    const servidor = paquetesFingidos('sin-red');
+    const get = vi.fn(async () => null);
+    const packs = createLevelPacksStore({
+      packs: { get, put: async () => undefined },
+      remote: servidor.remoto,
+      persist: async () => true,
+    });
+    const win = ventanaFingida(false);
+    const connectivity = createConnectivityStore(win);
+    const parar = startLevelPacks(flag, packs, connectivity);
+    await esperar();
+    await esperar();
+    encendido = false;
+    await flag.getState().refresh();
+    const consultas = servidor.versiones;
+    const lecturas = get.mock.calls.length;
+    servidor.publicados = { A1: a1(1) };
+    win.emitir('online');
+    await esperar();
+    await esperar();
+    expect(servidor.versiones).toBe(consultas);
+    expect(servidor.descargas).toEqual([]);
+    expect(get).toHaveBeenCalledTimes(lecturas);
+    parar();
+    connectivity.stop();
+  });
+
+  it('al volver la conexión vuelve a consultar', async () => {
+    const flag = createCurriculumFlagStore(createLocalStore(memoria().storage), {
+      available: () => true,
+      enabled: async () => true,
+    });
+    await flag.getState().refresh();
+    const servidor = paquetesFingidos('sin-red');
+    const packs = createLevelPacksStore({
+      packs: createMemoryPackStore(),
+      remote: servidor.remoto,
+      persist: async () => true,
+    });
+    const win = ventanaFingida(false);
+    const connectivity = createConnectivityStore(win);
+    const parar = startLevelPacks(flag, packs, connectivity);
+    await esperar();
+    expect(packs.getState().status.A1).toBe('missing');
+    servidor.publicados = { A1: a1(1) };
+    win.emitir('online');
+    await esperar();
+    await esperar();
+    expect(packs.getState().status.A1).toBe('ready');
+    parar();
+    connectivity.stop();
+  });
+});

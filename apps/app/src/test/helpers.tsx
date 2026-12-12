@@ -2,7 +2,12 @@ import { render } from '@testing-library/react';
 import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { createComposition, type CompositionOverrides } from '../composition';
-import type { FeatureFlags } from '@linguapop/domain';
+import type {
+  FeatureFlags,
+  LevelPackRemote,
+  LevelPackSnapshot,
+  PackLevel,
+} from '@linguapop/domain';
 import { AppProvider, createServices, type AppServices } from '../composition/context';
 import { appRoutes } from '../routes';
 
@@ -45,6 +50,30 @@ export function interruptorFingido(encendido: boolean | 'sin-red'): FeatureFlags
     enabled: () =>
       encendido === 'sin-red' ? Promise.reject(new Error('sin red')) : Promise.resolve(encendido),
   };
+}
+
+/**
+ * Un servidor de paquetes por nivel fingido: publica lo que haya en `publicados` (se puede cambiar
+ * después) o falla como sin red. Cuenta las consultas de versión y las descargas.
+ */
+export function paquetesFingidos(
+  publicados: Partial<Record<PackLevel, LevelPackSnapshot>> | 'sin-red' = {},
+) {
+  const estado = { publicados, versiones: 0, descargas: [] as PackLevel[] };
+  const remoto: LevelPackRemote = {
+    available: () => true,
+    latestVersion: async (level) => {
+      estado.versiones++;
+      if (estado.publicados === 'sin-red') throw new Error('sin red');
+      return estado.publicados[level]?.version ?? null;
+    },
+    latest: async (level) => {
+      if (estado.publicados === 'sin-red') throw new Error('sin red');
+      estado.descargas.push(level);
+      return estado.publicados[level] ?? null;
+    },
+  };
+  return Object.assign(estado, { remoto });
 }
 
 export async function crearServicios(overrides: CompositionOverrides = {}): Promise<AppServices> {
