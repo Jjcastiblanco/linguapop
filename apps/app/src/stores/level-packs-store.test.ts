@@ -7,7 +7,8 @@ import { createLocalStore } from '../composition/adapters/local-store';
 import { memoria, paquetesFingidos } from '../test/helpers';
 import { createConnectivityStore, type ConnectivityWindow } from './connectivity-store';
 import { createCurriculumFlagStore } from './curriculum-flag-store';
-import { OPEN_LEVELS, createLevelPacksStore, startLevelPacks } from './level-packs-store';
+import { createStore } from 'zustand/vanilla';
+import { createLevelPacksStore, startLevelPacks } from './level-packs-store';
 
 const [A1] = buildTestLevelPacks();
 const a1 = (version: number) => ({ version, content: A1 });
@@ -41,8 +42,7 @@ function armar({
 }
 
 describe('paquetes de los niveles abiertos', () => {
-  it('hoy el único nivel abierto es A1; los demás están cerrados y no se bajan', async () => {
-    expect(OPEN_LEVELS).toEqual(['A1']);
+  it('sin niveles aprobados el único nivel abierto es A1; los demás están cerrados y no se bajan', async () => {
     const { store, servidor, abrir } = armar({ publicados: { A1: a1(1), A2: a1(2) } });
     expect(store.getState().status).toEqual({
       A1: 'missing',
@@ -233,6 +233,24 @@ describe('paquetes de los niveles abiertos', () => {
     expect(store.getState().status.A2).toBe('locked');
   });
 
+  it('setLevels abre los niveles nuevos (cerrado → faltante) y cierra los que dejan de estar', async () => {
+    const [, A2] = buildTestLevelPacks();
+    const { store, servidor, abrir } = armar({
+      publicados: { A1: a1(1), A2: { version: 2, content: A2 } },
+    });
+    await abrir();
+    expect(store.getState().setLevels(['A1', 'A2'])).toBe(true);
+    expect(store.getState().status.A2).toBe('missing');
+    expect(store.getState().status.A1).toBe('ready');
+    expect(store.getState().setLevels(['A2', 'A1'])).toBe(false);
+    await store.getState().refresh();
+    expect(servidor.descargas).toEqual(['A1', 'A2']);
+    expect(store.getState().status.A2).toBe('ready');
+    expect(store.getState().setLevels(['A1'])).toBe(true);
+    expect(store.getState().status.A2).toBe('locked');
+    expect(store.getState().packs.A2).toBeUndefined();
+  });
+
   it('dos descargas a la vez del mismo nivel bajan una sola vez', async () => {
     const { store, servidor } = armar();
     await Promise.all([store.getState().download('A1'), store.getState().download('A1')]);
@@ -332,6 +350,115 @@ describe('arranque detrás del interruptor', () => {
     expect(get).toHaveBeenCalledTimes(lecturas);
     parar();
     connectivity.stop();
+  });
+
+  it('sigue al progreso: con A1 aprobado baja A1 y A2; apagado no baja nada', async () => {
+    const [, A2] = buildTestLevelPacks();
+    let encendido = false;
+    const flag = createCurriculumFlagStore(createLocalStore(memoria().storage), {
+      available: () => true,
+      enabled: async () => encendido,
+    });
+    await flag.getState().refresh();
+    const servidor = paquetesFingidos({ A1: a1(1), A2: { version: 2, content: A2 } });
+    const packs = createLevelPacksStore({
+      packs: createMemoryPackStore(),
+      remote: servidor.remoto,
+      persist: async () => true,
+    });
+    const progreso = createStore<{ progress: { levelsPassed: ('A1' | 'A2')[] } }>(() => ({
+      progress: { levelsPassed: [] },
+    }));
+    const parar = startLevelPacks(flag, packs, undefined, progreso);
+    progreso.setState({ progress: { levelsPassed: ['A1'] } });
+    await esperar();
+    expect(packs.getState().status.A2).toBe('missing');
+    expect(servidor.versiones).toBe(0);
+
+    encendido = true;
+    await flag.getState().refresh();
+    await esperar();
+    await esperar();
+    await esperar();
+    expect(servidor.descargas.sort()).toEqual(['A1', 'A2']);
+    expect(packs.getState().status.A2).toBe('ready');
+
+    // Borrar el progreso vuelve a cerrar A2.
+    progreso.setState({ progress: { levelsPassed: [] } });
+    expect(packs.getState().status.A2).toBe('locked');
+    parar();
+  });
+
+  it('un nivel aprobado después de arrancar se baja sin esperar', async () => {
+    const [, A2] = buildTestLevelPacks();
+    const flag = createCurriculumFlagStore(createLocalStore(memoria().storage), {
+      available: () => true,
+      enabled: async () => true,
+    });
+    await flag.getState().refresh();
+    const servidor = paquetesFingidos({ A1: a1(1), A2: { version: 2, content: A2 } });
+    const packs = createLevelPacksStore({
+      packs: createMemoryPackStore(),
+      remote: servidor.remoto,
+      persist: async () => true,
+    });
+    const progreso = createStore<{ progress: { levelsPassed: 'A1'[] } }>(() => ({
+      progress: { levelsPassed: [] },
+    }));
+    const parar = startLevelPacks(flag, packs, undefined, progreso);
+    await esperar();
+    await esperar();
+    expect(servidor.descargas).toEqual(['A1']);
+    progreso.setState({ progress: { levelsPassed: ['A1'] } });
+    await esperar();
+    await esperar();
+    await esperar();
+    expect(servidor.descargas).toEqual(['A1', 'A2']);
+    expect(packs.getState().status.A2).toBe('ready');
+    parar();
+  });
+
+  it('interruptor primero y progreso después: `loaded` no llega antes de leer A2 guardado', async () => {
+    const [, A2] = buildTestLevelPacks();
+    const flag = createCurriculumFlagStore(createLocalStore(memoria().storage), {
+      available: () => true,
+      enabled: async () => true,
+    });
+    await flag.getState().refresh();
+    const guardados = createMemoryPackStore();
+    await guardados.put('A1', a1(1));
+    await guardados.put('A2', { version: 2, content: A2 });
+    let soltar!: () => void;
+    const puerta = new Promise<void>((r) => (soltar = r));
+    let soltarA2!: () => void;
+    const puertaA2 = new Promise<void>((r) => (soltarA2 = r));
+    const packs = createLevelPacksStore({
+      packs: {
+        // A2 se lee más despacio que A1: la primera lectura (solo A1) termina antes.
+        get: async (l) => (await (l === 'A2' ? puertaA2 : puerta), guardados.get(l)),
+        put: guardados.put,
+      },
+      remote: paquetesFingidos('sin-red').remoto,
+      persist: async () => true,
+    });
+    const vistos: string[] = [];
+    packs.subscribe((s) => vistos.push(`${s.loaded}:${s.status.A2}`));
+    const progreso = createStore<{ progress: { levelsPassed: 'A1'[] } }>(() => ({
+      progress: { levelsPassed: [] },
+    }));
+    const parar = startLevelPacks(flag, packs, undefined, progreso);
+    // La lectura de A1 sigue en curso cuando llega el progreso con A1 aprobado.
+    progreso.setState({ progress: { levelsPassed: ['A1'] } });
+    soltar();
+    await esperar();
+    await esperar();
+    soltarA2();
+    await esperar();
+    await esperar();
+    expect(packs.getState().loaded).toBe(true);
+    expect(packs.getState().status.A2).toBe('ready');
+    expect(vistos).not.toContain('true:missing');
+    parar();
   });
 
   it('al volver la conexión vuelve a consultar', async () => {

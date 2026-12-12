@@ -3,8 +3,9 @@
 -- `insert_server_event`. Cambiar el correo (dos veces: `v_correo` y el select final).
 --
 -- Inserta `server.level_passed@1` con {"level": "A1"} para esa cuenta y muestra sus eventos del
--- servidor. Correrlo dos veces inserta dos eventos (cada vez con un id nuevo). La app de hoy los
--- ignora al bajar (`parseKnownEvents`), así que debe seguir sincronizando sin errores.
+-- servidor. Correrlo dos veces inserta dos eventos (cada vez con un id nuevo), que la app cuenta
+-- como uno. La app los pliega al bajarlos (motor de niveles, historia 6): con el interruptor
+-- encendido, A1 se ve alcanzado con insignia y A2 queda abierto como TU NIVEL.
 --
 -- Líneas cortas y sin textos JSON entre comillas: al pegar, un salto de línea dentro de un texto
 -- rompía el guion («Character with value 0x0a must be escaped»).

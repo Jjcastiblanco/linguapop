@@ -201,3 +201,18 @@
     opacity: 0.5;
   }
 }
+
+/* Insignia de nivel alcanzado (DESIGN.md): el dorado es solo para examen y nivel alcanzado. */
+.badge {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  margin-left: auto;
+  border-radius: 9999px;
+  background: var(--gold);
+  box-shadow: 0 4px 0 var(--gold-d);
+  font-size: 22px;
+}

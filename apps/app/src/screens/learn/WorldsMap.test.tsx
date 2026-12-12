@@ -14,22 +14,35 @@ import {
   renderApp,
 } from '../../test/helpers';
 
-const [A1] = buildTestLevelPacks();
+const [A1, A2] = buildTestLevelPacks();
+
+/** `server.level_passed@1` ya traído del servidor y guardado en el dispositivo. */
+const aprobado = (level: string, id = '00000000-0000-4000-8000-00000000a001') => ({
+  id,
+  type: 'server.level_passed@1',
+  occurredAt: '2026-10-26T12:00:00.000Z',
+  contentVersion: 0,
+  payload: { level },
+});
 
 async function abrir({
   encendido = true,
   publicados = { A1: { version: 1, content: A1 } },
   guardado,
+  eventos = [],
 }: {
   encendido?: boolean;
   publicados?: Partial<Record<PackLevel, LevelPackSnapshot>> | 'sin-red';
   guardado?: LevelPackSnapshot;
+  eventos?: unknown[];
 } = {}) {
   const servidor = paquetesFingidos(publicados);
   const packStore = createMemoryPackStore();
   if (guardado) await packStore.put('A1', guardado);
+  const mem = memoria();
+  if (eventos.length > 0) mem.data.set('linguapop:events:v1', JSON.stringify(eventos));
   const services = await crearServicios({
-    storage: memoria().storage,
+    storage: mem.storage,
     clock: relojFalso(),
     featureFlags: interruptorFingido(encendido),
     levelPackRemote: servidor.remoto,
@@ -65,8 +78,9 @@ describe('mapa de mundos con paquetes por nivel', () => {
     const a2 = within(screen.getByTestId('world-A2'));
     expect(a2.getByText(/Aprueba A1 o haz la prueba de ubicación/)).toBeInTheDocument();
     expect(a2.getByText('🔒')).toBeInTheDocument();
+    // Todo mundo cerrado pide aprobar TU NIVEL.
     expect(
-      within(screen.getByTestId('world-C2')).getByText(/Aprueba C1 o haz la prueba de ubicación/),
+      within(screen.getByTestId('world-C2')).getByText(/Aprueba A1 o haz la prueba de ubicación/),
     ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Descargar/ })).toBeNull();
   });
@@ -185,5 +199,73 @@ describe('mapa de mundos con paquetes por nivel', () => {
     expect(screen.queryByTestId('worlds-map')).toBeNull();
     expect(servidor.versiones).toBe(0);
     expect(servidor.descargas).toEqual([]);
+  });
+});
+
+describe('nivel alcanzado y TU NIVEL', () => {
+  const ambos = {
+    A1: { version: 1, content: A1 },
+    A2: { version: 2, content: A2 },
+  } as Partial<Record<PackLevel, LevelPackSnapshot>>;
+
+  it('sin niveles aprobados, A1 es TU NIVEL y no hay insignias', async () => {
+    await abrir();
+    const a1 = within(screen.getByTestId('world-A1'));
+    await waitFor(() => expect(a1.getByText('Listo para usar sin conexión')).toBeInTheDocument());
+    expect(a1.getByText('Mundo 1 · Tu nivel')).toBeInTheDocument();
+    expect(screen.getByTestId('world-A1')).toHaveAttribute('data-view', 'current');
+    expect(screen.queryByRole('img', { name: /Insignia/ })).toBeNull();
+    expect(screen.queryByText('Nivel alcanzado')).toBeNull();
+  });
+
+  it('con A1 aprobado: A1 alcanzado con insignia y sin enlace; A2 TU NIVEL se baja y se abre', async () => {
+    const { servidor } = await abrir({ publicados: ambos, eventos: [aprobado('A1')] });
+    const a1 = within(screen.getByTestId('world-A1'));
+    expect(a1.getByText('Nivel alcanzado')).toBeInTheDocument();
+    expect(a1.getByRole('img', { name: 'Insignia A1' })).toHaveTextContent('🏅');
+    expect(a1.queryByRole('link')).toBeNull();
+    expect(screen.getByTestId('world-A1')).toHaveAttribute('data-view', 'reached');
+
+    const a2 = within(screen.getByTestId('world-A2'));
+    const tarjeta = await a2.findByRole('link', { name: /Continuar/ });
+    expect(tarjeta).toHaveTextContent('Mundo 2 · Tu nivel');
+    expect(tarjeta).toHaveTextContent('Tu camino de A2');
+    expect(tarjeta).toHaveAttribute('href', '/mundo/A2');
+    // Los aprobados también se bajan, para entrar con «Ir a un nivel anterior» sin red.
+    await waitFor(() => expect([...servidor.descargas].sort()).toEqual(['A1', 'A2']));
+    expect(
+      within(screen.getByTestId('world-B1')).getByText(/Aprueba A2 o haz la prueba de ubicación/),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('world-B1')).toHaveAttribute('data-view', 'locked');
+    for (const level of ['B2', 'C1', 'C2']) {
+      expect(
+        within(screen.getByTestId(`world-${level}`)).getByText(
+          /Aprueba A2 o haz la prueba de ubicación/,
+        ),
+      ).toBeInTheDocument();
+    }
+  });
+
+  it('dos eventos de A1 aprobado valen como uno', async () => {
+    await abrir({
+      publicados: ambos,
+      eventos: [aprobado('A1'), aprobado('A1', '00000000-0000-4000-8000-00000000a002')],
+    });
+    expect(screen.getAllByRole('img', { name: /Insignia/ })).toHaveLength(1);
+    expect(screen.getByTestId('world-A2')).toHaveAttribute('data-view', 'current');
+  });
+
+  it('un nivel inválido se ignora: todo sigue como sin niveles aprobados', async () => {
+    await abrir({ eventos: [aprobado('Z9')] });
+    expect(screen.getByTestId('world-A1')).toHaveAttribute('data-view', 'current');
+    expect(screen.getByTestId('world-A2')).toHaveAttribute('data-view', 'locked');
+  });
+
+  it('con A1 aprobado y sin red: A1 alcanzado y A2 sin descargar, cada uno con su botón', async () => {
+    await abrir({ publicados: 'sin-red', eventos: [aprobado('A1')] });
+    expect(await screen.findByRole('button', { name: 'Descargar A2' })).toBeInTheDocument();
+    const a1 = within(screen.getByTestId('world-A1'));
+    expect(a1.getByText('Nivel alcanzado')).toBeInTheDocument();
+    expect(a1.getByRole('button', { name: 'Descargar A1' })).toBeInTheDocument();
   });
 });

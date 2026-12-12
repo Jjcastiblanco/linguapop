@@ -1,12 +1,15 @@
 import { LEVELS, LevelPackSchema, type Level, type LevelPack } from '@linguapop/content';
-import type { LevelPackRemote, PackStore } from '@linguapop/domain';
+import {
+  downloadLevels,
+  initialProgress,
+  type LevelPackRemote,
+  type PackStore,
+  type ProgressState,
+} from '@linguapop/domain';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 
-/**
- * Niveles abiertos para la persona. Provisional: hasta que el servidor los derive, solo A1. Vive
- * solo aquí para que esa derivación lo reemplace sin tocar el resto del almacén.
- */
-export const OPEN_LEVELS: readonly Level[] = ['A1'];
+/** Niveles que se bajan sin niveles aprobados: solo TU NIVEL, A1. */
+const INITIAL_LEVELS: readonly Level[] = downloadLevels(initialProgress());
 
 /**
  * Estado del paquete de un nivel: cerrado (no se baja), abierto sin paquete, bajando, guardado y
@@ -33,6 +36,12 @@ export type LevelPacksState = {
   refresh: () => Promise<void>;
   /** Baja ya el paquete de un nivel abierto (botón «Descargar»). Nunca lanza. */
   download: (level: Level) => Promise<void>;
+  /**
+   * Cambia los niveles que se bajan (aprobados y TU NIVEL): un nivel que se abre pasa de cerrado a
+   * faltante y uno que deja de estar abierto se cierra. Si se abre alguno, `loaded` vuelve a falso
+   * hasta el siguiente `load`. No lee ni baja nada; devuelve si algo cambió.
+   */
+  setLevels: (levels: readonly Level[]) => boolean;
 };
 
 export type LevelPacksStore = StoreApi<LevelPacksState>;
@@ -40,6 +49,7 @@ export type LevelPacksStore = StoreApi<LevelPacksState>;
 export type LevelPacksOptions = {
   packs: PackStore;
   remote: LevelPackRemote;
+  /** Niveles que se bajan al empezar; luego los cambia `setLevels`. */
   openLevels?: readonly Level[];
   /** Pide al navegador que no borre lo guardado (`navigator.storage.persist`). */
   persist?: () => Promise<boolean>;
@@ -81,13 +91,14 @@ function validPack(level: Level, content: unknown): LevelPack | null {
 export function createLevelPacksStore({
   packs,
   remote,
-  openLevels = OPEN_LEVELS,
+  openLevels: initialLevels = INITIAL_LEVELS,
   persist = browserPersist,
   saveData = browserSaveData,
   log = (m) => console.warn(m),
 }: LevelPacksOptions): LevelPacksStore {
   let persistAsked = false;
   const inFlight = new Map<Level, Promise<void>>();
+  let openLevels: readonly Level[] = [...initialLevels];
 
   return createStore<LevelPacksState>((set, get) => {
     /**
@@ -180,14 +191,21 @@ export function createLevelPacksStore({
           persistAsked = true;
           void persist().catch(() => false);
         }
-        await Promise.all(
-          openLevels.map(async (level) => {
-            const saved = await stored(level);
-            if (saved !== null && get().status[level] !== 'ready') {
-              setStatus(level, 'ready', saved);
-            }
-          }),
-        );
+        // Si `setLevels` abre niveles mientras se lee, se leen también antes de marcar `loaded`.
+        const read = new Set<Level>();
+        for (;;) {
+          const batch = openLevels.filter((l) => !read.has(l));
+          if (batch.length === 0) break;
+          batch.forEach((l) => read.add(l));
+          await Promise.all(
+            batch.map(async (level) => {
+              const saved = await stored(level);
+              if (saved !== null && get().status[level] !== 'ready') {
+                setStatus(level, 'ready', saved);
+              }
+            }),
+          );
+        }
         if (!get().loaded) set({ loaded: true });
       },
 
@@ -230,13 +248,31 @@ export function createLevelPacksStore({
         if (!openLevels.includes(level) || !remote.available()) return;
         await once(level, async () => fetchAndSave(level, await stored(level)));
       },
+
+      setLevels(levels) {
+        const next = LEVELS.filter((l) => levels.includes(l));
+        if (next.length === openLevels.length && next.every((l, i) => openLevels[i] === l)) {
+          return false;
+        }
+        const opened = next.some((l) => !openLevels.includes(l));
+        openLevels = next;
+        for (const level of LEVELS) {
+          const status = get().status[level];
+          if (next.includes(level) && status === 'locked') setStatus(level, 'missing');
+          else if (!next.includes(level) && status !== 'locked') setStatus(level, 'locked');
+        }
+        // Un nivel recién abierto puede estar guardado: hasta volver a leer, no se sabe.
+        if (opened) set({ loaded: false });
+        return true;
+      },
     };
   });
 }
 
 /**
  * Baja los paquetes solo con el interruptor encendido (AD-23), también si se enciende después, y
- * vuelve a intentarlo al recuperar la conexión. Devuelve cómo parar.
+ * vuelve a intentarlo al recuperar la conexión. Con el progreso, los niveles que se bajan siguen a
+ * los aprobados (`server.level_passed@1`) y TU NIVEL. Devuelve cómo parar.
  */
 export function startLevelPacks(
   flag: {
@@ -248,19 +284,37 @@ export function startLevelPacks(
     getState(): { online: boolean };
     subscribe(l: (s: { online: boolean }) => void): () => void;
   },
+  progress?: {
+    getState(): { progress: Pick<ProgressState, 'levelsPassed'> };
+    subscribe(l: (s: { progress: Pick<ProgressState, 'levelsPassed'> }) => void): () => void;
+  },
 ): () => void {
   let started = false;
-  const start = () => {
-    if (started || !flag.getState().enabled) return;
-    started = true;
+  const kick = () =>
     void packs
       .getState()
       .load()
       .then(() => packs.getState().refresh())
       .catch(() => undefined);
+  const follow = (state: { progress: Pick<ProgressState, 'levelsPassed'> }) => {
+    const changed = packs.getState().setLevels(downloadLevels(state.progress));
+    // Un nivel recién abierto se lee de lo guardado y se baja, solo si ya arrancó con el interruptor.
+    if (changed && started && flag.getState().enabled) kick();
+  };
+  if (progress) follow(progress.getState());
+  const start = () => {
+    if (!flag.getState().enabled) return;
+    if (!started) {
+      started = true;
+      kick();
+    } else if (!packs.getState().loaded) {
+      // Se abrió un nivel con el interruptor apagado: al encenderse se lee y se baja.
+      kick();
+    }
   };
   start();
   const stops = [flag.subscribe(start)];
+  if (progress) stops.push(progress.subscribe(follow));
   if (connectivity) {
     let wasOnline = connectivity.getState().online;
     stops.push(

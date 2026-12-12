@@ -922,3 +922,32 @@ describe('preguntas de lectura en el pliegue', () => {
     expect(s.hearts).toBe(MAX_HEARTS);
   });
 });
+
+describe('nivel aprobado (server.level_passed@1)', () => {
+  it('sin eventos del servidor no hay niveles aprobados', () => {
+    expect(foldEvents([], ctx).levelsPassed).toEqual([]);
+  });
+
+  it('agrega el nivel una vez, en el orden de los niveles', () => {
+    const b1 = evento('server.level_passed@1', { level: 'B1' }, '2026-10-27T10:00:00.000Z');
+    const a1 = evento('server.level_passed@1', { level: 'A1' }, '2026-10-27T11:00:00.000Z');
+    const otraVezA1 = evento('server.level_passed@1', { level: 'A1' }, '2026-10-27T12:00:00.000Z');
+    expect(foldEvents([b1, a1, otraVezA1], ctx).levelsPassed).toEqual(['A1', 'B1']);
+  });
+
+  it('un nivel repetido no cambia el estado', () => {
+    const a1 = evento('server.level_passed@1', { level: 'A1' });
+    const una = foldEvents([a1], ctx);
+    expect(applyEvent(una, { ...a1, id: '00000000-0000-4000-8000-0000000000c9' }, ctx)).toBe(una);
+  });
+
+  it('un nivel inválido se ignora como evento desconocido', () => {
+    const valido = evento('server.level_passed@1', { level: 'A1' });
+    const invalido = {
+      ...valido,
+      id: '00000000-0000-4000-8000-0000000000c8',
+      payload: { level: 'Z9' },
+    };
+    expect(parseKnownEvents([invalido])).toEqual([]);
+  });
+});

@@ -78,7 +78,8 @@ export function createServices(composition: Composition): AppServices {
     remote: composition.levelPackRemote,
   });
   // Con el interruptor apagado no se lee ni se baja nada; si se enciende después, arranca entonces.
-  startLevelPacks(curriculumFlag, levelPacks, connectivity);
+  // Los niveles que se bajan siguen al progreso: los aprobados y TU NIVEL.
+  startLevelPacks(curriculumFlag, levelPacks, connectivity, progress);
   return {
     composition,
     progress,

@@ -1,3 +1,4 @@
+import { LEVELS } from '@linguapop/content';
 import { z } from 'zod';
 
 const Id = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
@@ -93,6 +94,10 @@ const Payloads = {
     /** Logros desbloqueados y cuándo (fecha ISO). */
     achievements: z.record(Id, z.string()),
   }),
+  /** Nivel aprobado: solo lo escribe el servidor (AD-21); la app nunca lo sube. */
+  'server.level_passed': z.object({
+    level: z.enum(LEVELS),
+  }),
 } as const;
 
 /** Sobre común de todo evento: el tipo lleva su versión (`nombre@1`). */
@@ -115,6 +120,7 @@ export const ProgressEventSchema = z.discriminatedUnion('type', [
   envelope('settings_changed'),
   envelope('purchase'),
   envelope('legacy_imported'),
+  envelope('server.level_passed'),
 ]);
 
 export type ProgressEvent = z.infer<typeof ProgressEventSchema>;

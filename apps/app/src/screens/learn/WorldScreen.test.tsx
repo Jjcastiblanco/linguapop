@@ -14,7 +14,16 @@ import {
   renderApp,
 } from '../../test/helpers';
 
-const [A1] = buildTestLevelPacks();
+const [A1, A2] = buildTestLevelPacks();
+
+/** `server.level_passed@1` ya traído del servidor y guardado en el dispositivo. */
+const aprobado = (level: string) => ({
+  id: '00000000-0000-4000-8000-00000000a001',
+  type: 'server.level_passed@1',
+  occurredAt: '2026-10-26T12:00:00.000Z',
+  contentVersion: 0,
+  payload: { level },
+});
 
 async function abrir(
   ruta: string,
@@ -22,16 +31,20 @@ async function abrir(
     encendido = true,
     publicados = { A1: { version: 1, content: A1 } },
     guardado,
+    eventos = [],
   }: {
     encendido?: boolean;
     publicados?: Partial<Record<PackLevel, LevelPackSnapshot>> | 'sin-red';
     guardado?: LevelPackSnapshot;
+    eventos?: unknown[];
   } = {},
 ) {
   const packStore = createMemoryPackStore();
   if (guardado) await packStore.put('A1', guardado);
+  const mem = memoria();
+  if (eventos.length > 0) mem.data.set('linguapop:events:v1', JSON.stringify(eventos));
   const services = await crearServicios({
-    storage: memoria().storage,
+    storage: mem.storage,
     clock: relojFalso(),
     featureFlags: interruptorFingido(encendido),
     levelPackRemote: paquetesFingidos(publicados).remoto,
@@ -135,5 +148,59 @@ describe('mundo de un nivel', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/aprender'));
     expect(screen.queryByTestId('worlds-map')).toBeNull();
     expect(document.querySelectorAll('[data-testid^="unit-"]')).toHaveLength(5);
+  });
+});
+
+describe('ir a un nivel anterior', () => {
+  const ambos = {
+    A1: { version: 1, content: A1 },
+    A2: { version: 2, content: A2 },
+  } as Partial<Record<PackLevel, LevelPackSnapshot>>;
+
+  it('sin niveles aprobados, el mundo A1 no ofrece bajar', async () => {
+    await abrir('/mundo/A1', { publicados: 'sin-red', guardado: { version: 1, content: A1 } });
+    expect(await screen.findByTestId('world-screen-A1')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Ir a un nivel anterior' })).toBeNull();
+  });
+
+  it('desde A2, «Ir a un nivel anterior» abre A1; se juega y TU NIVEL no cambia', async () => {
+    const { router, services } = await abrir('/aprender', {
+      publicados: ambos,
+      eventos: [aprobado('A1')],
+    });
+    // El aprobado se baja junto con TU NIVEL.
+    await waitFor(() => expect(services.levelPacks.getState().status.A1).toBe('ready'));
+    const a2 = within(screen.getByTestId('world-A2'));
+    await userEvent.click(await a2.findByRole('link', { name: /Continuar/ }));
+    const cabecera = within(await screen.findByRole('region', { name: 'Mundo 2 · A2' }));
+    const antes = services.progress.getState().events.length;
+    await userEvent.click(cabecera.getByRole('link', { name: 'Ir a un nivel anterior' }));
+    expect(router.state.location.pathname).toBe('/mundo/A1');
+    expect(await screen.findByTestId('world-screen-A1')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Ir a un nivel anterior' })).toBeNull();
+    // No guarda nada ni cambia TU NIVEL.
+    expect(services.progress.getState().events).toHaveLength(antes);
+    expect(services.progress.getState().progress.levelsPassed).toEqual(['A1']);
+    // Sus lecciones se juegan con las mismas reglas.
+    const primera = A1!.units[0]!.lessons[0]!;
+    expect(screen.getByTestId(`node-${primera.id}`)).toHaveAttribute('data-status', 'current');
+    await userEvent.click(screen.getByTestId(`node-${primera.id}`));
+    expect(router.state.location.pathname).toBe(
+      `/mundo/A1/leccion/${A1!.units[0]!.id}/${primera.id}`,
+    );
+  });
+
+  it('con A1 aprobado, A1 se abre aunque su paquete solo esté guardado (sin red)', async () => {
+    await abrir('/mundo/A1', {
+      publicados: 'sin-red',
+      guardado: { version: 1, content: A1 },
+      eventos: [aprobado('A1')],
+    });
+    expect(await screen.findByTestId('world-screen-A1')).toBeInTheDocument();
+  });
+
+  it('una URL a un nivel cerrado redirige al mapa', async () => {
+    const { router } = await abrir('/mundo/B2', { publicados: ambos, eventos: [aprobado('A1')] });
+    await waitFor(() => expect(router.state.location.pathname).toBe('/aprender'));
   });
 });

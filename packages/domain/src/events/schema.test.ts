@@ -54,6 +54,7 @@ const validos = {
     words: {},
     achievements: {},
   },
+  'server.level_passed@1': { level: 'A1' },
 } as const;
 
 const evento = (type: string, payload: unknown, extra: Record<string, unknown> = {}) => ({
@@ -64,9 +65,19 @@ const evento = (type: string, payload: unknown, extra: Record<string, unknown> =
 });
 
 describe('catálogo de eventos', () => {
-  it('declara siete eventos, todos con versión 1', () => {
+  it('declara ocho eventos, todos con versión 1', () => {
     expect([...EVENT_TYPES].sort()).toEqual(Object.keys(validos).sort());
     for (const t of EVENT_TYPES) expect(t.endsWith('@1')).toBe(true);
+  });
+
+  it('server.level_passed@1 solo acepta un nivel de A1 a C2', () => {
+    expect(
+      ProgressEventSchema.safeParse(evento('server.level_passed@1', { level: 'C2' })).success,
+    ).toBe(true);
+    expect(
+      ProgressEventSchema.safeParse(evento('server.level_passed@1', { level: 'Z9' })).success,
+    ).toBe(false);
+    expect(ProgressEventSchema.safeParse(evento('server.level_passed@1', {})).success).toBe(false);
   });
 
   it.each(Object.entries(validos))('acepta un evento válido: %s', (type, payload) => {

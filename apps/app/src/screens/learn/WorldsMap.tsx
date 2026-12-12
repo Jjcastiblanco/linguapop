@@ -1,7 +1,7 @@
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { LEVELS, type Level } from '@linguapop/content';
 import { Link } from 'react-router';
-import { learningPath } from '@linguapop/domain';
+import { currentLevel, learningPath, levelView } from '@linguapop/domain';
 import { useLevelPacks, useProgress, useServices } from '../../composition/context';
 import { t } from '../../i18n';
 import type { PackStatus } from '../../stores';
@@ -13,12 +13,14 @@ export const INK_TEXT = new Set<string>(['A1', 'A2', 'B1', 'C2']);
 
 /**
  * Mapa de seis mundos del currículo nuevo, detrás del interruptor «curriculo_nuevo» (AD-23). Cada
- * mundo muestra si está cerrado, descargando, sin descargar o listo; uno listo entra a su camino
- * (`/mundo/:level`).
+ * mundo es alcanzado (aprobado, con insignia; se entra con «Ir a un nivel anterior»), TU NIVEL
+ * (cerrado, descargando, sin descargar o listo; uno listo entra a su camino `/mundo/:level`) o
+ * cerrado con candado.
  */
 export function WorldsMap() {
   const status = useLevelPacks((s) => s.status);
   const updates = useLevelPacks((s) => s.updates);
+  const levelsPassed = useProgress((s) => s.progress.levelsPassed);
   return (
     <div
       className={styles.map}
@@ -28,9 +30,11 @@ export function WorldsMap() {
     >
       <h1 className={styles.srOnly}>{t('screen.learn.title')}</h1>
       {LEVELS.map((level, i) => {
+        const view = levelView({ levelsPassed }, level);
+        const mine = currentLevel({ levelsPassed });
         const state = status[level];
         const update = updates[level] === true;
-        const locked = state === 'locked';
+        const locked = view === 'locked';
         return (
           <section
             key={level}
@@ -41,13 +45,21 @@ export function WorldsMap() {
             aria-label={`${t('worlds.world', { n: i + 1 })} · ${level}`}
             data-testid={`world-${level}`}
             data-state={state}
+            data-view={view}
           >
-            {state === 'ready' ? (
+            {view === 'reached' ? (
+              <ReachedWorld level={level} index={i} state={state} mine={mine} />
+            ) : view === 'locked' ? (
+              <>
+                <WorldHead level={level} index={i} title={t('worlds.soon', { level })} />
+                <WorldStatus level={level} state="locked" mine={mine} />
+              </>
+            ) : state === 'ready' ? (
               <ReadyWorld level={level} index={i} update={update} />
             ) : (
               <>
-                <WorldHead level={level} index={i} title={t('worlds.soon', { level })} />
-                <WorldStatus level={level} index={i} state={state} />
+                <WorldHead level={level} index={i} current title={t('worlds.soon', { level })} />
+                <WorldStatus level={level} state={state} mine={mine} />
               </>
             )}
           </section>
@@ -57,15 +69,59 @@ export function WorldsMap() {
   );
 }
 
-function WorldHead({ level, index, title }: { level: Level; index: number; title: string }) {
+function WorldHead({
+  level,
+  index,
+  title,
+  current = false,
+  children,
+}: {
+  level: Level;
+  index: number;
+  title: string;
+  /** TU NIVEL: el kicker lo dice («Mundo 2 · Tu nivel»). */
+  current?: boolean;
+  children?: ReactNode;
+}) {
   return (
     <div className={styles.head}>
       <div className={styles.code}>{level}</div>
       <div className={styles.text}>
-        <b>{t('worlds.world', { n: index + 1 })}</b>
+        <b>{t(current ? 'worlds.current' : 'worlds.world', { n: index + 1 })}</b>
         <h2>{title}</h2>
       </div>
+      {children}
     </div>
+  );
+}
+
+/**
+ * Nivel aprobado: insignia dorada y «Nivel alcanzado». No se toca para estudiar; se entra desde TU
+ * NIVEL con «Ir a un nivel anterior».
+ */
+function ReachedWorld({
+  level,
+  index,
+  state,
+  mine,
+}: {
+  level: Level;
+  index: number;
+  state: PackStatus;
+  mine: Level;
+}) {
+  return (
+    <>
+      <WorldHead level={level} index={index} title={t('worlds.reached')}>
+        <span className={styles.badge} role="img" aria-label={t('worlds.badge', { level })}>
+          🏅
+        </span>
+      </WorldHead>
+      {/* Se baja para volver sin red; si falta, se ve cómo va o el botón para bajarlo. */}
+      {state !== 'ready' && state !== 'locked' && (
+        <WorldStatus level={level} state={state} mine={mine} />
+      )}
+    </>
   );
 }
 
@@ -100,7 +156,7 @@ function ReadyWorld({ level, index, update }: { level: Level; index: number; upd
   return (
     <>
       <Link className={styles.card} to={`/mundo/${level}`}>
-        <WorldHead level={level} index={index} title={t('worlds.path', { level })} />
+        <WorldHead level={level} index={index} current title={t('worlds.path', { level })} />
         <span className={styles.continue}>
           <span>
             {now
@@ -122,19 +178,20 @@ function ReadyWorld({ level, index, update }: { level: Level; index: number; upd
 
 function WorldStatus({
   level,
-  index,
   state,
+  mine,
 }: {
   level: Level;
-  index: number;
   state: Exclude<PackStatus, 'ready'>;
+  /** TU NIVEL: todo mundo cerrado pide aprobarlo («Aprueba A2…»). */
+  mine: Level;
 }) {
   const download = <DownloadButton level={level} label={t('worlds.download', { level })} />;
   switch (state) {
     case 'locked':
       return (
         <p className={styles.status}>
-          <span aria-hidden="true">🔒</span> {t('worlds.locked', { prev: LEVELS[index - 1]! })}
+          <span aria-hidden="true">🔒</span> {t('worlds.locked', { prev: mine })}
         </p>
       );
     case 'downloading':
