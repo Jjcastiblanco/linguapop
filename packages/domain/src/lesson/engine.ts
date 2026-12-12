@@ -1,4 +1,4 @@
-import type { Exercise } from '@linguapop/content';
+import type { Exercise, Level } from '@linguapop/content';
 import type { PendingEvent, SessionMode } from '../events';
 import { checkAnswer, type Answer, type AnswerResult } from '../exercises';
 import type { SoundEffect } from '../ports';
@@ -11,6 +11,8 @@ export type LessonConfig = {
   exercises: readonly Exercise[];
   unitId?: string;
   lessonId?: string;
+  /** Nivel del mundo desde el que se juega la lección (currículo nuevo); va en `session_completed@1`. */
+  level?: Level;
   plan: StreakPlan;
   /** Vidas con las que empieza (solo cuentan en el plan gratis). */
   hearts: number;
@@ -181,6 +183,7 @@ function finish(state: LessonState, nowMs: number): LessonStep {
             mode: config.mode,
             ...(config.unitId ? { unitId: config.unitId } : {}),
             ...(config.lessonId ? { lessonId: config.lessonId } : {}),
+            ...(config.level ? { level: config.level } : {}),
             correct: state.correct,
             wrong: state.wrong,
             answered: state.answered,

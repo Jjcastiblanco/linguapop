@@ -7,6 +7,7 @@ import { PERSONALIZED_SIZE, PLACEMENT_SIZE, REVIEW_SIZE, TIMED_SIZE } from '../p
 import {
   ACHIEVEMENT_GEM_BONUS,
   dailyGoalBonus,
+  passesLesson,
   scoreCall,
   scoreSession,
   type SessionScoreInput,
@@ -170,5 +171,15 @@ describe('el tope de XP por evento del servidor', () => {
     for (const [nombre, valor] of Object.entries(premios)) {
       expect(valor, nombre).toBeLessThanOrEqual(SERVER_MAX_XP_PER_EVENT);
     }
+  });
+});
+
+describe('aprobar una lección de un mundo (passesLesson)', () => {
+  it('compara los conteos exactos, sin redondear', () => {
+    expect(passesLesson(39, 49)).toBe(false); // 79,6 %
+    expect(passesLesson(40, 50)).toBe(true);
+    expect(passesLesson(8, 10)).toBe(true);
+    expect(passesLesson(7, 10)).toBe(false);
+    expect(passesLesson(0, 0)).toBe(false);
   });
 });

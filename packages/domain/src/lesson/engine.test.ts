@@ -401,3 +401,17 @@ describe('shuffle', () => {
     expect(shuffle(['x'], fijo([0.5]))).toEqual(['x']);
   });
 });
+
+describe('lección de un mundo', () => {
+  it('el evento de sesión lleva el nivel', () => {
+    const { effects } = jugar(config({ level: 'A1' }), () => true);
+    const sesion = eventosDe(effects).find((e) => e.type === 'session_completed@1');
+    expect(sesion?.type === 'session_completed@1' && sesion.payload.level).toBe('A1');
+  });
+
+  it('sin nivel, el evento no lo trae', () => {
+    const { effects } = jugar(config(), () => true);
+    const sesion = eventosDe(effects).find((e) => e.type === 'session_completed@1');
+    expect(sesion?.type === 'session_completed@1' && 'level' in sesion.payload).toBe(false);
+  });
+});

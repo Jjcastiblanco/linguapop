@@ -675,3 +675,45 @@ describe('lectura corta en el repaso', () => {
     expect(buildPersonalizedList(conLectura(p)).some((e) => todas.has(e.id))).toBe(false);
   });
 });
+
+describe('repaso con ejercicios de los paquetes de niveles', () => {
+  const copia = (u: (typeof units)[number], id: string) => ({
+    ...u,
+    id,
+    exercises: u.exercises.map((e) => ({ ...e, id: `${id}-${e.id}` })),
+  });
+  // Paquete: repite una unidad del curso de siempre (no se duplica) y trae dos nuevas, en su orden.
+  const paquete = [units[0]!, copia(units[0]!, 'pa'), copia(units[1]!, 'pb')];
+  const conPaquete = (p: ProgressState) => ({ ...entrada(p), levelUnits: [paquete] });
+  const rev = (entries: string[]) =>
+    Object.fromEntries(entries.map((id) => [id, { stage: 0 as const, due: '2026-10-01' }]));
+
+  it('el repaso de errores incluye fallos de unidades del paquete', () => {
+    const id = paquete[1]!.exercises[0]!.id;
+    const lista = buildReviewList(conPaquete(progreso({ errors: [id] })));
+    expect(ids(lista)).toEqual([id]);
+    expect(buildReviewList(entrada(progreso({ errors: [id] })))).toEqual([]);
+  });
+
+  it('el repaso de hoy abre las unidades del paquete por su propio orden', () => {
+    const a = paquete[1]!.exercises[0]!.id;
+    const b = paquete[2]!.exercises[0]!.id;
+    // Ninguna unidad del curso hecha: la primera nueva del paquete (tras una del curso) sigue
+    // cerrada hasta completar la anterior del paquete.
+    const nada = progreso({ reviews: rev([a, b]) });
+    expect(dailyReviewCount(conPaquete(nada), TODAY)).toBe(0);
+    const primera = progreso({ lessonsDone: { [units[0]!.id]: 3 }, reviews: rev([a, b]) });
+    expect(ids(buildDailyReviewList(conPaquete(primera), TODAY))).toEqual([a]);
+    const ambas = progreso({
+      lessonsDone: { [units[0]!.id]: 3, pa: 3 },
+      reviews: rev([a, b]),
+    });
+    expect(dailyReviewCount(conPaquete(ambas), TODAY)).toBe(2);
+  });
+
+  it('no repite ejercicios del curso de siempre', () => {
+    const p = progreso({ settings: { ...initialProgress().settings, plan: 'pro' } });
+    const lista = buildTimedList({ ...conPaquete(p), progress: p });
+    expect(new Set(ids(lista)).size).toBe(lista.length);
+  });
+});

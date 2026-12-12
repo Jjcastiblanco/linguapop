@@ -1,7 +1,6 @@
 import { readingExercises, type Course, type Exercise, type ReadingText } from '@linguapop/content';
 import {
   WORD_EXERCISE_PREFIX,
-  openExerciseIndex,
   skillOf,
   type ProgressState,
   type ReinforceReason,
@@ -18,6 +17,11 @@ export type PracticeInput = {
   random: Random;
   /** Textos de «Lectura corta»: sus preguntas también se repasan. */
   readings?: readonly ReadingText[];
+  /**
+   * Unidades del paquete de cada nivel abierto (currículo nuevo), cada paquete en su orden: sus
+   * ejercicios también se repasan. Una unidad o un ejercicio con id que ya está en `units` no se repite.
+   */
+  levelUnits?: ReadonlyArray<Course['units']>;
 };
 
 /** Cuántos ejercicios arma cada modo (reglas de la versión heredada). */
@@ -46,9 +50,34 @@ function wordExercise(word: string, type: 'speak' | 'listen', es: string): Exerc
   };
 }
 
+/**
+ * Ejercicios no retirados del curso de siempre y, después, de los paquetes de niveles, sin repetir
+ * unidad ni ejercicio. Con `onlyOpen`, solo los de unidades abiertas: cada paquete se abre por su
+ * propio orden, no por la última unidad del curso de siempre.
+ */
+function courseExercises(input: PracticeInput, onlyOpen: boolean): Exercise[] {
+  const { lessonsDone } = input.progress;
+  const v1 = new Set(input.units.map((u) => u.id));
+  const seen = new Set<string>();
+  const out: Exercise[] = [];
+  const groups = [input.units, ...(input.levelUnits ?? [])];
+  groups.forEach((units, g) => {
+    for (const u of units) {
+      if (g > 0 && v1.has(u.id)) continue;
+      if (onlyOpen && !isUnitUnlocked(units, lessonsDone, u.id)) continue;
+      for (const e of u.exercises) {
+        if (e.retired || seen.has(e.id)) continue;
+        seen.add(e.id);
+        out.push(e);
+      }
+    }
+  });
+  return out;
+}
+
 function exerciseIndex(input: PracticeInput): Map<string, Exercise> {
   const index = new Map<string, Exercise>();
-  for (const u of input.units) for (const e of u.exercises) if (!e.retired) index.set(e.id, e);
+  for (const e of courseExercises(input, false)) index.set(e.id, e);
   for (const text of input.readings ?? []) {
     for (const e of readingExercises(text)) index.set(e.id, e);
   }
@@ -65,11 +94,7 @@ export function unlockedReadings(input: PracticeInput): ReadingText[] {
 
 /** Ejercicios de las unidades abiertas que no se han descartado. */
 function unlockedExercises(input: PracticeInput): Exercise[] {
-  return input.units.flatMap((u) =>
-    isUnitUnlocked(input.units, input.progress.lessonsDone, u.id)
-      ? u.exercises.filter((e) => !e.retired)
-      : [],
-  );
+  return courseExercises(input, true);
 }
 
 const RECALL_PROMPT = /^¿Cómo se dice "(.+)"\?$/;
@@ -114,7 +139,7 @@ export function buildReinforceList(
   reason: ReinforceReason['reason'],
   skill?: Skill,
 ): Exercise[] {
-  const index = openExerciseIndex(input.units, input.progress.lessonsDone);
+  const index = new Map(courseExercises(input, true).map((e) => [e.id, e]));
   const weakIds = Object.entries(input.progress.weak)
     .sort((a, b) => b[1] - a[1])
     .map(([id]) => id);

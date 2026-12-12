@@ -6,6 +6,13 @@ export const ACHIEVEMENT_GEM_BONUS = 5;
 export const DAILY_GOAL_GEM_BONUS = 10;
 /** Porcentaje mínimo de aciertos para aprobar una prueba de nivel. */
 export const PLACEMENT_PASS_PERCENT = 80;
+/** Porcentaje mínimo de aciertos para aprobar una lección de un mundo (currículo nuevo) y abrir la siguiente. */
+export const LESSON_PASS_PERCENT = 80;
+
+/** ¿La lección de un mundo llega a `LESSON_PASS_PERCENT`? Con los conteos exactos, sin redondear. */
+export function passesLesson(correct: number, answered: number): boolean {
+  return answered > 0 && correct * 100 >= LESSON_PASS_PERCENT * answered;
+}
 
 export type SessionScoreInput = {
   mode: SessionMode;

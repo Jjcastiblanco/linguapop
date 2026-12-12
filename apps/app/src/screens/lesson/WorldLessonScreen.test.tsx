@@ -82,6 +82,15 @@ async function responderBien(e: Exercise) {
   else if (e.type === 'write') await userEvent.type(screen.getByRole('textbox'), e.en);
 }
 const boton = (name: string) => userEvent.click(screen.getByRole('button', { name }));
+async function responderMal(e: Exercise) {
+  if (e.type === 'mc')
+    await userEvent.click(
+      screen.getByRole('button', {
+        name: new RegExp(e.options[(e.answerIndex + 1) % e.options.length]!.text),
+      }),
+    );
+  else if (e.type === 'write') await userEvent.type(screen.getByRole('textbox'), 'zzz');
+}
 
 describe('lección de un mundo', () => {
   it('sin red, se juega con los ejercicios del paquete, vuelve al mundo y el nodo queda hecho', async () => {
@@ -110,6 +119,41 @@ describe('lección de un mundo', () => {
       'data-status',
       'current',
     );
+  });
+
+  it('con menos de 80 % no abre la siguiente, lo dice y deja repetir; al repetir con 100 % aprueba', async () => {
+    const { services, router } = await abrir(L1);
+    await screen.findByText(/\(paquete\)/);
+    await responderBien(ejercicio(SALUDOS.mc[0]));
+    await boton('Comprobar');
+    await boton('Continuar');
+    await responderMal(ejercicio(SALUDOS.write[0]));
+    await boton('Comprobar');
+    await boton('Continuar');
+
+    expect(await screen.findByRole('heading', { name: '¡Casi lo logras!' })).toBeInTheDocument();
+    expect(screen.getByTestId('result-lesson')).toHaveTextContent(
+      'Necesitas 80 % para pasar; lograste 50 %.',
+    );
+    expect(screen.queryByTestId('confetti')).toBeNull();
+    const ultimo = services.progress.getState().events.at(-1);
+    expect(ultimo?.type === 'session_completed@1' && ultimo.payload.level).toBe('A1');
+    expect(services.progress.getState().progress.lessonsDone[saludos.id] ?? 0).toBe(0);
+    expect(services.progress.getState().progress.xp).toBeGreaterThan(0); // da XP como hoy
+
+    await boton('Repetir lección');
+    expect(router.state.location.pathname).toBe(L1);
+    await screen.findByText(/\(paquete\)/);
+    for (const id of [SALUDOS.mc[0], SALUDOS.write[0]]) {
+      await responderBien(ejercicio(id));
+      await boton('Comprobar');
+      await boton('Continuar');
+    }
+    expect(screen.getByTestId('result-lesson')).toHaveTextContent(
+      '¡Aprobaste la lección con 100 %!',
+    );
+    expect(screen.queryByRole('button', { name: 'Repetir lección' })).toBeNull();
+    expect(services.progress.getState().progress.lessonsDone[saludos.id]).toBe(1);
   });
 
   it('salir de la lección vuelve al mundo', async () => {

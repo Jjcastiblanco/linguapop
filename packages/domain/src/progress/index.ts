@@ -4,7 +4,9 @@ export {
   parseKnownEvents,
   type FoldOptions,
   type ProgressContext,
+  type ProgressUnits,
 } from './fold';
+export { lessonPercent } from './lesson-progress';
 export {
   DEFAULT_DAILY_GOAL_XP,
   MAX_HEARTS,

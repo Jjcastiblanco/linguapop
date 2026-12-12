@@ -8,9 +8,15 @@ import {
   type PracticeFailure,
   type PracticeKind,
 } from '@linguapop/domain';
-import { useEffect, useState } from 'react';
+import { LEVELS } from '@linguapop/content';
+import { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { useProgress, useServices } from '../../composition/context';
+import {
+  useCurriculumFlag,
+  useLevelPacks,
+  useProgress,
+  useServices,
+} from '../../composition/context';
 import { localized, t, type TextKey } from '../../i18n';
 import { Modal } from '../../ui/Modal';
 import { activatePro as switchToPro, buyItem, type BuyOutcome } from '../shop';
@@ -44,6 +50,13 @@ export function PracticeScreen() {
   const [proFor, setProFor] = useState<TextKey | null>(null);
   const [picking, setPicking] = useState(false);
   const { units } = composition.course;
+  // Con el currículo nuevo, el repaso también usa los ejercicios de los paquetes de niveles abiertos.
+  const curriculum = useCurriculumFlag();
+  const packs = useLevelPacks((s) => s.packs);
+  const levelUnits = useMemo(
+    () => (curriculum ? LEVELS.flatMap((l) => (packs[l] ? [packs[l].units] : [])) : []),
+    [curriculum, packs],
+  );
 
   // Al volver aquí no queda ninguna sesión anterior a medias.
   useEffect(() => {
@@ -63,7 +76,7 @@ export function PracticeScreen() {
     setPicking(false);
     const result = practiceConfig(
       request,
-      { units, progress, random: composition.random, readings: composition.readings },
+      { units, progress, random: composition.random, readings: composition.readings, levelUnits },
       today,
     );
     if (!result.ok) {

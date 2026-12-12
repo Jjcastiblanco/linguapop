@@ -5,6 +5,7 @@ import {
   type LevelPackRemote,
   type PackStore,
   type ProgressState,
+  type ProgressUnits,
 } from '@linguapop/domain';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 
@@ -269,10 +270,35 @@ export function createLevelPacksStore({
   });
 }
 
+/** Lo que el pliegue necesita de un paquete: sus unidades con las lecciones en orden. */
+const unitsCache = new WeakMap<LevelPack, ProgressUnits>();
+function packUnits(pack: LevelPack): ProgressUnits {
+  let units = unitsCache.get(pack);
+  if (!units) {
+    units = pack.units.map((u) => ({ id: u.id, lessonIds: u.lessons.map((l) => l.id) }));
+    unitsCache.set(pack, units);
+  }
+  return units;
+}
+
+/** Unidades de cada paquete listo en memoria, para el contexto del pliegue. */
+export function levelUnitsOf(
+  packs: Partial<Record<Level, LevelPack>>,
+): Partial<Record<Level, ProgressUnits>> {
+  const out: Partial<Record<Level, ProgressUnits>> = {};
+  for (const level of LEVELS) {
+    const pack = packs[level];
+    if (pack) out[level] = packUnits(pack);
+  }
+  return out;
+}
+
 /**
  * Baja los paquetes solo con el interruptor encendido (AD-23), también si se enciende después, y
  * vuelve a intentarlo al recuperar la conexión. Con el progreso, los niveles que se bajan siguen a
- * los aprobados (`server.level_passed@1`) y TU NIVEL. Devuelve cómo parar.
+ * los aprobados (`server.level_passed@1`) y TU NIVEL; y cada vez que cambian los paquetes en
+ * memoria, el progreso se vuelve a plegar con sus unidades (sin ciclo: los niveles que se bajan
+ * dependen solo de los aprobados). Devuelve cómo parar.
  */
 export function startLevelPacks(
   flag: {
@@ -285,7 +311,10 @@ export function startLevelPacks(
     subscribe(l: (s: { online: boolean }) => void): () => void;
   },
   progress?: {
-    getState(): { progress: Pick<ProgressState, 'levelsPassed'> };
+    getState(): {
+      progress: Pick<ProgressState, 'levelsPassed'>;
+      setLevelUnits?: (levelUnits: Partial<Record<Level, ProgressUnits>>) => void;
+    };
     subscribe(l: (s: { progress: Pick<ProgressState, 'levelsPassed'> }) => void): () => void;
   },
 ): () => void {
@@ -314,7 +343,20 @@ export function startLevelPacks(
   };
   start();
   const stops = [flag.subscribe(start)];
-  if (progress) stops.push(progress.subscribe(follow));
+  if (progress) {
+    stops.push(progress.subscribe(follow));
+    const pushUnits = (s: { packs: Partial<Record<Level, LevelPack>> }) =>
+      progress.getState().setLevelUnits?.(levelUnitsOf(s.packs));
+    pushUnits(packs.getState());
+    let lastPacks = packs.getState().packs;
+    stops.push(
+      packs.subscribe((s) => {
+        if (s.packs === lastPacks) return;
+        lastPacks = s.packs;
+        pushUnits(s);
+      }),
+    );
+  }
   if (connectivity) {
     let wasOnline = connectivity.getState().online;
     stops.push(

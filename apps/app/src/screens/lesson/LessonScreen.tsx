@@ -1,4 +1,4 @@
-import { taughtThrough, type Unit } from '@linguapop/content';
+import { taughtThrough, type Level, type Unit } from '@linguapop/content';
 import { currentHearts, dayKey, exercisesOfLesson, isLessonUnlocked } from '@linguapop/domain';
 import { useEffect, useMemo } from 'react';
 import { Navigate, useParams } from 'react-router';
@@ -16,13 +16,18 @@ type PlayLessonProps = {
   units: readonly Unit[];
   /** Adónde se vuelve al terminar o salir, y adónde se redirige si la lección no se puede jugar. */
   exitTo: string;
+  /**
+   * Nivel del mundo desde el que se juega (currículo nuevo): va en el evento de la sesión y la
+   * lección solo se aprueba con 80 %. Sin nivel, las reglas del curso de siempre.
+   */
+  level?: Level;
 };
 
 /**
  * Juega la lección `:unitId/:lessonId` de la ruta buscándola en `units`, con el motor de siempre, y
  * la muestra con `SessionView`. La regla de apertura y el glosario salen de las mismas unidades.
  */
-export function PlayLesson({ units, exitTo }: PlayLessonProps) {
+export function PlayLesson({ units, exitTo, level }: PlayLessonProps) {
   const { unitId, lessonId } = useParams();
   const { composition, lesson: sessionStore } = useServices();
   const progress = useProgress((s) => s.progress);
@@ -50,6 +55,7 @@ export function PlayLesson({ units, exitTo }: PlayLessonProps) {
       exercises,
       unitId: unit.id,
       lessonId: lessonDef.id,
+      ...(level ? { level } : {}),
       plan: progress.settings.plan,
       hearts: currentHearts(progress, today),
       isReplay: unit.lessons.indexOf(lessonDef) < done,
