@@ -208,3 +208,26 @@ describe('textos en inglés del modo inmersión', () => {
     expect(r.success && 'futuro' in r.data).toBe(false);
   });
 });
+
+describe('nivel de la unidad y habilidad del ejercicio (aditivos en v1)', () => {
+  it('una unidad v1 con `level` y ejercicios con `skill` válidos pasa y los conserva', () => {
+    const base = unidadDe(15);
+    const u = UnitSchema.parse({
+      ...base,
+      level: 'A2',
+      exercises: base.exercises.map((e) => ({ ...e, skill: 'listen' })),
+    });
+    expect(u.level).toBe('A2');
+    expect(u.exercises.every((e) => e.skill === 'listen')).toBe(true);
+    expect(ExerciseSchema.parse({ ...mc, skill: 'read' }).skill).toBe('read');
+  });
+
+  it('rechaza una habilidad o un nivel que no existen', () => {
+    const skill = ExerciseSchema.safeParse({ ...mc, skill: 'grammar' });
+    expect(skill.success).toBe(false);
+    expect(skill.error?.issues[0]?.path).toEqual(['skill']);
+    const level = UnitSchema.safeParse({ ...unidadDe(15), level: 'A3' });
+    expect(level.success).toBe(false);
+    expect(level.error?.issues[0]?.path).toEqual(['level']);
+  });
+});

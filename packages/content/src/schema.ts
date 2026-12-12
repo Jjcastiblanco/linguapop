@@ -8,6 +8,17 @@ const Slug = z
 const Texto = z.string().trim().min(1, 'el texto no puede estar vacío');
 const Color = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'color hexadecimal de 6 dígitos');
 
+/** Niveles del MCER que puede declarar una unidad (AD-18). */
+export const LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'] as const;
+export type Level = (typeof LEVELS)[number];
+
+/**
+ * Habilidad que trabaja un ejercicio (AD-35). No se llama `SKILLS`: `@linguapop/domain` ya tiene
+ * `SKILLS`/`Skill` (con `recognize`) para el dominio por habilidad; se reconcilian más adelante.
+ */
+export const EXERCISE_SKILLS = ['read', 'write', 'listen', 'speak'] as const;
+export type ExerciseSkill = (typeof EXERCISE_SKILLS)[number];
+
 const base = {
   id: Slug,
   /** Explicación breve que se muestra al responder. */
@@ -16,6 +27,8 @@ const base = {
   tipEn: Texto.optional(),
   /** Un ejercicio retirado sigue resolviendo en versiones históricas pero no se muestra. */
   retired: z.boolean().optional(),
+  /** Habilidad que trabaja; opcional en v1 (aditivo), obligatoria en un `LevelPack`. */
+  skill: z.enum(EXERCISE_SKILLS).optional(),
 };
 
 const MultipleChoice = z
@@ -115,6 +128,8 @@ export const UnitSchema = z
     color: Color,
     colorDark: Color,
     description: Texto,
+    /** Nivel de la unidad; opcional en v1 (aditivo), obligatorio en un `LevelPack` (AD-18). */
+    level: z.enum(LEVELS).optional(),
     /** Nombre y descripción en inglés, para el modo inmersión. */
     en: z.object({ name: Texto, description: Texto }).optional(),
     exercises: z.array(ExerciseSchema).min(15, 'cada unidad necesita al menos 15 ejercicios'),
