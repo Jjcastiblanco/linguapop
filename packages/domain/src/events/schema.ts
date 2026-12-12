@@ -37,6 +37,11 @@ const Payloads = {
      * las reglas del curso de siempre.
      */
     level: z.enum(LEVELS).optional(),
+    /**
+     * Repaso extra para reparar una racha rota (currículo nuevo): el pliegue la recupera si sigue
+     * en plazo. El servidor no lo mira (solo valida `xp`).
+     */
+    streakRepair: z.boolean().optional(),
   }),
   chest_opened: z.object({
     unitId: Id,

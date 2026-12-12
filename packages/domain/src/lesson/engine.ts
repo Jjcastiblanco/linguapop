@@ -20,6 +20,8 @@ export type LessonConfig = {
   isReplay?: boolean;
   /** Tiempo límite en segundos (desafío): al agotarse la sesión termina aunque queden ejercicios. */
   timeLimitSec?: number;
+  /** Repaso extra para reparar la racha rota: va marcado en `session_completed@1`. */
+  streakRepair?: boolean;
 };
 
 export type LessonSummary = {
@@ -191,6 +193,7 @@ function finish(state: LessonState, nowMs: number): LessonStep {
             durationSec,
             outOfHearts: state.outOfHearts,
             xp: score.xp,
+            ...(config.streakRepair ? { streakRepair: true } : {}),
           },
         },
       },

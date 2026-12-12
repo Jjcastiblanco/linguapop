@@ -31,6 +31,7 @@ import {
   buildPersonalizedList,
   buildPlacementList,
   buildReviewList,
+  buildStreakRepairList,
   buildTimedList,
   practiceConfig,
   recognitionLast,
@@ -763,5 +764,71 @@ describe('refuerzo por habilidad de un nivel (reinforce-level)', () => {
     expect(buildLevelReinforceList(nivel, p, 'listen').length).toBe(
       Math.min(REINFORCE_SIZE, escucha.length),
     );
+  });
+});
+
+describe('repaso extra para reparar la racha', () => {
+  const gratis = { ...initialProgress().settings, plan: 'free' as const };
+  const u0 = units[0]!;
+  const unaHecha = { [u0.id]: 1 };
+  const deLaPrimera = new Set(u0.lessons[0]!.exerciseIds);
+
+  it('sirve al plan gratis, en modo review y con la marca de reparación', () => {
+    const r = practiceConfig(
+      { kind: 'streak-repair' },
+      entrada(progreso({ settings: gratis, lessonsDone: unaHecha })),
+      TODAY,
+    );
+    expect(r.ok && r.config.mode).toBe('review');
+    expect(r.ok && r.config.streakRepair).toBe(true);
+  });
+
+  it('usa lo vencido si lo hay', () => {
+    const [a] = u0.exercises;
+    const p = progreso({
+      settings: gratis,
+      lessonsDone: unaHecha,
+      reviews: { [a!.id]: { stage: 0, due: '2026-10-01' } },
+    });
+    const r = practiceConfig({ kind: 'streak-repair' }, entrada(p), TODAY);
+    expect(r.ok && ids([...r.config.exercises])).toEqual([a!.id]);
+  });
+
+  it('sin nada vencido, ejercicios de lecciones hechas, mezclados y hasta 12', () => {
+    const lista = buildStreakRepairList(entrada(progreso({ lessonsDone: unaHecha })));
+    expect(lista.length).toBe(Math.min(DAILY_REVIEW_SIZE, deLaPrimera.size));
+    expect(lista.every((e) => deLaPrimera.has(e.id))).toBe(true);
+    const muchas = buildStreakRepairList(entrada(progreso({ lessonsDone: hechas(2) })));
+    expect(muchas.length).toBe(DAILY_REVIEW_SIZE);
+  });
+
+  it('sin ninguna lección hecha no se ofrece', () => {
+    expect(
+      practiceConfig({ kind: 'streak-repair' }, entrada(progreso({ settings: gratis })), TODAY),
+    ).toEqual({ ok: false, reason: 'nothing-to-review' });
+  });
+
+  it('el motor marca session_completed@1 con streakRepair y el pliegue repara la racha', () => {
+    const p = progreso({
+      settings: gratis,
+      lessonsDone: unaHecha,
+      // Domingo 25 con la gracia de esa semana gastada: el martes 27 (hoy) se ve rota.
+      streak: { streak: 7, best: 7, lastDay: '2026-10-25', shieldMonth: '', graceWeek: '2026-W44' },
+    });
+    const r = practiceConfig({ kind: 'streak-repair' }, entrada(p), TODAY);
+    if (!r.ok) throw new Error(r.reason);
+    // Con un límite de tiempo la sesión termina sola, sin tener que responder.
+    const ini = startLesson({ ...r.config, timeLimitSec: 1 }, T0);
+    if (!ini.ok) throw new Error();
+    const fin = stepLesson(ini.state, { type: 'tick', nowMs: T0 + 1000 });
+    const [evento] = completar(fin.effects);
+    expect(evento).toMatchObject({
+      type: 'session_completed@1',
+      payload: { mode: 'review', streakRepair: true },
+    });
+    expect(foldEvents([evento!], TEST_CONTEXT, { initial: p }).streak).toMatchObject({
+      streak: 8,
+      repairWeek: '2026-W44',
+    });
   });
 });

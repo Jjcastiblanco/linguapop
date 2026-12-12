@@ -3,7 +3,9 @@ import racha from '../../fixtures/racha.json';
 import { addDays, dayKey, daysBetween, monthKey, weekKey } from './day';
 import {
   INITIAL_STREAK,
+  brokenStreak,
   registerActivity,
+  repairStreak,
   visibleStreak,
   type StreakPlan,
   type StreakState,
@@ -224,5 +226,111 @@ describe('días calendario', () => {
     expect(dayKey(instante, 'America/Bogota')).toBe('2026-10-27'); // UTC-5: aún es el 27
     expect(dayKey(instante, 'Asia/Tokyo')).toBe('2026-10-28'); // UTC+9
     expect(dayKey(instante, 'Zona/Inexistente')).toBe('2026-10-28');
+  });
+});
+
+describe('racha reparable', () => {
+  // Lunes 30 de noviembre con la gracia de esa semana (2026-W49) ya gastada: se ve rota el miércoles 2.
+  const rota: StreakState = {
+    streak: 12,
+    best: 12,
+    lastDay: '2026-11-30',
+    shieldMonth: '',
+    graceWeek: weekKey('2026-12-01'),
+  };
+
+  it('se ve rota el día en que la racha visible da 0 y se puede reparar ese día y el siguiente', () => {
+    expect(visibleStreak(rota, '2026-12-02', 'free')).toBe(0);
+    expect(brokenStreak(rota, '2026-12-01', 'free')).toBeNull();
+    expect(brokenStreak(rota, '2026-12-02', 'free')).toEqual({
+      lost: 12,
+      brokenDay: '2026-12-02',
+      deadline: '2026-12-04',
+    });
+    expect(brokenStreak(rota, '2026-12-03', 'free')?.lost).toBe(12);
+    expect(brokenStreak(rota, '2026-12-04', 'free')).toBeNull();
+  });
+
+  it('con la gracia o el protector disponibles, se ve rota un día después', () => {
+    const conGracia = { ...rota, graceWeek: '' };
+    expect(brokenStreak(conGracia, '2026-12-02', 'free')).toBeNull();
+    expect(brokenStreak(conGracia, '2026-12-03', 'free')?.brokenDay).toBe('2026-12-03');
+    expect(brokenStreak(rota, '2026-12-03', 'pro')?.brokenDay).toBe('2026-12-03');
+    expect(brokenStreak(rota, '2026-12-05', 'pro')).toBeNull();
+  });
+
+  it('reparar el día de la rotura da 13 y al día siguiente 14, y la hoja no vuelve', () => {
+    const ese = repairStreak(rota, '2026-12-02', 'free');
+    expect(ese).toMatchObject({
+      streak: 13,
+      best: 13,
+      lastDay: '2026-12-02',
+      repairWeek: '2026-W49',
+    });
+    expect(ese.lost).toBeUndefined();
+    expect(brokenStreak(ese, '2026-12-02', 'free')).toBeNull();
+    expect(visibleStreak(ese, '2026-12-02', 'free')).toBe(13);
+    expect(repairStreak(rota, '2026-12-03', 'free').streak).toBe(14);
+  });
+
+  it('una lección antes de reparar guarda la racha perdida y no quita la reparación', () => {
+    const { state: leccion } = registerActivity(rota, '2026-12-02', 'free');
+    expect(leccion).toMatchObject({ streak: 1, lost: { streak: 12, brokenDay: '2026-12-02' } });
+    expect(brokenStreak(leccion, '2026-12-02', 'free')?.lost).toBe(12);
+    expect(repairStreak(leccion, '2026-12-02', 'free').streak).toBe(13);
+    expect(repairStreak(leccion, '2026-12-03', 'free').streak).toBe(14);
+    // Con la lección al día siguiente de la rotura, la cuenta es la misma.
+    const { state: luego } = registerActivity(rota, '2026-12-03', 'free');
+    expect(luego.lost).toEqual({ streak: 12, brokenDay: '2026-12-02' });
+    expect(repairStreak(luego, '2026-12-03', 'free').streak).toBe(14);
+  });
+
+  it('tarde: fuera de plazo no se repara y la racha perdida se descarta', () => {
+    expect(repairStreak(rota, '2026-12-04', 'free')).toBe(rota);
+    const { state: leccion } = registerActivity(rota, '2026-12-03', 'free');
+    expect(brokenStreak(leccion, '2026-12-04', 'free')).toBeNull();
+    const { state: sigue } = registerActivity(leccion, '2026-12-04', 'free');
+    expect(sigue).toMatchObject({ streak: 2 });
+    expect(sigue.lost).toBeUndefined();
+    // Volver diez días después reinicia la racha sin guardar una racha perdida ya vencida.
+    const { state: vuelta } = registerActivity(rota, '2026-12-10', 'free');
+    expect(vuelta).toMatchObject({ streak: 1 });
+    expect(vuelta.lost).toBeUndefined();
+  });
+
+  it('cuenta la semana del día de la rotura: rota el domingo, reparada el lunes', () => {
+    // Viernes 4 con la gracia de 2026-W49 gastada: se ve rota el domingo 6 (W49).
+    const domingo: StreakState = {
+      streak: 8,
+      best: 8,
+      lastDay: '2026-12-04',
+      shieldMonth: '',
+      graceWeek: weekKey('2026-12-05'),
+    };
+    const reparada = repairStreak(domingo, '2026-12-07', 'free');
+    expect(reparada).toMatchObject({ streak: 10, repairWeek: '2026-W49' });
+    // Otra rotura en W50 sí se puede reparar: falta el martes 8 y el miércoles 9 (gracia de W50).
+    expect(brokenStreak(reparada, '2026-12-10', 'free')).toMatchObject({
+      lost: 10,
+      brokenDay: '2026-12-10',
+    });
+  });
+
+  it('no se repara dos veces por roturas de la misma semana', () => {
+    const reparada = repairStreak(rota, '2026-12-02', 'free');
+    // Falta el jueves 3 y se ve rota el viernes 4, aún en 2026-W49.
+    expect(visibleStreak(reparada, '2026-12-04', 'free')).toBe(0);
+    expect(brokenStreak(reparada, '2026-12-04', 'free')).toBeNull();
+    const { state: leccion } = registerActivity(reparada, '2026-12-04', 'free');
+    expect(brokenStreak(leccion, '2026-12-04', 'free')).toBeNull();
+    expect(repairStreak(leccion, '2026-12-04', 'free')).toBe(leccion);
+  });
+
+  it('registrar actividad conserva la semana reparada', () => {
+    const reparada = repairStreak(rota, '2026-12-02', 'free');
+    expect(registerActivity(reparada, '2026-12-03', 'free').state).toMatchObject({
+      streak: 14,
+      repairWeek: '2026-W49',
+    });
   });
 });

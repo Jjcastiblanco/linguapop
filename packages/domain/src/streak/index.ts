@@ -10,8 +10,11 @@ export {
 } from './day';
 export {
   INITIAL_STREAK,
+  brokenStreak,
   registerActivity,
+  repairStreak,
   visibleStreak,
+  type BrokenStreak,
   type StreakPlan,
   type StreakState,
 } from './streak';

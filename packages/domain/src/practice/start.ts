@@ -11,6 +11,7 @@ import {
   buildLevelReinforceList,
   buildReinforceList,
   buildReviewList,
+  buildStreakRepairList,
   buildTimedList,
   type PracticeInput,
 } from './lists';
@@ -24,7 +25,9 @@ export type PracticeKind =
   | { kind: 'reinforce-level'; units: Course['units']; skill: ExerciseSkill }
   | { kind: 'personalized' }
   | { kind: 'timed' }
-  | { kind: 'placement'; unitId: string };
+  | { kind: 'placement'; unitId: string }
+  /** Repaso extra para reparar la racha rota: lo vencido o, si no hay, de lecciones hechas. */
+  | { kind: 'streak-repair' };
 
 export type PracticeFailure =
   'pro-required' | 'nothing-to-review' | 'unit-not-found' | 'unit-completed' | 'no-hearts';
@@ -40,10 +43,11 @@ const MODE: Record<PracticeKind['kind'], SessionMode> = {
   personalized: 'practice',
   timed: 'timed',
   placement: 'test',
+  'streak-repair': 'review',
 };
 
 /**
- * Prepara la configuración de una sesión de práctica. Todos son del plan PRO salvo el repaso de hoy (`daily`) y los refuerzos (`reinforce`, `reinforce-level`), que son para todos.
+ * Prepara la configuración de una sesión de práctica. Todos son del plan PRO salvo el repaso de hoy (`daily`), los refuerzos (`reinforce`, `reinforce-level`) y el repaso extra de la racha (`streak-repair`), que son para todos.
  * `today` sirve para saber las vidas del día en el plan gratis.
  */
 export function practiceConfig(
@@ -52,7 +56,7 @@ export function practiceConfig(
   today: DayKey,
 ): PracticeResult {
   const { progress } = input;
-  const free = ['daily', 'reinforce', 'reinforce-level'].includes(request.kind);
+  const free = ['daily', 'reinforce', 'reinforce-level', 'streak-repair'].includes(request.kind);
   if (!free && progress.settings.plan !== 'pro') return { ok: false, reason: 'pro-required' };
   const base = {
     mode: MODE[request.kind],
@@ -88,6 +92,13 @@ export function practiceConfig(
       return exercises.length === 0
         ? { ok: false, reason: 'nothing-to-review' }
         : { ok: true, config: { ...base, exercises } };
+    }
+    case 'streak-repair': {
+      const due = buildDailyReviewList(input, today);
+      const exercises = due.length > 0 ? due : buildStreakRepairList(input);
+      return exercises.length === 0
+        ? { ok: false, reason: 'nothing-to-review' }
+        : { ok: true, config: { ...base, exercises, streakRepair: true } };
     }
     case 'personalized':
       return { ok: true, config: { ...base, exercises: buildPersonalizedList(input) } };

@@ -8,7 +8,15 @@ import {
   scoreCall,
   scoreSession,
 } from '../scoring';
-import { addDays, dayKey, monthKey, registerActivity, type DayKey } from '../streak';
+import {
+  addDays,
+  brokenStreak,
+  dayKey,
+  monthKey,
+  registerActivity,
+  repairStreak,
+  type DayKey,
+} from '../streak';
 import {
   MAX_HEARTS,
   MAX_PENDING_ERRORS,
@@ -262,7 +270,15 @@ function onSessionCompleted(
 
   s = { ...s, stats, lessonsDone, gems: s.gems + score.gems };
   s = addXp(s, day, score.xp);
-  s = { ...s, streak: registerActivity(s.streak, day, s.settings.plan).state };
+  // El repaso extra completo repara la racha rota si sigue en plazo; si no, cuenta como actividad.
+  const plan = s.settings.plan;
+  const repairs = p.streakRepair === true && !p.outOfHearts && brokenStreak(s.streak, day, plan);
+  s = {
+    ...s,
+    streak: repairs
+      ? repairStreak(s.streak, day, plan)
+      : registerActivity(s.streak, day, plan).state,
+  };
   return unlockAchievements(s, ctx, day, e.occurredAt);
 }
 
@@ -357,11 +373,14 @@ function onLegacyImported(state: ProgressState, e: Of<'legacy_imported@1'>): Pro
   const mine = state.streak;
   const theirs = p.streak;
   // La gracia gastada de esta semana no se olvida al importar: se queda la local (el progreso heredado no la conoce).
+  // Tampoco la reparación de racha gastada: sigue siendo una por semana.
   const graceWeek = mine.graceWeek ?? '';
+  const repairWeek = mine.repairWeek ?? '';
   const streak = {
     ...(theirs.lastDay > mine.lastDay ? theirs : mine),
     best: Math.max(theirs.best, mine.best),
     ...(graceWeek ? { graceWeek } : {}),
+    ...(repairWeek ? { repairWeek } : {}),
   };
   const start = initialProgress();
   return {
