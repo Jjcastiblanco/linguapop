@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Level } from '@linguapop/content';
-import { currentLevel, downloadLevels, levelView, previousLevel } from './levels';
+import { currentLevel, downloadLevels, freeReview, levelView, previousLevel } from './levels';
 
 const st = (...levelsPassed: Level[]) => ({ levelsPassed });
 
@@ -40,5 +40,14 @@ describe('niveles abiertos', () => {
     expect(levelView(s, 'C1')).toBe('reached');
     expect(downloadLevels(s)).toEqual(['A1', 'A2', 'B1', 'B2', 'C1', 'C2']);
     expect(previousLevel(s, 'C2')).toBe('C1');
+  });
+});
+
+describe('repaso libre', () => {
+  it('solo con C2 aprobado', () => {
+    expect(freeReview(st())).toBe(false);
+    expect(freeReview(st('A1', 'A2', 'B1', 'B2', 'C1'))).toBe(false);
+    expect(freeReview(st('C2'))).toBe(true);
+    expect(freeReview(st('A1', 'A2', 'B1', 'B2', 'C1', 'C2'))).toBe(true);
   });
 });

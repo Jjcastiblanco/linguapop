@@ -1,5 +1,11 @@
 import { taughtThrough, type Level, type Unit } from '@linguapop/content';
-import { currentHearts, dayKey, exercisesOfLesson, isLessonUnlocked } from '@linguapop/domain';
+import {
+  currentHearts,
+  dayKey,
+  exercisesOfLesson,
+  freeReview,
+  isLessonUnlocked,
+} from '@linguapop/domain';
 import { useEffect, useMemo } from 'react';
 import { Navigate, useParams } from 'react-router';
 import { useProgress, useServices } from '../../composition/context';
@@ -35,10 +41,18 @@ export function PlayLesson({ units, exitTo, level }: PlayLessonProps) {
   const unit = units.find((u) => u.id === unitId);
   const lessonDef = unit?.lessons.find((l) => l.id === lessonId);
   // Una lección cerrada no se abre por URL: el camino la deja bloqueada y aquí tampoco se juega.
-  const unlocked =
+  // En repaso libre (C2 aprobado) toda lección de un mundo se abre; la adelantada es repetición.
+  const inOrder =
     unit !== undefined &&
     lessonDef !== undefined &&
     isLessonUnlocked(units, progress.lessonsDone, unit.id, lessonDef.id);
+  const unlocked =
+    inOrder ||
+    (unit !== undefined &&
+      lessonDef !== undefined &&
+      isLessonUnlocked(units, progress.lessonsDone, unit.id, lessonDef.id, {
+        open: level !== undefined && freeReview(progress),
+      }));
   const exercises = useMemo(
     () => (unit && lessonDef ? exercisesOfLesson(unit, lessonDef) : []),
     [unit, lessonDef],
@@ -58,7 +72,7 @@ export function PlayLesson({ units, exitTo, level }: PlayLessonProps) {
       ...(level ? { level } : {}),
       plan: progress.settings.plan,
       hearts: currentHearts(progress, today),
-      isReplay: unit.lessons.indexOf(lessonDef) < done,
+      isReplay: !inOrder || unit.lessons.indexOf(lessonDef) < done,
     });
     return () => sessionStore.getState().clear();
     // La sesión se arma con el progreso del momento de abrir; no debe reiniciarse al registrar eventos.

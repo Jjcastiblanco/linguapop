@@ -30,6 +30,7 @@ import {
   type ProgressState,
   type ReviewSlot,
 } from './state';
+import { freeReview } from './levels';
 
 /** Estructura de unidades que mira el pliegue: el id y las lecciones en orden. */
 export type ProgressUnits = ReadonlyArray<{ id: string; lessonIds: readonly string[] }>;
@@ -226,11 +227,15 @@ function onSessionCompleted(
   const lessonIndex = unit && p.lessonId ? unit.lessonIds.indexOf(p.lessonId) : -1;
   const done = unit ? (state.lessonsDone[unit.id] ?? 0) : 0;
   // Una lección adelantada (o de una unidad cerrada) no se puede jugar: el evento no cambia nada.
+  // En repaso libre (C2 aprobado) una lección de mundo adelantada sí cuenta, como repetición.
+  let ahead = false;
   if (p.mode === 'lesson' && unit && lessonIndex >= 0) {
     const unitIndex = units.indexOf(unit);
     const before = units[unitIndex - 1];
     const unitOpen = !before || (state.lessonsDone[before.id] ?? 0) >= before.lessonIds.length;
-    if (!canPlayLesson(lessonIndex, done, unitOpen)) return state;
+    ahead = !canPlayLesson(lessonIndex, done, unitOpen);
+    const open = Boolean(p.level) && freeReview(state);
+    if (!canPlayLesson(lessonIndex, done, unitOpen, { open })) return state;
   }
   const score = scoreSession({
     mode: p.mode,
@@ -238,7 +243,7 @@ function onSessionCompleted(
     wrong: p.wrong,
     answered: p.answered,
     outOfHearts: p.outOfHearts,
-    isReplay: p.mode === 'lesson' && lessonIndex >= 0 && lessonIndex < done,
+    isReplay: p.mode === 'lesson' && lessonIndex >= 0 && (lessonIndex < done || ahead),
   });
 
   let s = refreshHearts(state, day);
@@ -257,7 +262,8 @@ function onSessionCompleted(
       // En un mundo, la lección se aprueba (y abre la siguiente) solo con el 80 % exacto;
       // una ya aprobada sigue aprobada aunque se repita con menos.
       const passed = !p.level || passesLesson(p.correct, p.answered);
-      if (unit && lessonIndex === done && passed) lessonsDone[unit.id] = done + 1;
+      // Una adelantada en repaso libre no abre ni marca nada: la unidad solo se completa en orden.
+      if (unit && !ahead && lessonIndex === done && passed) lessonsDone[unit.id] = done + 1;
     } else if (p.mode === 'review' || p.mode === 'practice') {
       stats.lessons += 1;
     } else if (p.mode === 'timed') {

@@ -33,6 +33,28 @@ describe('camino de aprendizaje', () => {
     expect(c[2]!.unlocked).toBe(false);
   });
 
+  it('con `open` todo lo cerrado queda abierto; hechas, actual y cofres siguen la regla normal', () => {
+    const c = learningPath(
+      units,
+      { lessonsDone: { 'u-saludos': 3, 'u-comida': 1 }, chestsOpened: [] },
+      { open: true },
+    );
+    expect(estados(c[0]!)).toEqual(['done', 'done', 'done']);
+    expect(estados(c[1]!)).toEqual(['done', 'current', 'open']);
+    expect(estados(c[2]!)).toEqual(['open', 'open', 'open']);
+    expect(c.every((u) => u.unlocked)).toBe(true);
+    expect(c[0]!.chest).toBe('ready');
+    expect(c[2]!.chest).toBe('locked');
+    const actuales = c.flatMap((u) => u.lessons).filter((l) => l.status === 'current');
+    expect(actuales).toHaveLength(1);
+  });
+
+  it('sin `open` el camino es el de siempre', () => {
+    expect(learningPath(units, { lessonsDone: {}, chestsOpened: [] }, { open: false })).toEqual(
+      camino(),
+    );
+  });
+
   it('el cofre abierto queda abierto y el de una unidad sin completar sigue cerrado', () => {
     const c = camino({ 'u-saludos': 3, 'u-comida': 1 }, ['u-saludos']);
     expect(c[0]!.chest).toBe('opened');

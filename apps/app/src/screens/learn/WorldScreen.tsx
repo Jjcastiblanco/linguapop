@@ -1,5 +1,5 @@
 import { LEVELS, type Level, type LevelPack } from '@linguapop/content';
-import { learningPath, lessonPercent, previousLevel } from '@linguapop/domain';
+import { freeReview, learningPath, lessonPercent, previousLevel } from '@linguapop/domain';
 import type { CSSProperties } from 'react';
 import { Link, Navigate, useParams } from 'react-router';
 import { useProgress } from '../../composition/context';
@@ -28,10 +28,14 @@ export function WorldScreen() {
 
 function World({ level, pack }: { level: Level; pack: LevelPack }) {
   const progress = useProgress((s) => s.progress);
-  const path = learningPath(pack.units, {
-    lessonsDone: progress.lessonsDone,
-    chestsOpened: progress.chestsOpened,
-  });
+  const path = learningPath(
+    pack.units,
+    {
+      lessonsDone: progress.lessonsDone,
+      chestsOpened: progress.chestsOpened,
+    },
+    { open: freeReview(progress) },
+  );
   const n = LEVELS.indexOf(level) + 1;
   const now = currentUnit(path);
   const currentIndex = now?.index ?? 0;

@@ -258,3 +258,85 @@ describe('ir a un nivel anterior', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/aprender'));
   });
 });
+
+describe('repaso libre tras C2', () => {
+  // A1 guardado y sin red: el mundo se abre ya, sin esperar descargas.
+  const guardadoA1 = {
+    publicados: 'sin-red' as const,
+    guardado: { version: 1, content: A1 } as LevelPackSnapshot,
+  };
+  const hasta = (top: number) =>
+    ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'].slice(0, top).map((level, i) => ({
+      ...aprobado(level),
+      id: `00000000-0000-4000-8000-00000000b00${i}`,
+    }));
+  const saludos = A1!.units[0]!;
+  const familia = A1!.units[2]!;
+
+  it('con C2 aprobado, toda lección de un mundo se puede tocar y se juega como repetición', async () => {
+    const { router, services } = await abrir('/mundo/A1', { ...guardadoA1, eventos: hasta(6) });
+    const actual = await screen.findByTestId(`node-${saludos.lessons[0]!.id}`);
+    expect(actual).toHaveAttribute('data-status', 'current');
+    const adelantada = screen.getByTestId(`node-${saludos.lessons[1]!.id}`);
+    expect(adelantada).toHaveAttribute('data-status', 'open');
+    expect(adelantada).toBeEnabled();
+    expect(adelantada).toHaveAccessibleName('Lección 2');
+    const otraUnidad = screen.getByTestId(`node-${familia.lessons[0]!.id}`);
+    expect(otraUnidad).toHaveAttribute('data-status', 'open');
+    expect(
+      screen.getAllByTestId(/^node-/).filter((n) => n.dataset.status === 'current'),
+    ).toHaveLength(1);
+    // El cofre sigue la regla normal.
+    expect(screen.getByTestId(`chest-${familia.id}`)).toHaveAttribute('data-status', 'locked');
+
+    await userEvent.click(otraUnidad);
+    const ruta = `/mundo/A1/leccion/${familia.id}/${familia.lessons[0]!.id}`;
+    expect(router.state.location.pathname).toBe(ruta);
+    await waitFor(() => expect(services.lesson.getState().lesson?.config.isReplay).toBe(true));
+    expect(router.state.location.pathname).toBe(ruta);
+
+    // Al terminarla no marca nada: vuelve al mundo con lo mismo.
+    await act(() =>
+      services.progress.getState().record([
+        {
+          type: 'session_completed@1',
+          payload: {
+            mode: 'lesson',
+            level: 'A1',
+            unitId: familia.id,
+            lessonId: familia.lessons[0]!.id,
+            correct: 10,
+            wrong: 0,
+            answered: 10,
+            durationSec: 60,
+            outOfHearts: false,
+          },
+        },
+      ]),
+    );
+    const p = services.progress.getState().progress;
+    expect(p.stats.lessons).toBe(1);
+    expect(p.lessonsDone[familia.id] ?? 0).toBe(0);
+  });
+
+  it('con C2 aprobado, una lección adelantada también se abre por URL', async () => {
+    const ruta = `/mundo/A1/leccion/${saludos.id}/${saludos.lessons[2]!.id}`;
+    const { router, services } = await abrir(ruta, { ...guardadoA1, eventos: hasta(6) });
+    await waitFor(() => expect(services.lesson.getState().lesson?.config.mode).toBe('lesson'));
+    expect(router.state.location.pathname).toBe(ruta);
+  });
+
+  it('sin C2 (C1 aprobado) el camino sigue en orden y la adelantada por URL vuelve al mundo', async () => {
+    const enMundo = await abrir('/mundo/A1', { ...guardadoA1, eventos: hasta(5) });
+    const adelantada = await screen.findByTestId(`node-${saludos.lessons[1]!.id}`);
+    expect(adelantada).toHaveAttribute('data-status', 'locked');
+    expect(adelantada).toBeDisabled();
+    enMundo.unmount();
+
+    const { router } = await abrir(`/mundo/A1/leccion/${saludos.id}/${saludos.lessons[2]!.id}`, {
+      ...guardadoA1,
+      eventos: hasta(5),
+    });
+    await waitFor(() => expect(router.state.location.pathname).toBe('/mundo/A1'));
+  });
+});
