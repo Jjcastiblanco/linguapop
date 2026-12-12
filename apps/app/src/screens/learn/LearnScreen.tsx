@@ -1,5 +1,4 @@
 import {
-  dailyReviewCount,
   dayKey,
   isNovaUnlocked,
   learningPath,
@@ -13,6 +12,7 @@ import { useCurriculumFlag, useProgress, useServices, useUi } from '../../compos
 import { localized, t } from '../../i18n';
 import { Nova } from '../../mascots';
 import { LEARN_PATH, PRACTICE_SESSION_PATH } from '../practice/PracticeScreen';
+import { DailyReviewCard } from './DailyReviewCard';
 import styles from './LearnScreen.module.css';
 import { UnitPath } from './UnitPath';
 import { WorldsMap } from './WorldsMap';
@@ -48,11 +48,6 @@ function CurrentPath() {
     progress.streak.lastDay !== '' &&
     visibleStreak(progress.streak, today, progress.settings.plan) === 0;
 
-  const dueCount = dailyReviewCount(
-    { units, progress, random: composition.random, readings: composition.readings },
-    today,
-  );
-
   const reinforce = reinforcementNeeded(units, progress);
 
   const dismissed = useUi((s) => s.placementDismissed);
@@ -76,17 +71,6 @@ function CurrentPath() {
     if (!reinforce) return;
     const result = practiceConfig(
       { kind: 'reinforce', ...(reinforce.reason === 'skill' ? { skill: reinforce.skill } : {}) },
-      { units, progress, random: composition.random, readings: composition.readings },
-      today,
-    );
-    if (!result.ok) return;
-    lesson.getState().start(result.config);
-    navigate(PRACTICE_SESSION_PATH, { state: { exitTo: LEARN_PATH } });
-  }
-
-  function startDaily() {
-    const result = practiceConfig(
-      { kind: 'daily' },
       { units, progress, random: composition.random, readings: composition.readings },
       today,
     );
@@ -121,23 +105,7 @@ function CurrentPath() {
         </p>
       )}
 
-      <button
-        type="button"
-        className={styles.daily}
-        data-testid="daily-review"
-        disabled={dueCount === 0}
-        onClick={startDaily}
-      >
-        <span aria-hidden="true" style={{ fontSize: 28 }}>
-          🔁
-        </span>
-        <span className={styles.novaText}>
-          <span className={styles.novaTitle}>{t('learn.daily.title')}</span>
-          <span className={styles.novaSub}>
-            {dueCount === 0 ? t('learn.daily.done') : t('learn.daily.due', { n: dueCount })}
-          </span>
-        </span>
-      </button>
+      <DailyReviewCard />
 
       {reinforce && (
         <button

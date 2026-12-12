@@ -1,9 +1,12 @@
+.page {
+  max-width: 520px;
+  margin: 0 auto;
+}
+
 .map {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  max-width: 520px;
-  margin: 0 auto;
 }
 
 .srOnly {

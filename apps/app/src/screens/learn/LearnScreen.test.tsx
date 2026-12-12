@@ -548,7 +548,8 @@ describe('interruptor «currículo nuevo»', () => {
     expect(b1.getByText('Mundo 3')).toBeInTheDocument();
     expect(b1.getByText('Pronto: tu camino de B1')).toBeInTheDocument();
     expect(document.querySelectorAll('[data-testid^="unit-"]')).toHaveLength(0);
-    expect(screen.queryByTestId('daily-review')).toBeNull();
+    // El repaso de hoy sí va arriba del mapa, para todos los planes.
+    expect(screen.getByTestId('daily-review')).toBeInTheDocument();
   });
 
   it('apagado muestra las unidades de hoy y ningún mundo', async () => {

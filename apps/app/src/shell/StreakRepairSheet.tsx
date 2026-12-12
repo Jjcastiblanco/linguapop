@@ -6,10 +6,9 @@ import {
   practiceConfig,
   type DayKey,
 } from '@linguapop/domain';
-import { LEVELS } from '@linguapop/content';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { useLevelPacks, useProgress, useServices, type AppServices } from '../composition/context';
+import { useLevelUnits, useProgress, useServices, type AppServices } from '../composition/context';
 import { t } from '../i18n';
 import { Modal } from '../ui/Modal';
 import { LEARN_PATH, PRACTICE_SESSION_PATH } from '../screens/practice/PracticeScreen';
@@ -29,7 +28,6 @@ export function StreakRepairSheet() {
   const services = useServices();
   const { composition, lesson } = services;
   const progress = useProgress((s) => s.progress);
-  const packs = useLevelPacks((s) => s.packs);
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const now = composition.clock.now();
@@ -37,10 +35,7 @@ export function StreakRepairSheet() {
   const today = dayKey(now, timeZone);
   const [closedOn, setClosedOn] = useState(() => dismissed.get(services));
 
-  const levelUnits = useMemo(
-    () => LEVELS.flatMap((l) => (packs[l] ? [packs[l].units] : [])),
-    [packs],
-  );
+  const levelUnits = useLevelUnits();
   const broken = brokenStreak(progress.streak, today, progress.settings.plan);
   const input = {
     units: composition.course.units,
