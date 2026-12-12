@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { audioKey, collectSpokenTexts } from './audio';
 import {
+  buildPackContent,
   buildTestLevelPacks,
   findUntaughtTermsInPacks,
   LevelPackSchema,
+  neededPackAudio,
+  validatePack,
   type LevelPack,
 } from './level-pack';
 import { CourseSchema } from './schema';
@@ -133,5 +137,163 @@ describe('findUntaughtTermsInPacks', () => {
     ]);
     // Sin A1, la palabra de A1 sí falta: prueba que la enseñó A1 y no A2.
     expect(findUntaughtTermsInPacks([a2!]).map((t) => t.term)).toContain(enseñadoEnA1);
+  });
+});
+
+const BASE = 'https://proyecto.supabase.co/storage/v1/object/public/audio/';
+
+/** A2 con un ejercicio que evalúa «Good night», enseñado solo en A1. */
+function a2ConPalabraDeA1() {
+  const [a1, a2] = packs();
+  const enseñadoEnA1 = a1!.units[0]!.lessons[0]!.teach![4]!.en;
+  const unidad = a2!.units[0]!;
+  const leccion = unidad.lessons.find((l) => l.teach)!;
+  unidad.exercises.push({
+    id: `${unidad.id}-x1`,
+    type: 'write',
+    es: 'x',
+    en: enseñadoEnA1,
+    alternatives: [],
+    skill: 'write',
+  });
+  leccion.exerciseIds.push(`${unidad.id}-x1`);
+  return {
+    a1: a1!,
+    a2: a2!,
+    term: enseñadoEnA1,
+    where: `${unidad.id}.${leccion.id}.${unidad.id}-x1`,
+  };
+}
+
+describe('neededPackAudio y buildPackContent', () => {
+  it('el audio del paquete es lo que dicen sus unidades, por clave', () => {
+    const [a1] = buildTestLevelPacks();
+    const esperado = collectSpokenTexts(a1!.units).map((s) => audioKey(s.text, s.speed, s.voice));
+    expect([...neededPackAudio(a1!).keys()].sort()).toEqual([...new Set(esperado)].sort());
+  });
+
+  it('agrega el audio calculado y nunca el que traiga el paquete', () => {
+    const [a1] = packs();
+    const conAudio = {
+      ...a1!,
+      audio: { baseUrl: 'https://otro.example/', keys: ['0123456789abcd'] },
+    };
+    const audio = { baseUrl: BASE, keys: ['abcdef0123456'] };
+    expect(buildPackContent(conAudio, audio).audio).toEqual(audio);
+    expect(buildPackContent(conAudio, null)).not.toHaveProperty('audio');
+    expect(buildPackContent(conAudio, { baseUrl: BASE, keys: [] })).not.toHaveProperty('audio');
+    expect(buildPackContent(a1!, null)).toEqual(a1);
+  });
+
+  it('el esquema acepta el audio opcional y rechaza uno mal formado', () => {
+    const [a1] = packs();
+    const audio = { baseUrl: BASE, keys: ['abcdef0123456'] };
+    expect(LevelPackSchema.parse({ ...a1!, audio }).audio).toEqual(audio);
+    expect(issues({ ...a1!, audio: { baseUrl: 'http://x/', keys: [] } })[0]?.path).toEqual([
+      'audio',
+      'baseUrl',
+    ]);
+  });
+});
+
+describe('validatePack', () => {
+  it('los paquetes de prueba son válidos y lo validado se puede guardar tal cual', () => {
+    const [a1, a2] = buildTestLevelPacks();
+    const r1 = validatePack(a1, { audioKeys: new Set(neededPackAudio(a1!).keys()) });
+    expect(r1).toEqual({ ok: true, pack: a1 });
+    expect(validatePack(a2, { lowerPacks: [a1!] }).ok).toBe(true);
+  });
+
+  it('un campo desconocido no llega a lo validado', () => {
+    const [a1] = packs();
+    (a1!.units[0]!.exercises[0] as Record<string, unknown>).extra = 1;
+    const r = validatePack(a1);
+    expect(r.ok && r.pack.units[0]!.exercises[0]).not.toHaveProperty('extra');
+  });
+
+  it('un ejercicio sin habilidad se reporta con la ruta por ids', () => {
+    const [a1] = packs();
+    const unidad = a1!.units[1]!;
+    const e = unidad.exercises[2]! as { id: string; skill?: string };
+    delete e.skill;
+    const r = validatePack(a1);
+    expect(r.ok).toBe(false);
+    expect(r.ok ? [] : r.problems).toContainEqual({
+      code: 'pack-schema',
+      where: `units.${unidad.id}.exercises.${e.id}.skill`,
+      message: `el ejercicio ${e.id} debe declarar su habilidad`,
+    });
+  });
+
+  it('sin A1 publicado, una palabra enseñada solo en A1 se reporta en A2', () => {
+    const { a1, a2, term, where } = a2ConPalabraDeA1();
+    const sin = validatePack(a2);
+    expect(sin.ok ? [] : sin.problems).toEqual([
+      expect.objectContaining({
+        code: 'untaught-term',
+        where,
+        message: expect.stringContaining(term),
+      }),
+    ]);
+    expect(validatePack(a2, { lowerPacks: [a1] }).ok).toBe(true);
+  });
+
+  it('solo cuentan los niveles inferiores, y no reporta los problemas de ellos', () => {
+    const { a2 } = a2ConPalabraDeA1();
+    const conZebra = (pack: LevelPack, enseña: boolean) => {
+      const unidad = pack.units[0]!;
+      const leccion = unidad.lessons.find((l) => l.teach)!;
+      if (enseña) leccion.teach!.push({ en: 'Zebra crossing', es: 'Paso de cebra' });
+      unidad.exercises.push({
+        id: `${unidad.id}-x9`,
+        type: 'write',
+        es: 'x',
+        en: 'Zebra crossing',
+        alternatives: [],
+        skill: 'write',
+      });
+      leccion.exerciseIds.push(`${unidad.id}-x9`);
+      return pack;
+    };
+    // Un A1 viejo que enseña la palabra no cuenta como «inferior» del A1 nuevo: es su mismo nivel.
+    const viejo = conZebra(packs()[0]!, true);
+    const nuevo = conZebra(packs()[0]!, false);
+    expect(validatePack(viejo).ok).toBe(true);
+    const r = validatePack(nuevo, { lowerPacks: [viejo] });
+    expect(
+      r.ok ? [] : r.problems.map((p) => [p.code, p.message.includes('Zebra crossing')]),
+    ).toEqual([['untaught-term', true]]);
+    // Un inferior con un término sin enseñar no hace fallar al superior.
+    expect(validatePack(a2, { lowerPacks: [nuevo] }).ok).toBe(true);
+  });
+
+  it('un id de unidad que ya existe en un nivel inferior se reporta', () => {
+    const [a1, a2] = packs();
+    const repetido = a1!.units[0]!.id;
+    const unidad = a2!.units[0]!;
+    const viejo = unidad.id;
+    const cambiar = (id: string) =>
+      id.startsWith(`${viejo}-`) ? repetido + id.slice(viejo.length) : id;
+    unidad.id = repetido;
+    for (const e of unidad.exercises) e.id = cambiar(e.id);
+    for (const l of unidad.lessons) {
+      l.id = cambiar(l.id);
+      l.exerciseIds = l.exerciseIds.map(cambiar);
+    }
+    for (const d of a2!.dialogues) if (d.unitId === viejo) d.unitId = repetido;
+    expect(validatePack(a2).ok).toBe(true);
+    const r = validatePack(a2, { lowerPacks: [a1!] });
+    expect(r.ok ? [] : r.problems.filter((p) => p.code === 'unit-id-collision')).toEqual([
+      expect.objectContaining({ where: `units.${repetido}` }),
+    ]);
+  });
+
+  it('con las claves de audio, lo que no tiene grabación se reporta', () => {
+    const [a1] = buildTestLevelPacks();
+    const claves = new Set(neededPackAudio(a1!).keys());
+    const una = [...claves][0]!;
+    claves.delete(una);
+    const r = validatePack(a1, { audioKeys: claves });
+    expect(r.ok ? [] : r.problems.map((p) => p.code)).toEqual(['audio-missing']);
   });
 });

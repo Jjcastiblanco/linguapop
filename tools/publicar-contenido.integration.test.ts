@@ -1,14 +1,24 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { seedCourse, seedPairs, seedReadings, summarizeChange } from '../packages/content/src';
+import {
+  buildTestLevelPacks,
+  seedCourse,
+  seedPairs,
+  seedReadings,
+  summarizeChange,
+  type LevelPack,
+} from '../packages/content/src';
 // @ts-expect-error módulos .mjs de herramienta, sin tipos
 import {
   ContenidoInvalido,
   crearBorrador,
+  crearBorradorNivel,
   preparar,
   publicar,
+  publicarNivel,
   revisar,
+  revisarNivel,
 } from '../scripts/lib/publicar.mjs';
 // @ts-expect-error módulos .mjs de herramienta, sin tipos
 import { ApiError, createApi } from '../scripts/lib/supabase-http.mjs';
@@ -252,3 +262,164 @@ describe.skipIf(!url || !anonKey || !serviceKey)('pnpm contenido contra Supabase
     expect(summarizeChange(publicado.content, mismo.content)).toEqual([]);
   });
 });
+
+describe.skipIf(!url || !anonKey || !serviceKey)(
+  'pnpm contenido --nivel contra Supabase local',
+  () => {
+    let autor: Api;
+    let publicador: Api;
+    let anonimo: Api;
+
+    /** Los paquetes de prueba con una frase propia de esta corrida en A1: su audio va al bucket. */
+    const paquetes = (): LevelPack[] => {
+      const [a1, a2] = copia(buildTestLevelPacks());
+      a1!.units[0]!.lessons[0]!.teach!.push({ en: `Howdy ${CORRIDA}`, es: `Hola ${CORRIDA}` });
+      return [a1!, a2!];
+    };
+    const opciones = (nivel: 'A1' | 'A2', pack: LevelPack) => ({
+      nivel,
+      pack,
+      bundledKeys,
+      log: () => undefined,
+      generar: generar(),
+    });
+
+    /** Lo que lee alguien sin sesión de una tabla, con la clave anónima. */
+    async function leerSinSesion(ruta: string): Promise<Record<string, unknown>[]> {
+      const respuesta = await fetch(`${url}/rest/v1/${ruta}`, { headers: { apikey: anonKey! } });
+      expect(respuesta.ok).toBe(true);
+      return (await respuesta.json()) as Record<string, unknown>[];
+    }
+
+    /** Borra los punteros de los paquetes (con la clave de servicio): parte sin ningún nivel publicado. */
+    async function sinNivelesPublicados(): Promise<void> {
+      const respuesta = await fetch(`${url}/rest/v1/content_pack_latest?level=neq.__`, {
+        method: 'DELETE',
+        headers: comoServicio,
+      });
+      expect(respuesta.ok).toBe(true);
+    }
+
+    /** Revisa y publica, como publicador, el borrador abierto del nivel. */
+    async function revisarYPublicar(nivel: 'A1' | 'A2') {
+      const r = await revisarNivel({ api: publicador, nivel, bundledKeys });
+      expect(r.problems).toEqual([]);
+      const hecho = await publicarNivel({
+        api: publicador,
+        nivel,
+        bundledKeys,
+        confirmar: true,
+        version: r.version,
+        revision: r.updatedAt,
+      });
+      expect(hecho.publicado).toBe(true);
+      return r.version as number;
+    }
+
+    let v1Antes: unknown;
+
+    beforeAll(async () => {
+      await sinNivelesPublicados();
+      [autor, publicador] = await Promise.all([cuenta('author'), cuenta('publisher')]);
+      // Un borrador que dejó otra corrida conserva su versión (vieja) al reemplazarse: se descarta.
+      for (const nivel of ['A1', 'A2']) await autor.rpc('discard_pack_draft', { p_level: nivel });
+      anonimo = createApi({ url, anonKey });
+      v1Antes = await anonimo.published(SCHEMA);
+    });
+
+    afterAll(async () => {
+      // Publicar por nivel no toca la versión 1.
+      if (anonimo) expect(await anonimo.published(SCHEMA)).toEqual(v1Antes);
+    });
+
+    it('A2 sin A1 publicado: una palabra enseñada solo en A1 se reporta y no se guarda nada', async () => {
+      const [a1, a2] = paquetes();
+      const unidad = a2!.units[0]!;
+      const leccion = unidad.lessons.find((l) => l.teach)!;
+      unidad.exercises.push({
+        id: `${unidad.id}-x1`,
+        type: 'write',
+        es: 'x',
+        en: a1!.units[0]!.lessons[0]!.teach![4]!.en,
+        alternatives: [],
+        skill: 'write',
+      });
+      leccion.exerciseIds.push(`${unidad.id}-x1`);
+      const antes = await autor.draftPack('A2');
+      const error = await crearBorradorNivel({ api: autor, ...opciones('A2', a2!) }).catch(
+        (e: unknown) => e,
+      );
+      expect(error).toBeInstanceOf(ContenidoInvalido);
+      expect((error as { problems: { code: string }[] }).problems.map((p) => p.code)).toEqual([
+        'untaught-term',
+      ]);
+      expect(await autor.draftPack('A2')).toEqual(antes);
+    });
+
+    it('un paquete inválido no genera audio ni cambia el borrador ni el bucket', async () => {
+      const [a1] = paquetes();
+      delete (a1!.units[0]!.exercises[0] as { skill?: string }).skill;
+      const antes = { draft: await autor.draftPack('A1'), nombres: await autor.audioNames() };
+      const o = opciones('A1', a1!);
+      await expect(crearBorradorNivel({ api: autor, ...o })).rejects.toBeInstanceOf(
+        ContenidoInvalido,
+      );
+      expect(o.generar).not.toHaveBeenCalled();
+      expect(await autor.draftPack('A1')).toEqual(antes.draft);
+      expect(await autor.audioNames()).toEqual(antes.nombres);
+    });
+
+    it('el rol manda: un autor no publica un nivel llamando a la base', async () => {
+      const [a1] = paquetes();
+      const o = opciones('A1', a1!);
+      await crearBorradorNivel({ api: autor, ...o });
+      // Los clips de la frase de esta corrida no estaban en el bucket.
+      expect(o.generar).toHaveBeenCalled();
+      const r = await revisarNivel({ api: autor, nivel: 'A1', bundledKeys });
+      expect(r.problems).toEqual([]);
+      const directo = autor.rpc('publish_pack', {
+        p_level: 'A1',
+        p_version: r.version,
+        p_updated_at: r.updatedAt,
+      });
+      await expect(directo).rejects.toMatchObject({ code: '42501' });
+      expect(await autor.publishedPack('A1')).toBeNull();
+    });
+
+    it('publica A1 y luego A2 con versiones globales crecientes, y re-publicar A1 solo mueve A1', async () => {
+      const vA1 = await revisarYPublicar('A1');
+      expect((await anonimo.publishedPack('A1')).version).toBe(vA1);
+      expect(await publicador.draftPack('A1')).toBeNull();
+
+      const [, a2] = paquetes();
+      await crearBorradorNivel({ api: autor, ...opciones('A2', a2!) });
+      const vA2 = await revisarYPublicar('A2');
+      expect(vA2).toBeGreaterThan(vA1);
+      expect((await anonimo.publishedPack('A1')).version).toBe(vA1);
+
+      // Segundo borrador de A1: la fila vieja sigue publicada y sin cambios, A2 intacto.
+      const ruta = `content_pack?version=eq.${vA1}&select=status,content,published_at,updated_at`;
+      const vieja = await leerSinSesion(ruta);
+      const [a1] = paquetes();
+      a1!.units[0]!.lessons[0]!.teach!.push({ en: 'See you soon', es: 'Hasta pronto' });
+      await crearBorradorNivel({ api: autor, ...opciones('A1', a1!) });
+      const vA1b = await revisarYPublicar('A1');
+      expect(vA1b).toBeGreaterThan(vA2);
+      expect((await anonimo.publishedPack('A1')).version).toBe(vA1b);
+      expect((await anonimo.publishedPack('A2')).version).toBe(vA2);
+      expect(await leerSinSesion(ruta)).toEqual(vieja);
+      expect(vieja[0]?.status).toBe('published');
+    });
+
+    it('sin sesión se lee solo lo publicado', async () => {
+      const [, a2] = paquetes();
+      await crearBorradorNivel({ api: autor, ...opciones('A2', a2!) });
+      expect(await autor.draftPack('A2')).not.toBeNull();
+      expect(await leerSinSesion('content_pack?status=eq.draft&select=id')).toEqual([]);
+      expect(await anonimo.draftPack('A2')).toBeNull();
+      const punteros = await leerSinSesion('content_pack_latest?select=level&order=level');
+      expect(punteros).toEqual([{ level: 'A1' }, { level: 'A2' }]);
+      expect(await autor.rpc('discard_pack_draft', { p_level: 'A2' })).toBe(true);
+    });
+  },
+);

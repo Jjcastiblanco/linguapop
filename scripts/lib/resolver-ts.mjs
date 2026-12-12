@@ -12,5 +12,11 @@ export async function resolve(specifier, context, nextResolve) {
       /* no era un archivo .ts: se resuelve como siempre */
     }
   }
-  return nextResolve(specifier, context);
+  const resolved = await nextResolve(specifier, context);
+  // El código del repositorio importa los JSON de la semilla sin `with { type: 'json' }` (lo
+  // resuelve Vite); Node lo exige, así que se le pone aquí.
+  if (resolved.url.endsWith('.json') && !context.parentURL?.includes('/node_modules/')) {
+    return { ...resolved, importAttributes: { ...context.importAttributes, type: 'json' } };
+  }
+  return resolved;
 }
