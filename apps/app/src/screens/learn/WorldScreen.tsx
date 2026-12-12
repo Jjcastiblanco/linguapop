@@ -5,6 +5,7 @@ import { Link, Navigate, useParams } from 'react-router';
 import { useProgress } from '../../composition/context';
 import { localized, t } from '../../i18n';
 import { currentUnit } from './current-unit';
+import { SkillBars } from './SkillBars';
 import { UnitPath } from './UnitPath';
 import { useWorldPack } from './useWorldPack';
 import { INK_TEXT } from './WorldsMap';
@@ -15,7 +16,8 @@ import styles from './WorldScreen.module.css';
  * unidades y lecciones de su paquete guardado, con la misma regla de apertura que el camino de
  * siempre. Funciona sin red. Si el nivel no está listo o el interruptor está apagado, vuelve al mapa.
  * Con un nivel aprobado inferior, «Ir a un nivel anterior» abre su mundo sin cambiar TU NIVEL ni
- * guardar nada; allí se juega con las mismas reglas.
+ * guardar nada; allí se juega con las mismas reglas. Bajo la cabecera, las barras por habilidad
+ * del nivel con qué reforzar.
  */
 export function WorldScreen() {
   const world = useWorldPack(useParams().level);
@@ -62,6 +64,7 @@ function World({ level, pack }: { level: Level; pack: LevelPack }) {
             {t('world.back')}
           </Link>
         )}
+        <SkillBars level={level} units={pack.units} />
       </section>
       <UnitPath
         path={path}

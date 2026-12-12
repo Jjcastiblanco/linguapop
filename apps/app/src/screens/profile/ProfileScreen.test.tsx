@@ -3,7 +3,16 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Auth, EraseResult, PendingEvent, ProgressRemote } from '@linguapop/domain';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { crearServicios, memoria, relojFalso, renderApp } from '../../test/helpers';
+import { buildTestLevelPacks } from '@linguapop/content';
+import { createMemoryPackStore } from '../../composition/adapters/indexeddb-pack-store';
+import {
+  crearServicios,
+  interruptorFingido,
+  memoria,
+  paquetesFingidos,
+  relojFalso,
+  renderApp,
+} from '../../test/helpers';
 
 const DIA = 86_400_000;
 const MIERCOLES = Date.UTC(2026, 9, 28, 12, 0, 0);
@@ -470,5 +479,47 @@ describe('modo inmersión', () => {
     primera.unmount();
     await abrir({ storage });
     expect(await screen.findByLabelText('Settings')).toBeInTheDocument();
+  });
+});
+
+describe('Mi progreso con el currículo nuevo', () => {
+  const [A1] = buildTestLevelPacks();
+
+  async function abrirConCurriculo({ encendido = true, conPaquete = true } = {}) {
+    const packStore = createMemoryPackStore();
+    if (conPaquete) await packStore.put('A1', { version: 1, content: A1 });
+    const services = await crearServicios({
+      storage: memoria().storage,
+      clock: relojFalso(MIERCOLES),
+      featureFlags: interruptorFingido(encendido),
+      levelPackRemote: paquetesFingidos('sin-red').remoto,
+      packStore,
+    });
+    renderApp(services, '/perfil');
+    return services;
+  }
+
+  it('muestra TU NIVEL con sus cuatro barras', async () => {
+    await abrirConCurriculo();
+    const seccion = within(screen.getByRole('region', { name: '🎓 Mi progreso' }));
+    expect(seccion.getByText('Tu nivel: A1')).toBeInTheDocument();
+    expect(await seccion.findByTestId('skill-bars')).toBeInTheDocument();
+    expect(seccion.getAllByTestId(/^skill-(read|write|listen|speak)$/)).toHaveLength(4);
+    expect(seccion.queryByTestId('retention7')).toBeNull();
+  });
+
+  it('sin el paquete de tu nivel en el aparato no hay barras (sin error)', async () => {
+    await abrirConCurriculo({ conPaquete: false });
+    const seccion = within(screen.getByRole('region', { name: '🎓 Mi progreso' }));
+    expect(seccion.getByText('Tu nivel: A1')).toBeInTheDocument();
+    expect(seccion.queryByTestId('skill-bars')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('con el interruptor apagado queda «Mi progreso» de siempre', async () => {
+    await abrirConCurriculo({ encendido: false });
+    expect(screen.getByTestId('retention7')).toBeInTheDocument();
+    expect(screen.queryByTestId('skill-bars')).toBeNull();
+    expect(screen.queryByText('Tu nivel: A1')).toBeNull();
   });
 });

@@ -1,5 +1,6 @@
 import {
   SKILLS,
+  currentLevel,
   dayKey,
   estimatedLevel,
   isUnitComplete,
@@ -9,9 +10,17 @@ import {
 } from '@linguapop/domain';
 import { useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
-import { useInstallAvailable, useProgress, useServices, useUi } from '../../composition/context';
+import {
+  useCurriculumFlag,
+  useInstallAvailable,
+  useLevelPacks,
+  useProgress,
+  useServices,
+  useUi,
+} from '../../composition/context';
 import { localized, t, type TextKey } from '../../i18n';
 import { Fox } from '../../mascots';
+import { SkillBars } from '../learn/SkillBars';
 import { useDark } from '../../shell/AppShell';
 import { Modal } from '../../ui/Modal';
 import { eraseProgress } from '../../stores';
@@ -62,6 +71,12 @@ export function ProfileScreen() {
   const [resetting, setResetting] = useState(false);
   const [resetError, setResetError] = useState<TextKey | null>(null);
   const file = useRef<HTMLInputElement>(null);
+  // Currículo nuevo: «Mi progreso» muestra las barras de TU NIVEL (si su paquete está en el aparato).
+  const curriculum = useCurriculumFlag();
+  const myLevel = currentLevel(progress);
+  const myPack = useLevelPacks((s) =>
+    s.status[myLevel] === 'ready' ? s.packs[myLevel] : undefined,
+  );
 
   const { settings, stats } = progress;
   const pro = settings.plan === 'pro';
@@ -164,39 +179,47 @@ export function ProfileScreen() {
         <Stat label={t('profile.units')} value={`${unitsDone}/${units.length}`} />
       </dl>
 
-      <section className={styles.card} aria-label={t('profile.mastery.title')}>
-        <b>{t('profile.mastery.title')}</b>
-        <div className={styles.setrow}>
-          {t('profile.level.label')}
-          <b data-testid="estimated-level">{t(`profile.level.${level}`)}</b>
-        </div>
-        <p className={styles.muted}>{t('profile.level.note')}</p>
-        <p className={styles.muted}>{t('profile.mastery.hint')}</p>
-        <b className={styles.subhead}>{t('profile.mastery.byUnit')}</b>
-        {units.map((u) => (
-          <MasteryBar
-            key={u.id}
-            id={`unit-${u.id}`}
-            label={localized(u.name, u.en?.name)}
-            percent={mastery.byUnit.find((m) => m.unitId === u.id)?.percent ?? 0}
-          />
-        ))}
-        <b className={styles.subhead}>{t('profile.mastery.bySkill')}</b>
-        {SKILLS.map((k) => (
-          <MasteryBar
-            key={k}
-            id={`skill-${k}`}
-            label={t(`profile.mastery.skill.${k}`)}
-            percent={mastery.bySkill[k].percent}
-          />
-        ))}
-        <div className={styles.setrow}>
-          {t('profile.mastery.retention')}
-          <b data-testid="retention7">
-            {mastery.retention7 === null ? '—' : `${mastery.retention7}%`}
-          </b>
-        </div>
-      </section>
+      {curriculum ? (
+        <section className={styles.card} aria-label={t('profile.mastery.title')}>
+          <b>{t('profile.mastery.title')}</b>
+          <div className={styles.setrow}>{t('skills.level', { level: myLevel })}</div>
+          {myPack && <SkillBars level={myLevel} units={myPack.units} />}
+        </section>
+      ) : (
+        <section className={styles.card} aria-label={t('profile.mastery.title')}>
+          <b>{t('profile.mastery.title')}</b>
+          <div className={styles.setrow}>
+            {t('profile.level.label')}
+            <b data-testid="estimated-level">{t(`profile.level.${level}`)}</b>
+          </div>
+          <p className={styles.muted}>{t('profile.level.note')}</p>
+          <p className={styles.muted}>{t('profile.mastery.hint')}</p>
+          <b className={styles.subhead}>{t('profile.mastery.byUnit')}</b>
+          {units.map((u) => (
+            <MasteryBar
+              key={u.id}
+              id={`unit-${u.id}`}
+              label={localized(u.name, u.en?.name)}
+              percent={mastery.byUnit.find((m) => m.unitId === u.id)?.percent ?? 0}
+            />
+          ))}
+          <b className={styles.subhead}>{t('profile.mastery.bySkill')}</b>
+          {SKILLS.map((k) => (
+            <MasteryBar
+              key={k}
+              id={`skill-${k}`}
+              label={t(`profile.mastery.skill.${k}`)}
+              percent={mastery.bySkill[k].percent}
+            />
+          ))}
+          <div className={styles.setrow}>
+            {t('profile.mastery.retention')}
+            <b data-testid="retention7">
+              {mastery.retention7 === null ? '—' : `${mastery.retention7}%`}
+            </b>
+          </div>
+        </section>
+      )}
 
       <section className={styles.card} aria-label={t('profile.chart')}>
         <b>{t('profile.chart')}</b>

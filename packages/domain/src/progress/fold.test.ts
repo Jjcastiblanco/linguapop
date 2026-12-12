@@ -276,7 +276,7 @@ describe('pliegue: errores, palabras y vidas', () => {
     exerciseId: string,
     correct: boolean,
     mode: 'lesson' | 'review' | 'timed' = 'lesson',
-    extra: { skipped?: boolean } = {},
+    extra: { skipped?: boolean; typed?: boolean } = {},
     at = '2026-10-27T10:00:00.000Z',
   ) => evento('exercise_answered@1', { exerciseId, correct, mode, ...extra }, at);
 
@@ -327,6 +327,46 @@ describe('pliegue: errores, palabras y vidas', () => {
       ctx,
     );
     expect(limpio.words).toEqual({});
+  });
+
+  it('hablar escribiendo marca el ejercicio en `speakTyped`; acertarlo en voz alta lo quita', () => {
+    const escrito = foldEvents([resp('u-saludos-e05', true, 'lesson', { typed: true })], ctx);
+    expect(escrito.speakTyped).toEqual(['u-saludos-e05']);
+    // Cuenta como respondido para la lección (tiene lugar en el repaso) y sin error.
+    expect(escrito.reviews['u-saludos-e05']).toBeDefined();
+    expect(escrito.errors).toEqual([]);
+    const fallo = applyEvent(
+      escrito,
+      resp('u-saludos-e05', false, 'review', {}, '2026-10-27T10:03:00.000Z'),
+      ctx,
+    );
+    expect(fallo.speakTyped).toEqual(['u-saludos-e05']); // un fallo no cambia la marca
+    const voz = applyEvent(
+      escrito,
+      resp('u-saludos-e05', true, 'review', {}, '2026-10-27T10:05:00.000Z'),
+      ctx,
+    );
+    expect(voz.speakTyped).toEqual([]);
+    // Omitir no la quita.
+    expect(
+      applyEvent(
+        escrito,
+        resp('u-saludos-e05', true, 'lesson', { skipped: true }, '2026-10-27T10:06:00.000Z'),
+        ctx,
+      ).speakTyped,
+    ).toEqual(['u-saludos-e05']);
+  });
+
+  it('un historial sin `typed` da el mismo estado que antes, con `speakTyped` vacío', () => {
+    const historial = [
+      resp('u-saludos-e05', true),
+      resp('u-saludos-e03', false, 'lesson', {}, '2026-10-27T10:01:00.000Z'),
+      resp('u-saludos-e03', true, 'review', {}, '2026-10-27T10:02:00.000Z'),
+    ];
+    const s = foldEvents(historial, ctx);
+    expect(s.speakTyped).toEqual([]);
+    expect(s.reviews['u-saludos-e05']).toBeDefined();
+    expect(Object.keys(s).sort()).toEqual(Object.keys(initialProgress()).sort());
   });
 
   it('el repaso pendiente tiene un tope de 200', () => {

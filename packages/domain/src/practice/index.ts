@@ -8,6 +8,7 @@ export {
   TIMED_SECONDS,
   TIMED_SIZE,
   buildDailyReviewList,
+  buildLevelReinforceList,
   buildPersonalizedList,
   buildPlacementList,
   buildReinforceList,

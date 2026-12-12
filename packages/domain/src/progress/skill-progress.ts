@@ -1,0 +1,137 @@
+import {
+  EXERCISE_SKILLS,
+  SKILL_BY_TYPE,
+  type Exercise,
+  type ExerciseSkill,
+  type Unit,
+} from '@linguapop/content';
+import { exercisesOfLesson } from '../lesson/lesson-list';
+import type { ProgressState } from './state';
+
+/** Porcentaje mínimo por habilidad que pedirá el examen del nivel (marca de las barras). */
+export const SKILL_PASS_PERCENT = 60;
+
+/** Avance de una habilidad en un nivel. */
+export type SkillBar = {
+  /** Aprendidos sobre todos los ejercicios de la habilidad en las lecciones del nivel (0–100). */
+  percent: number;
+  /** Ejercicios de la habilidad en las lecciones del nivel (sin retirados). */
+  total: number;
+  /** Cuántos de ellos están aprendidos. */
+  learned: number;
+  /** Ya se respondió alguno de la habilidad (con lugar en el repaso o con error pendiente). */
+  started: boolean;
+  /** Está por debajo de `SKILL_PASS_PERCENT`. */
+  weak: boolean;
+};
+
+export type SkillReport = Record<ExerciseSkill, SkillBar>;
+
+type SkillProgress = Pick<ProgressState, 'reviews' | 'errors' | 'speakTyped'>;
+
+/** Ejercicio de un nivel con la habilidad que trabaja (la del paquete o, si falta, la de su tipo). */
+type LevelExercise = { exercise: Exercise; skill: ExerciseSkill; unitId: string; lesson: number };
+
+const skillOfExercise = (e: Exercise): ExerciseSkill => e.skill ?? SKILL_BY_TYPE[e.type];
+
+/** Ejercicios de las lecciones del nivel, en orden y sin repetir, con su unidad y lección. */
+function levelExercises(units: readonly Unit[]): LevelExercise[] {
+  const seen = new Set<string>();
+  const out: LevelExercise[] = [];
+  for (const unit of units) {
+    unit.lessons.forEach((lesson, i) => {
+      for (const exercise of exercisesOfLesson(unit, lesson)) {
+        if (seen.has(exercise.id)) continue;
+        seen.add(exercise.id);
+        out.push({ exercise, skill: skillOfExercise(exercise), unitId: unit.id, lesson: i });
+      }
+    });
+  }
+  return out;
+}
+
+/**
+ * Aprendido, la misma idea que el avance de la lección (`lessonPercent`): con lugar en el repaso y
+ * sin error pendiente. Un ejercicio de hablar respondido escribiendo no cuenta como aprendido.
+ */
+function isLearned(item: LevelExercise, progress: SkillProgress, pending: Set<string>): boolean {
+  const id = item.exercise.id;
+  if (!progress.reviews[id] || pending.has(id)) return false;
+  return !(item.skill === 'speak' && progress.speakTyped.includes(id));
+}
+
+/**
+ * Avance de cada habilidad en un nivel: aprendidos sobre todos los ejercicios de esa habilidad en
+ * sus lecciones, así empieza en 0 % y se llena al avanzar. Un fallo en el repaso lo baja. El
+ * porcentaje se redondea hacia abajo para que «60 %» siempre sea alcanzar la marca. Puro.
+ */
+export function skillReport(units: readonly Unit[], progress: SkillProgress): SkillReport {
+  const pending = new Set(progress.errors);
+  const items = levelExercises(units);
+  const report = {} as SkillReport;
+  for (const skill of EXERCISE_SKILLS) {
+    const mine = items.filter((i) => i.skill === skill);
+    const learned = mine.filter((i) => isLearned(i, progress, pending)).length;
+    const percent = mine.length ? Math.floor((100 * learned) / mine.length) : 0;
+    report[skill] = {
+      percent,
+      total: mine.length,
+      learned,
+      started: mine.some((i) => progress.reviews[i.exercise.id] || pending.has(i.exercise.id)),
+      weak: percent < SKILL_PASS_PERCENT,
+    };
+  }
+  return report;
+}
+
+/** Algo por reforzar: el ejercicio, el texto que lo nombra y por qué está en la lista. */
+export type ReinforceItem = {
+  exercise: Exercise;
+  /** La frase o palabra en inglés que trabaja el ejercicio. */
+  text: string;
+  /** `error`: fallado y pendiente; `voice`: de hablar, omitido o respondido escribiendo. */
+  reason: 'error' | 'voice';
+};
+
+/** La frase o palabra en inglés de un ejercicio, para la lista de qué reforzar. */
+export function reinforceText(e: Exercise): string {
+  switch (e.type) {
+    case 'mc':
+      return e.options[e.answerIndex]?.text ?? e.prompt;
+    case 'match':
+      return e.pairs[0]!.en;
+    default:
+      return e.en;
+  }
+}
+
+/**
+ * Qué reforzar de una habilidad en un nivel: sus ejercicios fallados y aún pendientes y, en habla,
+ * también los de lecciones ya aprobadas que se omitieron (sin lugar en el repaso) o se respondieron
+ * escribiendo («por practicar en voz alta»). Primero los fallados, en el orden del nivel. Puro.
+ */
+export function toReinforce(
+  units: readonly Unit[],
+  progress: SkillProgress & Pick<ProgressState, 'lessonsDone'>,
+  skill: ExerciseSkill,
+): ReinforceItem[] {
+  const pending = new Set(progress.errors);
+  const typed = new Set(progress.speakTyped);
+  const mine = levelExercises(units).filter((i) => i.skill === skill);
+  const item = (i: LevelExercise, reason: ReinforceItem['reason']): ReinforceItem => ({
+    exercise: i.exercise,
+    text: reinforceText(i.exercise),
+    reason,
+  });
+  const errors = mine.filter((i) => pending.has(i.exercise.id)).map((i) => item(i, 'error'));
+  if (skill !== 'speak') return errors;
+  const voice = mine
+    .filter((i) => !pending.has(i.exercise.id))
+    .filter((i) => {
+      const id = i.exercise.id;
+      const lessonDone = i.lesson < (progress.lessonsDone[i.unitId] ?? 0);
+      return typed.has(id) || (lessonDone && !progress.reviews[id]);
+    })
+    .map((i) => item(i, 'voice'));
+  return [...errors, ...voice];
+}

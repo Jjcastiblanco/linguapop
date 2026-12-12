@@ -265,6 +265,39 @@ describe('ejercicios omitidos y entradas fuera de lugar', () => {
     ]);
   });
 
+  it('hablar escribiendo la frase cuenta como acierto y el evento lleva `typed`', () => {
+    const inicio = startLesson(config(), T0);
+    if (!inicio.ok) throw new Error();
+    let s = inicio.state;
+    while (s.index < idxHablar) {
+      s = stepLesson(
+        stepLesson(s, { type: 'submit', answer: bien(currentExercise(s)!), nowMs: T0 }).state,
+        { type: 'continue', nowMs: T0 },
+      ).state;
+    }
+    const frase = (ejercicios[idxHablar] as Extract<Exercise, { type: 'speak' }>).en;
+    const r = stepLesson(s, {
+      type: 'submit',
+      answer: { type: 'speak-typed', text: frase },
+      nowMs: T0,
+    });
+    expect(r.state).toMatchObject({ correct: idxHablar + 1, answered: idxHablar + 1 });
+    expect(eventosDe(r.effects)).toEqual([
+      {
+        type: 'exercise_answered@1',
+        payload: {
+          exerciseId: ejercicios[idxHablar]!.id,
+          correct: true,
+          mode: 'lesson',
+          typed: true,
+        },
+      },
+    ]);
+    // En voz alta el evento no lleva la marca.
+    const voz = stepLesson(s, { type: 'submit', answer: bien(ejercicios[idxHablar]!), nowMs: T0 });
+    expect(eventosDe(voz.effects)[0]!.payload).not.toHaveProperty('typed');
+  });
+
   it('ignora entradas que no corresponden a la fase, sin lanzar ni cambiar nada', () => {
     const inicio = startLesson(config(), T0);
     if (!inicio.ok) throw new Error();

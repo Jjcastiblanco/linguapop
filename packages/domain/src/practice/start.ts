@@ -1,3 +1,4 @@
+import type { Course, ExerciseSkill } from '@linguapop/content';
 import type { SessionMode } from '../events';
 import type { LessonConfig } from '../lesson';
 import { currentHearts, type ProgressState, type Skill } from '../progress';
@@ -7,6 +8,7 @@ import {
   buildDailyReviewList,
   buildPersonalizedList,
   buildPlacementList,
+  buildLevelReinforceList,
   buildReinforceList,
   buildReviewList,
   buildTimedList,
@@ -18,6 +20,8 @@ export type PracticeKind =
   | { kind: 'review' }
   | { kind: 'daily' }
   | { kind: 'reinforce'; skill?: Skill }
+  /** Refuerzo de una habilidad en un nivel (currículo nuevo): `units` son las del paquete del nivel. */
+  | { kind: 'reinforce-level'; units: Course['units']; skill: ExerciseSkill }
   | { kind: 'personalized' }
   | { kind: 'timed' }
   | { kind: 'placement'; unitId: string };
@@ -32,13 +36,14 @@ const MODE: Record<PracticeKind['kind'], SessionMode> = {
   review: 'review',
   daily: 'review',
   reinforce: 'review',
+  'reinforce-level': 'review',
   personalized: 'practice',
   timed: 'timed',
   placement: 'test',
 };
 
 /**
- * Prepara la configuración de una sesión de práctica. Todos son del plan PRO salvo el repaso de hoy (`daily`) y el refuerzo (`reinforce`), que son para todos.
+ * Prepara la configuración de una sesión de práctica. Todos son del plan PRO salvo el repaso de hoy (`daily`) y los refuerzos (`reinforce`, `reinforce-level`), que son para todos.
  * `today` sirve para saber las vidas del día en el plan gratis.
  */
 export function practiceConfig(
@@ -47,8 +52,8 @@ export function practiceConfig(
   today: DayKey,
 ): PracticeResult {
   const { progress } = input;
-  if (request.kind !== 'daily' && request.kind !== 'reinforce' && progress.settings.plan !== 'pro')
-    return { ok: false, reason: 'pro-required' };
+  const free = ['daily', 'reinforce', 'reinforce-level'].includes(request.kind);
+  if (!free && progress.settings.plan !== 'pro') return { ok: false, reason: 'pro-required' };
   const base = {
     mode: MODE[request.kind],
     plan: progress.settings.plan,
@@ -74,6 +79,12 @@ export function practiceConfig(
         request.skill ? 'skill' : 'retention',
         request.skill,
       );
+      return exercises.length === 0
+        ? { ok: false, reason: 'nothing-to-review' }
+        : { ok: true, config: { ...base, exercises } };
+    }
+    case 'reinforce-level': {
+      const exercises = buildLevelReinforceList(request.units, progress, request.skill);
       return exercises.length === 0
         ? { ok: false, reason: 'nothing-to-review' }
         : { ok: true, config: { ...base, exercises } };

@@ -1,0 +1,163 @@
+/* Barras por habilidad (DESIGN.md «Barra de habilidad»; maqueta key-mapa-mundos.html): pista
+   `line`, relleno verde o rojo según la marca de 60 %, gris sin nada que medir. */
+.box {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--ink);
+}
+
+.meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.skills {
+  display: grid;
+  gap: 4px;
+}
+
+.skill {
+  display: grid;
+  grid-template-columns: 76px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  text-align: left;
+  cursor: pointer;
+}
+
+.skill:focus-visible {
+  outline: 3px solid var(--blue);
+  outline-offset: 2px;
+}
+
+.static {
+  cursor: default;
+}
+
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.track {
+  position: relative;
+  display: block;
+  height: 12px;
+  border-radius: 10px;
+  background: var(--line);
+}
+
+.track i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 10px;
+}
+
+.ok i {
+  background: var(--ok);
+}
+
+.weak i {
+  background: var(--bad);
+}
+
+.idle i {
+  background: var(--locked-d);
+}
+
+/* Marca fina del 60 %. */
+.track b {
+  position: absolute;
+  left: var(--mark);
+  top: -4px;
+  bottom: -4px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--ink);
+}
+
+.value {
+  min-width: 40px;
+  text-align: right;
+}
+
+.skill[data-tone='weak'] .value {
+  color: var(--bad-d);
+}
+
+.list {
+  margin: 8px 0 12px;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+
+.list li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-bottom: 2px solid var(--line);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.voice {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.empty {
+  margin: 8px 0 12px;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.actions {
+  display: grid;
+  gap: 10px;
+}
+
+.practice,
+.close {
+  min-height: 44px;
+  padding: 12px;
+  border-radius: 16px;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 900;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.practice {
+  border: 0;
+  background: var(--brand);
+  box-shadow: 0 5px 0 var(--brand-d);
+  color: #fff;
+}
+
+.close {
+  border: 2px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+}
