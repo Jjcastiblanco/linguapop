@@ -6,6 +6,7 @@ import {
 } from '@linguapop/domain';
 import type { DeleteAccountResult, EraseResult } from '@linguapop/domain';
 import type { Composition } from '../composition';
+import type { SyncGate } from './client-version-store';
 import type { ProgressStore } from './progress-store';
 
 export const SYNC_OWNER_KEY = 'linguapop:sync-owner:v1';
@@ -136,7 +137,13 @@ async function dropBeforeReset(
  * servidor aún no tiene y marca los que rechaza. El estado resultante siempre es el pliegue de
  * todos los eventos, así dos dispositivos con la misma cuenta convergen al mismo progreso.
  */
-export async function syncProgress(c: Composition, progress: ProgressStore): Promise<SyncResult> {
+export async function syncProgress(
+  c: Composition,
+  progress: ProgressStore,
+  gate?: SyncGate,
+): Promise<SyncResult> {
+  // Una app vieja (o que aún no sabe la mínima) no trae ni envía nada (AD-36).
+  if (gate && !gate.canSync()) return 'skipped';
   const account = c.auth.account();
   if (!account || !c.progressRemote.available()) return 'skipped';
 
@@ -165,7 +172,10 @@ export async function syncProgress(c: Composition, progress: ProgressStore): Pro
     const pending = (await c.progressSink.readAll())
       .filter((e) => !synced.has(e.id) && !rejected.has(e.id))
       .sort((a, b) => Date.parse(a.occurredAt) - Date.parse(b.occurredAt));
-    if (pending.length > 0) {
+    // La mínima puede llegar (y bloquear) a mitad de la pasada: se vuelve a mirar antes de enviar.
+    if (pending.length > 0 && gate && !gate.canSync()) {
+      result = 'skipped';
+    } else if (pending.length > 0) {
       const outcome = await c.progressRemote.push(pending);
       outcome.accepted.forEach((id) => synced.add(id));
       await c.progressSink.reject(outcome.rejected);
@@ -233,10 +243,10 @@ export type SignOutResult =
 export async function signOut(
   c: Composition,
   progress: ProgressStore,
-  { force = false }: { force?: boolean } = {},
+  { force = false, gate }: { force?: boolean; gate?: SyncGate } = {},
 ): Promise<SignOutResult> {
   if (c.auth.account() && c.progressRemote.available()) {
-    await syncProgress(c, progress).catch(() => 'offline');
+    await syncProgress(c, progress, gate).catch(() => 'offline');
     if (!force) {
       const pending = await pendingEvents(c);
       if (pending.length > 0) return { kind: 'unsynced', pending: pending.length };
@@ -280,9 +290,14 @@ export async function eraseProgress(c: Composition, progress: ProgressStore): Pr
 /**
  * Mantiene el progreso sincronizado mientras haya cuenta: al abrir sesión, al volver la red o la
  * pestaña, y poco después de cada cambio local. Una sola pasada a la vez; si algo cambia mientras
- * corre, se hace otra al terminar. Devuelve cómo detenerlo.
+ * corre, se hace otra al terminar. Con `gate`, no sincroniza mientras no deje y sincroniza en cuanto
+ * deja (se supo la mínima o se bajó). Devuelve cómo detenerlo.
  */
-export function startProgressSync(c: Composition, progress: ProgressStore): () => void {
+export function startProgressSync(
+  c: Composition,
+  progress: ProgressStore,
+  gate?: SyncGate,
+): () => void {
   let running = false;
   let again = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -297,7 +312,7 @@ export function startProgressSync(c: Composition, progress: ProgressStore): () =
     try {
       do {
         again = false;
-        await syncProgress(c, progress).catch(() => 'offline');
+        await syncProgress(c, progress, gate).catch(() => 'offline');
       } while (again);
     } finally {
       running = false;
@@ -309,6 +324,7 @@ export function startProgressSync(c: Composition, progress: ProgressStore): () =
   };
 
   const stops = [c.auth.subscribe(() => schedule(0))];
+  if (gate) stops.push(gate.subscribe(() => gate.canSync() && schedule(0)));
   let lastCount = progress.getState().events.length;
   let wasReady = progress.getState().ready;
   stops.push(

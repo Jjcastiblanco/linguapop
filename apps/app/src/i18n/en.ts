@@ -482,6 +482,10 @@ export const en: Record<TextKey, string> = {
   'update.available': 'There is a new version of LinguaPop',
   'update.apply': 'Update',
   'update.later': 'Later',
+  'updateRequired.title': 'Update LinguaPop',
+  'updateRequired.body':
+    "This version of the app can no longer save your progress. Update it to keep going; what you did on this device isn't lost.",
+  'updateRequired.action': 'Update',
   'mascot.fox': 'LinguaPop fox',
   'mascot.nova': 'Nova',
 };

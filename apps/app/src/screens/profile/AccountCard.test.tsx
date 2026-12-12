@@ -396,6 +396,38 @@ describe('cuenta en el perfil', () => {
       expect(servicios.progress.getState().progress.xp).toBe(xp);
     });
 
+    it('al día pero sin saber aún la mínima: la pregunta y envía lo pendiente al salir', async () => {
+      const { auth } = authFalso();
+      const enviados: string[] = [];
+      const servicios = await crearServicios({
+        storage: memoria().storage,
+        auth,
+        progressRemote: {
+          available: () => true,
+          push: async (lote) => {
+            lote.forEach((e) => enviados.push(e.id));
+            return { accepted: lote.map((e) => e.id), rejected: [] };
+          },
+          pull: async () => ({ events: [], rejected: [], cursor: null, resetAt: null }),
+          erase: async () => ({ kind: 'ok' }),
+        },
+      });
+      renderApp(servicios, '/perfil');
+      await userEvent.click(screen.getByRole('button', { name: 'Crear cuenta o iniciar sesión' }));
+      await userEvent.type(screen.getByLabelText('Correo electrónico'), 'ana@prueba.test');
+      await userEvent.type(screen.getByLabelText('Contraseña'), 'secreto1');
+      await userEvent.click(screen.getByRole('button', { name: 'Crear cuenta' }));
+      await screen.findByText('Sesión iniciada como ana@prueba.test');
+      // Como recién abierta: la mínima aún no llegó y el paso de la sincronización está cerrado.
+      act(() => servicios.clientVersion.setState({ known: false }));
+      await servicios.progress.getState().record([cambio]);
+      const id = servicios.progress.getState().events.at(-1)!.id;
+      await userEvent.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
+      expect(await screen.findByText(/Estás como invitado/)).toBeInTheDocument();
+      expect(screen.queryByText('Tienes progreso sin guardar')).not.toBeInTheDocument();
+      expect(enviados).toContain(id);
+    });
+
     it('«Cerrar sesión y perderlo» cierra y reinicia el progreso', async () => {
       const servicios = await sinRed();
       await userEvent.click(screen.getByRole('button', { name: 'Cerrar sesión' }));

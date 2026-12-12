@@ -42,6 +42,15 @@ export {
   type CurriculumFlagState,
   type CurriculumFlagStore,
 } from './curriculum-flag-store';
+export {
+  MIN_CLIENT_VERSION_KEY,
+  clientVersionGate,
+  createClientVersionStore,
+  startClientVersionRefresh,
+  type ClientVersionState,
+  type ClientVersionStore,
+  type SyncGate,
+} from './client-version-store';
 export { createUiStore, type Theme, type UiState, type UiStore } from './ui-store';
 export {
   browserPersist,

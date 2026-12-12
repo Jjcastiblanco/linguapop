@@ -10,7 +10,9 @@ import {
 import { useStore } from 'zustand';
 import { LEVELS, type Course } from '@linguapop/content';
 import {
+  clientVersionGate,
   createCallStore,
+  createClientVersionStore,
   createLessonSessionStore,
   createProgressStore,
   createToastStore,
@@ -20,10 +22,12 @@ import {
   createLevelPacksStore,
   notifyProgress,
   startNotifications,
+  startClientVersionRefresh,
   startCurriculumFlagRefresh,
   startLevelPacks,
   startProgressSync,
   type CallStore,
+  type ClientVersionStore,
   type CurriculumFlagStore,
   type CallStoreState,
   type ConnectivityStore,
@@ -53,6 +57,8 @@ export type AppServices = {
   levelPacks: LevelPacksStore;
   /** ¿Hay conexión? Alimenta el banner sin conexión del currículo nuevo. */
   connectivity: ConnectivityStore;
+  /** Versión mínima de la app (AD-36): por debajo, «Actualiza LinguaPop» y sin sincronizar. */
+  clientVersion: ClientVersionStore;
 };
 
 const AppContext = createContext<AppServices | null>(null);
@@ -69,7 +75,11 @@ export function createServices(composition: Composition): AppServices {
   const lesson = createLessonSessionStore(composition, progress);
   const call = createCallStore(composition, progress);
   startNotifications(composition, toast, lesson, call);
-  startProgressSync(composition, progress);
+  const clientVersion = createClientVersionStore(composition.store, composition.clientVersion);
+  // Al entrar o salir una cuenta se vuelve a preguntar por la mínima, como con el interruptor.
+  startClientVersionRefresh(composition.auth, clientVersion);
+  // Una app vieja, o que aún no sabe la mínima, no envía ni trae eventos.
+  startProgressSync(composition, progress, clientVersionGate(clientVersion));
   const curriculumFlag = createCurriculumFlagStore(composition.store, composition.featureFlags);
   // Al entrar o salir una cuenta, el interruptor puede cambiar: se vuelve a preguntar.
   startCurriculumFlagRefresh(composition.auth, curriculumFlag);
@@ -91,6 +101,7 @@ export function createServices(composition: Composition): AppServices {
     curriculumFlag,
     levelPacks,
     connectivity,
+    clientVersion,
   };
 }
 
@@ -149,6 +160,11 @@ export function useCall<T>(selector: (s: CallStoreState) => T): T {
 /** ¿Está encendido el currículo nuevo A1–C2 para esta sesión? (último valor conocido) */
 export function useCurriculumFlag(): boolean {
   return useStore(useServices().curriculumFlag, (s) => s.enabled);
+}
+
+/** ¿Está la app por debajo de la versión mínima conocida? (pantalla «Actualiza LinguaPop») */
+export function useOutdated(): boolean {
+  return useStore(useServices().clientVersion, (s) => s.outdated);
 }
 
 /** Estado de los paquetes por nivel (descargando, listo, sin descargar…). */

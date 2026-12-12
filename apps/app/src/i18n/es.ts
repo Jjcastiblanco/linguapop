@@ -477,6 +477,10 @@ export const es = {
   'update.available': 'Hay una versión nueva de LinguaPop',
   'update.apply': 'Actualizar',
   'update.later': 'Luego',
+  'updateRequired.title': 'Actualiza LinguaPop',
+  'updateRequired.body':
+    'Esta versión de la app ya no puede guardar tu progreso. Actualízala para seguir; lo que hiciste en este dispositivo no se pierde.',
+  'updateRequired.action': 'Actualizar',
   'mascot.fox': 'Zorro de LinguaPop',
   'mascot.nova': 'Nova',
 } as const;

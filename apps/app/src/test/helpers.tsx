@@ -3,6 +3,7 @@ import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { createComposition, type CompositionOverrides } from '../composition';
 import type {
+  ClientVersionRemote,
   FeatureFlags,
   LevelPackRemote,
   LevelPackSnapshot,
@@ -52,6 +53,15 @@ export function interruptorFingido(encendido: boolean | 'sin-red'): FeatureFlags
   };
 }
 
+/** Una versión mínima fingida: responde `minima` (o falla, como sin red). */
+export function minimaFingida(minima: number | null | 'sin-red' = 1): ClientVersionRemote {
+  return {
+    available: () => true,
+    minimum: () =>
+      minima === 'sin-red' ? Promise.reject(new Error('sin red')) : Promise.resolve(minima),
+  };
+}
+
 /**
  * Un servidor de paquetes por nivel fingido: publica lo que haya en `publicados` (se puede cambiar
  * después) o falla como sin red. Cuenta las consultas de versión y las descargas.
@@ -78,15 +88,22 @@ export function paquetesFingidos(
 
 export async function crearServicios(overrides: CompositionOverrides = {}): Promise<AppServices> {
   const services = createServices(
-    createComposition({ timeZone: 'UTC', newId: nuevoId, ...overrides }),
+    createComposition({
+      timeZone: 'UTC',
+      newId: nuevoId,
+      clientVersion: minimaFingida(),
+      ...overrides,
+    }),
   );
   await Promise.all([
     services.ui.getState().load(),
     services.progress.getState().load(),
     services.curriculumFlag.getState().load(),
+    services.clientVersion.getState().load(),
   ]);
-  // Con un interruptor fingido (`featureFlags`), su valor ya está puesto al dibujar.
+  // Con un interruptor fingido (`featureFlags`), su valor ya está puesto al dibujar; igual la mínima.
   await services.curriculumFlag.getState().refresh();
+  await services.clientVersion.getState().refresh();
   return services;
 }
 

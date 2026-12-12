@@ -24,14 +24,17 @@ export async function startApp(
 ): Promise<AppServices> {
   if (!root) throw new Error('No se encontró el elemento #root');
   const services = createServices(composition);
-  // Se leen las preferencias, el progreso y el último valor del interruptor antes de mostrar nada.
+  // Se leen las preferencias, el progreso, el último valor del interruptor y la última mínima
+  // conocida antes de mostrar nada.
   await Promise.all([
     services.ui.getState().load(),
     services.progress.getState().load(),
     services.curriculumFlag.getState().load(),
+    services.clientVersion.getState().load(),
   ]);
-  // El valor vigente se pide en segundo plano: no retrasa la primera pantalla (AD-23).
+  // Los valores vigentes se piden en segundo plano: no retrasan la primera pantalla (AD-23, AD-36).
   void services.curriculumFlag.getState().refresh();
+  void services.clientVersion.getState().refresh();
   createRoot(root).render(
     <StrictMode>
       <AppProvider services={services}>
