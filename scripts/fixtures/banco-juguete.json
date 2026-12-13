@@ -672,6 +672,54 @@
         }
       ],
       "answer": "a"
+    },
+    {
+      "id": "juguete-a1-write-01",
+      "version": 1,
+      "level": "A1",
+      "skill": "write",
+      "kind": "examen",
+      "question": "Write about your favourite toy (1)."
+    },
+    {
+      "id": "juguete-a1-write-02",
+      "version": 1,
+      "level": "A1",
+      "skill": "write",
+      "kind": "examen",
+      "question": "Write about your favourite toy (2)."
+    },
+    {
+      "id": "juguete-a1-write-03",
+      "version": 1,
+      "level": "A1",
+      "skill": "write",
+      "kind": "examen",
+      "question": "Write about your favourite toy (3)."
+    },
+    {
+      "id": "juguete-a1-write-04",
+      "version": 1,
+      "level": "A1",
+      "skill": "write",
+      "kind": "examen",
+      "question": "Write about your favourite toy (4)."
+    },
+    {
+      "id": "juguete-a1-write-05",
+      "version": 1,
+      "level": "A1",
+      "skill": "write",
+      "kind": "examen",
+      "question": "Write about your favourite toy (5)."
+    },
+    {
+      "id": "juguete-a1-write-06",
+      "version": 1,
+      "level": "A1",
+      "skill": "write",
+      "kind": "examen",
+      "question": "Write about your favourite toy (6)."
     }
   ]
 }

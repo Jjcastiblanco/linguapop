@@ -61,7 +61,7 @@ describe('cargar el banco del examen (AD-47)', () => {
   });
 
   it('lee el banco y exige una lista de preguntas', () => {
-    expect(leerBanco(JUGUETE).items).toHaveLength(24);
+    expect(leerBanco(JUGUETE).items).toHaveLength(30);
     const dir = mkdtempSync(join(tmpdir(), 'banco-'));
     writeFileSync(join(dir, 'vacio.json'), '{"items": []}');
     writeFileSync(join(dir, 'roto.json'), '{');
@@ -70,9 +70,9 @@ describe('cargar el banco del examen (AD-47)', () => {
   });
 
   it('carga con la sesión por exam_load_bank', async () => {
-    const api = { rpc: vi.fn(async () => ({ nuevas: 24, sin_cambios: 0, por_nivel: {} })) };
+    const api = { rpc: vi.fn(async () => ({ nuevas: 30, sin_cambios: 0, por_nivel: {} })) };
     const banco = leerBanco(JUGUETE);
-    expect(await cargarBanco({ api, banco })).toMatchObject({ nuevas: 24 });
+    expect(await cargarBanco({ api, banco })).toMatchObject({ nuevas: 30 });
     expect(api.rpc).toHaveBeenCalledWith('exam_load_bank', { p_bank: banco });
   });
 });
@@ -83,11 +83,22 @@ describe('el banco de juguete', () => {
   };
 
   it('tiene 3 × 8 preguntas de lectura A1 del examen, con 4 opciones', () => {
-    expect(banco.items).toHaveLength(24);
-    for (const i of banco.items) {
-      expect([i.level, i.skill, i.kind]).toEqual(['A1', 'read', 'examen']);
+    const lectura = banco.items.filter((i) => i.skill === 'read');
+    expect(lectura).toHaveLength(24);
+    for (const i of lectura) {
+      expect([i.level, i.kind]).toEqual(['A1', 'examen']);
       expect(i.options).toHaveLength(4);
-      expect(i.id).toMatch(/^juguete-/);
+    }
+    for (const i of banco.items) expect(i.id).toMatch(/^juguete-/);
+  });
+
+  it('y 3 × 2 tareas de escritura A1 del examen, sin opciones ni clave (historia 5)', () => {
+    const escritura = banco.items.filter((i) => i.skill === 'write');
+    expect(escritura).toHaveLength(6);
+    for (const i of escritura) {
+      expect([i.level, i.kind]).toEqual(['A1', 'examen']);
+      expect(i).not.toHaveProperty('options');
+      expect(i).not.toHaveProperty('answer');
     }
   });
 

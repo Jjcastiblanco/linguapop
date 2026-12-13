@@ -49,6 +49,13 @@ export function createApi({ url, anonKey, token = null, fetchFn = fetch }) {
     rpc: (nombre, args) =>
       call(`/rest/v1/rpc/${nombre}`, { method: 'POST', body: JSON.stringify(args) }),
 
+    /** Llama a una Edge Function con la sesión (la función decide qué puede hacer según el rol). */
+    invoke: (nombre, body) =>
+      call(`/functions/v1/${encodeURIComponent(nombre)}`, {
+        method: 'POST',
+        body: JSON.stringify(body),
+      }),
+
     /** El rol de la sesión, o null si no hay perfil. */
     async myRole() {
       const filas = await call('/rest/v1/profiles?select=role');

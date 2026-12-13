@@ -5,7 +5,9 @@ import {
   DEFAULT_CHAT_MODEL,
   DEFAULT_RATES,
   FAKE_AUDIO_SECONDS,
+  FAKE_FAILURE_MARKER,
   FAKE_REPLY,
+  FAKE_RUBRIC,
   FAKE_TRANSCRIPT,
   FAKE_USAGE,
   NO_USAGE,
@@ -14,6 +16,7 @@ import {
   chatJson,
   estimateInput,
   fakeProvider,
+  modelFromEnv,
   neuronsFor,
   providerFromEnv,
   transcribe,
@@ -232,6 +235,33 @@ describe('proveedores', () => {
       text: FAKE_TRANSCRIPT,
       seconds: FAKE_AUDIO_SECONDS,
     });
+  });
+
+  it('el falso devuelve la rúbrica en JSON y falla con el marcador', async () => {
+    const signal = new AbortController().signal;
+    expect(await fakeProvider.chat([], { maxTokens: 1, signal, json: true })).toEqual({
+      content: { ...FAKE_RUBRIC },
+      usage: FAKE_USAGE,
+    });
+    await expect(
+      fakeProvider.chat([{ role: 'user', content: `hola ${FAKE_FAILURE_MARKER}` }], {
+        maxTokens: 1,
+        signal,
+      }),
+    ).rejects.toThrow();
+  });
+
+  it('el nombre del modelo sale del mismo entorno que el proveedor', () => {
+    expect(modelFromEnv((n) => ({ IA_PROVIDER: 'fake' })[n], 'EXAM_MODEL')).toBe('fake');
+    expect(modelFromEnv((n) => ({ EXAM_MODEL: '@cf/x/y' })[n], 'EXAM_MODEL')).toBe('@cf/x/y');
+    expect(modelFromEnv(() => undefined, 'EXAM_MODEL')).toBe(DEFAULT_CHAT_MODEL);
+    const alojado = {
+      IA_PROVIDER: 'fake',
+      SUPABASE_URL: 'https://abcdefghijklmnopqrst.supabase.co',
+    };
+    expect(modelFromEnv((n) => (alojado as Record<string, string>)[n], 'EXAM_MODEL')).toBe(
+      DEFAULT_CHAT_MODEL,
+    );
   });
 
   it('falso solo con IA_PROVIDER=fake y fuera de *.supabase.co', () => {

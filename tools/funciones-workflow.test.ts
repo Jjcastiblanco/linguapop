@@ -54,6 +54,11 @@ describe('publicación de las funciones de Supabase (épica 14)', () => {
     );
     expect(secretos.run).toContain('umask 077');
     expect(secretos.run).not.toMatch(/IA_PROVIDER|NOVA_PROVIDER/);
+    // El modelo del examen (historia 5), desde las variables del entorno y solo si está definido.
+    expect(secretos.env?.EXAM_MODEL).toBe('${{ vars.EXAM_MODEL }}');
+    expect(secretos.run).toContain(
+      `if [ -n "$EXAM_MODEL" ]; then printf 'EXAM_MODEL=%s\\n' "$EXAM_MODEL"; fi`,
+    );
     expect(paso('Publicar la función nova').run).toContain('supabase functions deploy nova');
   });
 

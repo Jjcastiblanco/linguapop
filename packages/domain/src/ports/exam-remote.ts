@@ -6,7 +6,10 @@ export type ExamSkill = 'read' | 'write' | 'listen' | 'speak';
 /** Notas enteras 0–100 por habilidad (`null` si el intento no la evalúa) y total. */
 export type ExamScores = Record<ExamSkill, number | null> & { total: number };
 
-/** Una pregunta como la entrega el servidor: sin clave ni ids de opciones; `answer` es la posición elegida. */
+/**
+ * Una pregunta como la entrega el servidor: sin clave ni ids de opciones; `answer` es la posición elegida. Las
+ * tareas de escritura no tienen opciones: `text` es el texto guardado (o `null` si aún no hay).
+ */
 export type ExamQuestion = {
   slot: number;
   skill: ExamSkill;
@@ -14,6 +17,7 @@ export type ExamQuestion = {
   question: string;
   options: string[];
   answer: number | null;
+  text: string | null;
 };
 
 export type ExamAttemptStatus =
@@ -24,7 +28,10 @@ export type ExamStatus = {
   /** TU NIVEL según el servidor. */
   level: Level;
   canStart: boolean;
-  /** Por qué no puede empezar: C2 aprobado o sin banco, intento en curso, o el intento de hoy ya se usó. */
+  /**
+   * Por qué no puede empezar: C2 aprobado, sin banco o sin calibrar (`not_eligible`, con `detail`), intento en
+   * curso (también uno pendiente de calificar), o el intento de hoy ya se usó.
+   */
   blocked: 'not_eligible' | 'attempt_open' | 'attempt_used' | null;
   detail: string | null;
   /** Cuándo vuelve a abrir (instante ISO) si el intento de hoy ya se usó. */
@@ -43,12 +50,14 @@ export type ExamStatus = {
 };
 
 /**
- * Por qué falló una operación: sin sesión, interruptor apagado, intento en curso, intento del día usado, sin
- * derecho a presentar (C2 aprobado o sin banco), entrada rechazada, servidor caído o sin red.
+ * Por qué falló una operación: sin sesión, interruptor apagado, sin el rol que pide la operación (calibrar), intento
+ * en curso, intento del día usado, sin derecho a presentar (C2 aprobado, sin banco o sin calibrar), entrada
+ * rechazada, servidor caído o sin red.
  */
 export type ExamFailure =
   | 'signed-out'
   | 'flag-off'
+  | 'forbidden'
   | 'attempt-open'
   | 'attempt-used'
   | 'not-eligible'
@@ -83,6 +92,8 @@ export interface ExamRemote {
   start(): Promise<ExamStatus>;
   /** Guarda la opción elegida (posición en `options`); solo confirma. */
   answer(attemptId: string, slot: number, choice: number): Promise<void>;
-  /** Envía el intento y devuelve el estado ya calificado. */
+  /** Guarda el texto de una tarea de escritura (hasta 1.000 caracteres); solo confirma. */
+  answerText(attemptId: string, slot: number, text: string): Promise<void>;
+  /** Envía el intento y devuelve el estado ya calificado (o pendiente, si la IA falló). */
   submit(attemptId: string): Promise<ExamStatus>;
 }

@@ -63,6 +63,8 @@ describe('failureFrom: errores de la función examen', () => {
   it.each<[number, unknown, ExamFailure]>([
     [401, { error: 'unauthorized' }, 'signed-out'],
     [403, { error: 'flag_off' }, 'flag-off'],
+    [403, { error: 'forbidden' }, 'forbidden'],
+    [422, { error: 'not_eligible', detalle: 'not_calibrated' }, 'not-eligible'],
     [409, { error: 'attempt_open' }, 'attempt-open'],
     [409, { error: 'attempt_used', reopens_at: '2026-12-14T05:00:00+00:00' }, 'attempt-used'],
     [422, { error: 'not_eligible', detalle: 'sin_banco' }, 'not-eligible'],
@@ -111,11 +113,51 @@ describe('adaptador del examen', () => {
             question: 'How many?',
             options: ['3', '2'],
             answer: 1,
+            text: null,
           },
         ],
       },
       result: null,
       sections: [{ skill: 'read', count: 8, minutes: 20 }],
+    });
+  });
+
+  it('estado trae la tarea de escritura con su texto guardado y el intento pendiente', () => {
+    const s = parseStatus({
+      ...estado,
+      attempt: {
+        ...estado.attempt,
+        status: 'pendiente_ia',
+        questions: [
+          {
+            slot: 9,
+            skill: 'write',
+            passage: null,
+            question: 'Describe your family.',
+            options: [],
+            answer: null,
+            text: 'My family is big.',
+          },
+        ],
+      },
+    });
+    expect(s.attempt?.status).toBe('pendiente_ia');
+    expect(s.attempt?.questions[0]).toEqual({
+      slot: 9,
+      skill: 'write',
+      passage: null,
+      question: 'Describe your family.',
+      options: [],
+      answer: null,
+      text: 'My family is big.',
+    });
+  });
+
+  it('responder con texto manda el intento, el slot y el texto', async () => {
+    const { cliente, invoke } = clienteFalso({ data: { ok: true }, error: null });
+    await createSupabaseExam(cliente).answerText(INTENTO, 9, 'My family is big.');
+    expect(invoke).toHaveBeenCalledWith('examen', {
+      body: { op: 'responder', attempt_id: INTENTO, slot: 9, texto: 'My family is big.' },
     });
   });
 

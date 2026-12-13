@@ -194,3 +194,35 @@
   font-size: 34px;
   font-weight: 900;
 }
+
+/* Escritura: textarea propia (Enter no envía) con contador de palabras. */
+.writing {
+  display: grid;
+  gap: 6px;
+}
+
+.text {
+  min-height: 180px;
+  padding: 12px 14px;
+  resize: vertical;
+  background: var(--card);
+  color: var(--ink);
+  border: 2px solid var(--line);
+  border-radius: 16px;
+  font: inherit;
+  font-size: 17px;
+  line-height: 1.5;
+}
+
+.text:focus {
+  outline: none;
+  border-color: var(--blue);
+}
+
+.counter {
+  margin: 0;
+  text-align: right;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 700;
+}

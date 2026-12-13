@@ -3,9 +3,10 @@
 -- en silencio lo que añadió otra. Cada aserción exige, en la versión vigente, la marca de lo que añadió una
 -- migración (nombrada en la descripción). Al recrear una de estas funciones, conservar todas las marcas o
 -- cambiar la aserción a conciencia. El comportamiento lo prueban tope-de-xp, tope-de-eventos, freno-global,
--- cohortes, liga-mas-barata, retencion, eventos-del-servidor, reiniciar-progreso, examen-de-nivel y ai-usage.
+-- cohortes, liga-mas-barata, retencion, eventos-del-servidor, reiniciar-progreso, examen-de-nivel, ai-usage y
+-- escritura-con-ia.
 begin;
-select plan(25);
+select plan(30);
 
 -- Por firma exacta (como retencion.test.sql): si cambia la firma, falla en vez de leer otra sobrecarga.
 create function pg_temp.cuerpo(p_funcion regprocedure) returns text
@@ -79,19 +80,37 @@ select ok(pg_temp.cuerpo('public.purge_old_data()') ~ 'perform public\.purge_rea
   '20261112 liga_mas_barata: también limpia los mensajes de Realtime');
 
 
--- exam_start y exam_finalize (20261214, recreadas en 20261215) ---------------------------------------------
-select ok(pg_temp.cuerpo('public.exam_start(uuid, text)') ~ 'pg_advisory_xact_lock\(hashtextextended\(p_user::text, 0\)\)'
-    and pg_temp.cuerpo('public.exam_start(uuid, text)') ~ $re$feature_enabled_for\('curriculo_nuevo', p_user\)$re$
-    and pg_temp.cuerpo('public.exam_start(uuid, text)') ~ 'public\.exam_eligibility\(p_user, p_mode\)',
+-- exam_start y exam_finalize (20261214, recreadas en 20261215 y 20261216) --------------------------------------
+select ok(pg_temp.cuerpo('public.exam_start(uuid, text, jsonb)') ~ 'pg_advisory_xact_lock\(hashtextextended\(p_user::text, 0\)\)'
+    and pg_temp.cuerpo('public.exam_start(uuid, text, jsonb)') ~ $re$feature_enabled_for\('curriculo_nuevo', p_user\)$re$
+    and pg_temp.cuerpo('public.exam_start(uuid, text, jsonb)') ~ 'public\.exam_eligibility\(p_user, p_mode',
   '20261214 examen_de_nivel: empezar toma el candado y comprueba interruptor y elegibilidad');
-select ok(pg_temp.cuerpo('public.exam_start(uuid, text)') ~ $re$public\.ai_take\(p_user, 'examen'$re$
-    and pg_temp.cuerpo('public.exam_start(uuid, text)') ~ $re$'error', 'quota'$re$,
+select ok(pg_temp.cuerpo('public.exam_start(uuid, text, jsonb)') ~ $re$public\.ai_take\(p_user, 'examen'$re$
+    and pg_temp.cuerpo('public.exam_start(uuid, text, jsonb)') ~ $re$'error', 'quota'$re$,
   '20261215 presupuesto_ia: empezar aparta de la reserva o responde quota');
 select ok(pg_temp.cuerpo('public.exam_finalize(uuid, jsonb, boolean, uuid)') ~ $re$'server\.exam_attempt@1'$re$
     and pg_temp.cuerpo('public.exam_finalize(uuid, jsonb, boolean, uuid)') ~ $re$sqlstate 'PT409'$re$,
   '20261214 examen_de_nivel: finalizar escribe los eventos y tolera el PT409');
 select ok(pg_temp.cuerpo('public.exam_finalize(uuid, jsonb, boolean, uuid)') ~ 'public\.ai_settle\(v_user, v_row\.ai_hold_id',
   '20261215 presupuesto_ia: finalizar ajusta el aparte del intento');
+select ok(pg_temp.cuerpo('public.exam_start(uuid, text, jsonb)') ~ 'public\.exam_eligibility\(p_user, p_mode, p_grader\)'
+    and pg_temp.cuerpo('public.exam_start(uuid, text, jsonb)') ~ 'case when v_ai then p_grader end',
+  '20261216 escritura_con_ia: empezar exige la calibración de la combinación y la guarda en el intento');
+select ok(pg_temp.cuerpo('public.exam_finalize(uuid, jsonb, boolean, uuid)') ~ $re$'error', 'ungraded'$re$
+    and pg_temp.cuerpo('public.exam_finalize(uuid, jsonb, boolean, uuid)') ~ 'review_percent',
+  '20261216 escritura_con_ia: finalizar exige nota en la escritura y marca la muestra para revisión');
+select ok(pg_temp.cuerpo('public.exam_eligibility(uuid, text, jsonb)') ~ $re$'not_calibrated'$re$
+    and strpos(pg_temp.cuerpo('public.exam_eligibility(uuid, text, jsonb)'), $re$'attempt_used'$re$)
+      < strpos(pg_temp.cuerpo('public.exam_eligibility(uuid, text, jsonb)'), $re$'not_calibrated'$re$),
+  '20261216 escritura_con_ia: la calibración se mira después del intento en curso y del día gastado');
+-- Las firmas viejas ya no existen: nadie llama por error a la versión sin la combinación.
+select is((select count(*)::integer from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname in ('exam_eligibility', 'exam_status', 'exam_start')
+      and p.pronargs = 2), 0,
+  '20261216 escritura_con_ia: borra las firmas de dos argumentos');
+select is((select count(*)::integer from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname in ('exam_eligibility', 'exam_status', 'exam_start', 'exam_claim', 'exam_questions')), 5,
+  '20261216 escritura_con_ia: una sola versión de cada función recreada');
 
 select * from finish();
 rollback;

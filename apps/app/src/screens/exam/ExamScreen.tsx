@@ -18,8 +18,9 @@ const isLevel = (x: string | undefined): x is Level =>
 
 /**
  * Examen de nivel a pantalla completa (`/mundo/:level/examen`), sin barras, vidas, chip ni emojis (AD-51). Todo
- * sale de `estado` (AD-38): con un intento abierto muestra una pregunta por pantalla; con el resultado de hoy,
- * el resultado mínimo (aprobado o no). «Volver al mapa» pide una sincronización para traer el nivel aprobado.
+ * sale de `estado` (AD-38): con un intento abierto muestra una pregunta o tarea de escritura por pantalla; con el
+ * resultado de hoy, el resultado mínimo (aprobado o no); con la escritura pendiente de la IA, un aviso y la vuelta
+ * al mapa. «Volver al mapa» pide una sincronización para traer el nivel aprobado.
  */
 export function ExamScreen() {
   const param = useParams().level;
@@ -81,6 +82,7 @@ export function ExamScreen() {
   }
 
   const { status } = state;
+  if (status.attempt?.status === 'pendiente_ia') return <PendingAi />;
   if (status.attempt?.status === 'abierto' && status.attempt.questions.length > 0) {
     return (
       <Quiz
@@ -108,8 +110,21 @@ export function ExamScreen() {
   return <Navigate to={world} replace />;
 }
 
-function Shell({ exitTo, children }: { exitTo: string; children: ReactNode }) {
+function Shell({
+  exitTo,
+  beforeExit,
+  children,
+}: {
+  exitTo: string;
+  /** Se espera antes de salir (el examen guarda el texto de la tarea en pantalla). */
+  beforeExit?: () => Promise<void>;
+  children: ReactNode;
+}) {
   const navigate = useNavigate();
+  const exit = async () => {
+    await beforeExit?.().catch(() => undefined);
+    navigate(exitTo, { replace: true });
+  };
   return (
     <div className={styles.screen} data-testid="exam-screen">
       <div className={styles.header}>
@@ -117,7 +132,7 @@ function Shell({ exitTo, children }: { exitTo: string; children: ReactNode }) {
           type="button"
           className={styles.close}
           aria-label={t('exam.exit')}
-          onClick={() => navigate(exitTo, { replace: true })}
+          onClick={() => void exit()}
         >
           ✕
         </button>
@@ -126,6 +141,12 @@ function Shell({ exitTo, children }: { exitTo: string; children: ReactNode }) {
     </div>
   );
 }
+
+/** Palabras de un texto (para el contador de la escritura). */
+const wordCount = (text: string) => text.split(/\s+/).filter(Boolean).length;
+
+/** Largo máximo de una respuesta escrita (el servidor lo vuelve a comprobar). */
+const MAX_TEXT = 1000;
 
 function Quiz({
   status,
@@ -140,10 +161,12 @@ function Quiz({
   const attempt = status.attempt!;
   const questions = attempt.questions;
   const [answers, setAnswers] = useState<(number | null)[]>(() => questions.map((q) => q.answer));
+  // Escritura: el texto de cada tarea, restaurado desde `estado`.
+  const [texts, setTexts] = useState<string[]>(() => questions.map((q) => q.text ?? ''));
   const [index, setIndex] = useState(() =>
     Math.max(
       0,
-      answers.findIndex((a) => a === null),
+      questions.findIndex((q) => (q.skill === 'write' ? !q.text?.trim() : q.answer === null)),
     ),
   );
   const [saveError, setSaveError] = useState(false);
@@ -156,6 +179,7 @@ function Quiz({
   const saves = useRef<Promise<void>>(Promise.resolve());
   const latest = useRef(new Map<number, number>());
   const saved = useRef<(number | null)[]>(questions.map((x) => x.answer));
+  const savedTexts = useRef<string[]>(questions.map((x) => x.text ?? ''));
 
   const choose = (question: ExamQuestion, i: number, choice: number) => {
     const seq = (latest.current.get(i) ?? 0) + 1;
@@ -176,11 +200,40 @@ function Quiz({
     });
   };
 
+  /** Guarda el texto de la tarea `i` si cambió desde lo último guardado (al cambiar de pregunta y al enviar). */
+  const saveText = (i: number) => {
+    const question = questions[i]!;
+    if (question.skill !== 'write') return;
+    const text = texts[i] ?? '';
+    if (text === savedTexts.current[i]) return;
+    saves.current = saves.current.then(async () => {
+      try {
+        await composition.exam.answerText(attempt.id, question.slot, text);
+        savedTexts.current[i] = text;
+      } catch {
+        // El texto queda en pantalla para reintentar: no se pierde lo escrito.
+        setSaveError(true);
+      }
+    });
+  };
+
+  const go = (next: number) => {
+    saveText(index);
+    setIndex(next);
+  };
+
   const submit = async () => {
     setSubmitting(true);
     setSubmitError(false);
+    setSaveError(false);
+    // Todas las tareas con texto sin guardar (también una que falló antes), no solo la de esta pantalla.
+    questions.forEach((_, i) => saveText(i));
     try {
       await saves.current;
+      // Con un texto sin guardar no se envía: el servidor calificaría otra cosa.
+      if (questions.some((x, i) => x.skill === 'write' && texts[i] !== savedTexts.current[i])) {
+        throw new Error('texto sin guardar');
+      }
       onSubmitted(await composition.exam.submit(attempt.id));
     } catch {
       setSubmitError(true);
@@ -194,11 +247,18 @@ function Quiz({
     sections.findIndex((s) => s.skill === q.skill),
   );
   const ofSkill = questions.filter((x) => x.skill === q.skill);
+  const text = texts[index] ?? '';
 
   return (
-    <Shell exitTo={exitTo}>
+    <Shell
+      exitTo={exitTo}
+      beforeExit={() => {
+        saveText(index);
+        return saves.current;
+      }}
+    >
       <p className={styles.progress} data-testid="exam-progress">
-        {t('exam.section', {
+        {t(q.skill === 'write' ? 'exam.section.task' : 'exam.section', {
           i: sectionIndex + 1,
           n: Math.max(1, sections.length),
           skill: skillName(q.skill),
@@ -208,20 +268,44 @@ function Quiz({
       </p>
       {q.passage && <p className={styles.passage}>{q.passage}</p>}
       <h1 className={styles.question}>{q.question}</h1>
-      <div className={styles.choices} role="radiogroup" aria-label={t('exam.options')}>
-        {q.options.map((text, choice) => (
-          <button
-            key={choice}
-            type="button"
-            role="radio"
-            aria-checked={answers[index] === choice}
-            className={`${styles.choice} ${answers[index] === choice ? styles.chosen : ''}`}
-            onClick={() => choose(q, index, choice)}
-          >
-            {text}
-          </button>
-        ))}
-      </div>
+      {q.skill === 'write' ? (
+        <div className={styles.writing}>
+          {/* Textarea propia: Enter hace un salto de línea, nunca envía (a diferencia de las lecciones). */}
+          <textarea
+            className={styles.text}
+            value={text}
+            maxLength={MAX_TEXT}
+            placeholder={t('exam.write.placeholder')}
+            aria-label={t('exam.write.label')}
+            autoComplete="off"
+            autoCapitalize="sentences"
+            spellCheck={false}
+            onChange={(e) => {
+              const value = e.target.value;
+              setTexts((all) => all.map((x, k) => (k === index ? value : x)));
+              setSaveError(false);
+            }}
+          />
+          <p className={styles.counter} data-testid="exam-words" aria-live="polite">
+            {t('exam.write.words', { n: wordCount(text) })}
+          </p>
+        </div>
+      ) : (
+        <div className={styles.choices} role="radiogroup" aria-label={t('exam.options')}>
+          {q.options.map((option, choice) => (
+            <button
+              key={choice}
+              type="button"
+              role="radio"
+              aria-checked={answers[index] === choice}
+              className={`${styles.choice} ${answers[index] === choice ? styles.chosen : ''}`}
+              onClick={() => choose(q, index, choice)}
+            >
+              {option}
+            </button>
+          ))}
+        </div>
+      )}
       {saveError && (
         <p className={styles.error} role="alert">
           {t('exam.saveError')}
@@ -237,7 +321,7 @@ function Quiz({
           type="button"
           className={styles.ghost}
           disabled={index === 0}
-          onClick={() => setIndex(index - 1)}
+          onClick={() => go(index - 1)}
         >
           {t('exam.prev')}
         </button>
@@ -251,12 +335,33 @@ function Quiz({
             {submitting ? t('exam.submitting') : t('exam.submit')}
           </button>
         ) : (
-          <button type="button" className={styles.primary} onClick={() => setIndex(index + 1)}>
+          <button type="button" className={styles.primary} onClick={() => go(index + 1)}>
             {t('exam.next')}
           </button>
         )}
       </div>
     </Shell>
+  );
+}
+
+/** La IA no pudo calificar la escritura: el intento queda pendiente y se califica en otra visita (AD-45). */
+function PendingAi() {
+  const navigate = useNavigate();
+  return (
+    <div className={styles.screen} data-testid="exam-pending">
+      <div className={`${styles.body} ${styles.center}`}>
+        <p className={styles.notice} role="status">
+          {t('exam.pendingAi')}
+        </p>
+        <button
+          type="button"
+          className={styles.primary}
+          onClick={() => navigate('/aprender', { replace: true })}
+        >
+          {t('exam.toMap')}
+        </button>
+      </div>
+    </div>
   );
 }
 

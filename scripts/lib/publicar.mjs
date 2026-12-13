@@ -47,7 +47,8 @@ export function preparar({ fuente, bundledKeys, uploadedKeys = new Set(), baseUr
   return { needed, plan, content, problems: result.ok ? [] : result.problems };
 }
 
-async function exigirRol(api, permitidos) {
+/** Exige que la sesión tenga uno de los roles permitidos; devuelve el rol. */
+export async function exigirRol(api, permitidos) {
   const role = await api.myRole();
   if (!permitidos.includes(role)) {
     throw new Error(

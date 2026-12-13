@@ -520,6 +520,13 @@ export const en: Record<TextKey, string> = {
   'exam.failed': 'Not this time.',
   'exam.failed.line': 'You need 75 % to pass {level}. You can try again another day.',
   'exam.toMap': 'Back to the map',
+  'exam.section.task': 'Section {i} of {n}: {skill} · Task {x} of {y}',
+  'exam.rules.task': '{skill}: {count} tasks',
+  'exam.write.label': 'Your answer',
+  'exam.write.placeholder': 'Write in English…',
+  'exam.write.words': 'Words: {n}',
+  'exam.pendingAi': "We're grading your writing. We'll let you know when it's done.",
+  'exam.gate.grading': "We're grading your writing.",
 };
 
 /**

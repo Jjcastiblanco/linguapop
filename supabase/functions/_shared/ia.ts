@@ -194,11 +194,23 @@ export const FAKE_USAGE: Usage = Object.freeze({
 export const FAKE_TRANSCRIPT = 'Hello, my name is Ana and I live in Bogota.';
 export const FAKE_AUDIO_SECONDS = 20;
 
+/** Rúbrica fija del proveedor falso en modo JSON (nota 80 en la escritura del examen). */
+export const FAKE_RUBRIC = Object.freeze({
+  task: 80,
+  language: 80,
+  organization: 80,
+  comment: 'Respuesta de prueba.',
+});
+/** Un mensaje con este marcador hace fallar al proveedor falso (prueba de la falla de IA, AD-45). */
+export const FAKE_FAILURE_MARKER = '[[falla-ia]]';
+
 export const fakeProvider: AiProvider = {
-  chat: async (_messages, { json }) => ({
-    content: json ? { comment: FAKE_REPLY } : FAKE_REPLY,
-    usage: FAKE_USAGE,
-  }),
+  chat: async (messages, { json }) => {
+    if (messages.some((m) => m.content.includes(FAKE_FAILURE_MARKER))) {
+      throw new Error('proveedor falso: falla pedida');
+    }
+    return { content: json ? { ...FAKE_RUBRIC } : FAKE_REPLY, usage: FAKE_USAGE };
+  },
   transcribe: async () => ({ text: FAKE_TRANSCRIPT, seconds: FAKE_AUDIO_SECONDS }),
 };
 
@@ -278,6 +290,19 @@ function toBase64(bytes: Uint8Array): string {
   return btoa(s);
 }
 
+/** ¿Usa la función el proveedor falso? Solo con `IA_PROVIDER=fake` y fuera de un proyecto alojado. */
+function usesFake(get: (name: string) => string | undefined): boolean {
+  // `supabase secrets set` también sube `[edge_runtime.secrets]` de config.toml: en un proyecto alojado el
+  // proveedor falso nunca se usa, aunque `IA_PROVIDER=fake` haya llegado a sus secretos.
+  const hosted = /\.supabase\.co\/?$/i.test(get('SUPABASE_URL') ?? '');
+  return get('IA_PROVIDER') === 'fake' && !hosted;
+}
+
+/** Nombre del modelo de chat que usa el proveedor de `providerFromEnv` (`fake` con el falso). */
+export function modelFromEnv(get: (name: string) => string | undefined, modelVar: string): string {
+  return usesFake(get) ? 'fake' : get(modelVar) || DEFAULT_CHAT_MODEL;
+}
+
 /**
  * Elige el proveedor con las variables del entorno de la función; `modelVar` es el secreto del modelo de cada uso
  * (`NOVA_MODEL`, `EXAM_MODEL`). `null` si faltan las claves: la función responde 503.
@@ -286,10 +311,7 @@ export function providerFromEnv(
   get: (name: string) => string | undefined,
   modelVar: string,
 ): AiProvider | null {
-  // `supabase secrets set` también sube `[edge_runtime.secrets]` de config.toml: en un proyecto alojado el
-  // proveedor falso nunca se usa, aunque `IA_PROVIDER=fake` haya llegado a sus secretos.
-  const hosted = /\.supabase\.co\/?$/i.test(get('SUPABASE_URL') ?? '');
-  if (get('IA_PROVIDER') === 'fake' && !hosted) return fakeProvider;
+  if (usesFake(get)) return fakeProvider;
   const accountId = get('CF_ACCOUNT_ID');
   const apiToken = get('CF_API_TOKEN');
   if (!accountId || !apiToken) return null;

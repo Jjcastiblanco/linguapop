@@ -516,6 +516,13 @@ export const es = {
   'exam.failed': 'Esta vez no.',
   'exam.failed.line': 'Necesitas 75 % para aprobar {level}. Podrás intentarlo de nuevo otro día.',
   'exam.toMap': 'Volver al mapa',
+  'exam.section.task': 'Sección {i} de {n}: {skill} · Tarea {x} de {y}',
+  'exam.rules.task': '{skill}: {count} tareas',
+  'exam.write.label': 'Tu respuesta',
+  'exam.write.placeholder': 'Escribe en inglés…',
+  'exam.write.words': 'Palabras: {n}',
+  'exam.pendingAi': 'Estamos calificando tu escritura. Te avisamos al terminar.',
+  'exam.gate.grading': 'Estamos calificando tu escritura.',
 } as const;
 
 export type TextKey = keyof typeof es;

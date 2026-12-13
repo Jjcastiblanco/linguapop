@@ -38,241 +38,369 @@ function uuidV5(namespace: string, name: string): string {
 }
 
 type Banco = {
-  items: { question: string; options: { id: string; text: string }[]; answer: string }[];
+  items: {
+    skill: string;
+    question: string;
+    options?: { id: string; text: string }[];
+    answer?: string;
+  }[];
 };
-type Pregunta = { slot: number; question: string; options: string[] };
+type Pregunta = { slot: number; skill: string; question: string; options: string[] };
 
-describe.skipIf(!url || !anonKey || !serviceKey)('examen de lectura contra Supabase local', () => {
-  /** Una petición a la API local con la clave de servicio o la sesión de una persona. */
-  async function api(
-    ruta: string,
-    init: RequestInit & { token?: string; servicio?: boolean } = {},
-  ) {
-    const clave = init.servicio ? serviceKey! : anonKey!;
-    const res = await fetch(`${url}${ruta}`, {
-      ...init,
-      headers: {
-        apikey: clave,
-        authorization: `Bearer ${init.token ?? clave}`,
-        'content-type': 'application/json',
-        ...init.headers,
-      },
-    });
-    const texto = await res.text();
-    return { ok: res.ok, status: res.status, data: texto ? (JSON.parse(texto) as unknown) : null };
-  }
-
-  async function cuenta(opciones: { publicador?: boolean; interruptor?: boolean } = {}) {
-    const alta = await api('/auth/v1/signup', {
-      method: 'POST',
-      body: JSON.stringify({
-        email: `examen-${crypto.randomUUID()}@prueba.test`,
-        password: 'secreto-123',
-      }),
-    });
-    expect(alta.ok).toBe(true);
-    const sesion = alta.data as { access_token: string; user: { id: string } };
-    const id = sesion.user.id;
-    const token = sesion.access_token;
-    if (opciones.publicador) {
-      const r = await api(`/rest/v1/profiles?id=eq.${id}`, {
-        method: 'PATCH',
-        servicio: true,
-        body: JSON.stringify({ role: 'publisher' }),
+describe.skipIf(!url || !anonKey || !serviceKey)(
+  'examen de lectura y escritura contra Supabase local',
+  () => {
+    /** Una petición a la API local con la clave de servicio o la sesión de una persona. */
+    async function api(
+      ruta: string,
+      init: RequestInit & { token?: string; servicio?: boolean } = {},
+    ) {
+      const clave = init.servicio ? serviceKey! : anonKey!;
+      const res = await fetch(`${url}${ruta}`, {
+        ...init,
+        headers: {
+          apikey: clave,
+          authorization: `Bearer ${init.token ?? clave}`,
+          'content-type': 'application/json',
+          ...init.headers,
+        },
       });
-      expect(r.ok).toBe(true);
+      const texto = await res.text();
+      return {
+        ok: res.ok,
+        status: res.status,
+        data: texto ? (JSON.parse(texto) as unknown) : null,
+      };
     }
-    if (opciones.interruptor) {
-      const r = await api('/rest/v1/feature_flag_accounts', {
+
+    async function cuenta(opciones: { publicador?: boolean; interruptor?: boolean } = {}) {
+      const alta = await api('/auth/v1/signup', {
         method: 'POST',
-        servicio: true,
-        body: JSON.stringify({ key: 'curriculo_nuevo', user_id: id }),
-      });
-      expect(r.ok).toBe(true);
-    }
-    return { id, token };
-  }
-
-  /** Llama a la función `examen` como la app, con la sesión de la persona (o solo la clave anónima). */
-  async function examen(token: string | null, body: Record<string, unknown>) {
-    const res = await fetch(`${url}/functions/v1/examen`, {
-      method: 'POST',
-      headers: {
-        apikey: anonKey!,
-        authorization: `Bearer ${token ?? anonKey}`,
-        'content-type': 'application/json',
-      },
-      body: JSON.stringify(body),
-    });
-    return { status: res.status, body: (await res.json()) as Record<string, unknown> };
-  }
-
-  it('solo con la clave anónima responde 401; sin interruptor, 403', async () => {
-    expect((await examen(null, { op: 'estado' })).status).toBe(401);
-    const sin = await cuenta();
-    expect(await examen(sin.token, { op: 'estado' })).toMatchObject({
-      status: 403,
-      body: { error: 'flag_off' },
-    });
-  });
-
-  it('carga el juguete, aprueba A1 con 8 de 8 y el segundo empezar da attempt_used', async () => {
-    // Un publicador carga el banco de juguete con su sesión, como `pnpm examen:cargar`.
-    const publicador = await cuenta({ publicador: true });
-    const banco = leerBanco(JUGUETE) as Banco;
-    const carga = await cargarBanco({
-      api: createApi({ url, anonKey, token: publicador.token }),
-      banco,
-    });
-    expect(carga.nuevas + carga.sin_cambios).toBe(24);
-
-    const ana = await cuenta({ interruptor: true });
-    const respuestas: unknown[] = [];
-    const llamar = async (body: Record<string, unknown>) => {
-      const r = await examen(ana.token, body);
-      respuestas.push(r.body);
-      return r;
-    };
-
-    const estado = await llamar({ op: 'estado' });
-    expect(estado.status).toBe(200);
-    expect(estado.body).toMatchObject({ level: 'A1', can_start: true, attempt: null });
-    expect(estado.body.sections).toEqual([{ skill: 'read', count: 8, minutes: 20 }]);
-
-    const empezado = await llamar({ op: 'empezar' });
-    expect(empezado.status).toBe(200);
-    const intento = empezado.body.attempt as { id: string; status: string; questions: Pregunta[] };
-    expect(intento.status).toBe('abierto');
-    expect(intento.questions).toHaveLength(8);
-
-    // La prueba conoce la clave del juguete; la función no la manda nunca.
-    for (const q of intento.questions) {
-      const item = banco.items.find((i) => i.question === q.question)!;
-      const correcta = item.options.find((o) => o.id === item.answer)!.text;
-      const r = await llamar({
-        op: 'responder',
-        attempt_id: intento.id,
-        slot: q.slot,
-        opcion: q.options.indexOf(correcta),
-      });
-      expect(r).toMatchObject({ status: 200, body: { ok: true } });
-    }
-
-    const enviado = await llamar({ op: 'enviar', attempt_id: intento.id });
-    expect(enviado.status).toBe(200);
-    expect(enviado.body.result).toEqual({
-      attempt_id: intento.id,
-      level: 'A1',
-      passed: true,
-      scores: { read: 100, write: null, listen: null, speak: null, total: 100 },
-    });
-    expect(enviado.body.level).toBe('A2');
-    // Doble envío (otra pestaña): devuelve el mismo estado sin recalificar.
-    expect((await llamar({ op: 'enviar', attempt_id: intento.id })).body.result).toEqual(
-      enviado.body.result,
-    );
-
-    // Los eventos, como los baja la app: level_passed con id v5 de cuenta y nivel, válido para el esquema.
-    const lectura = await api(
-      '/rest/v1/progress_events?select=id,type,payload,occurred_at,content_version',
-      { token: ana.token },
-    );
-    expect(lectura.ok).toBe(true);
-    const filas = lectura.data as Record<string, unknown>[];
-    expect(filas.map((f) => f.type).sort()).toEqual([
-      'server.exam_attempt@1',
-      'server.level_passed@1',
-    ]);
-    const eventos = filas.map((f) =>
-      ProgressEventSchema.parse({
-        id: f.id,
-        type: f.type,
-        occurredAt: new Date(f.occurred_at as string).toISOString(),
-        contentVersion: Number(f.content_version),
-        payload: f.payload,
-      }),
-    );
-    const nivel = eventos.find((e) => e.type === 'server.level_passed@1')!;
-    expect(nivel.id).toBe(uuidV5(NAMESPACE, `${ana.id}:server.level_passed@1:A1`));
-    expect(nivel.payload).toEqual({ level: 'A1', attempt_id: intento.id });
-    expect(eventos.find((e) => e.type === 'server.exam_attempt@1')!.id).toBe(
-      uuidV5(NAMESPACE, `${intento.id}:server.exam_attempt@1:1`),
-    );
-
-    const otraVez = await llamar({ op: 'empezar' });
-    expect(otraVez.status).toBe(409);
-    expect(otraVez.body.error).toBe('attempt_used');
-    expect(Date.parse(otraVez.body.reopens_at as string)).toBeGreaterThan(Date.now());
-
-    // Ninguna respuesta lleva la clave ni ids de preguntas u opciones.
-    const todo = JSON.stringify(respuestas);
-    expect(todo).not.toMatch(/correct|option_order|item_id|item_key|juguete-|lease|"answer":"/);
-  });
-
-  it('una sesión no llama a las funciones del examen por su cuenta', async () => {
-    const ana = await cuenta({ interruptor: true });
-    const empezar = await api('/rest/v1/rpc/exam_start', {
-      method: 'POST',
-      token: ana.token,
-      body: JSON.stringify({ p_user: ana.id, p_mode: 'examen' }),
-    });
-    expect(empezar.ok).toBe(false);
-    const claves = await api('/rest/v1/exam_item_keys?select=*', { token: ana.token });
-    expect(claves.ok).toBe(false);
-  });
-
-  it('paridad: exam_level_from_events y currentLevel sobre levels-casos.json', async () => {
-    const { casos } = JSON.parse(
-      readFileSync(join(RAIZ, 'packages/domain/src/progress/levels-casos.json'), 'utf8'),
-    ) as {
-      casos: {
-        nombre: string;
-        epoca?: number;
-        reinicio?: string | null;
-        eventos: {
-          id: string;
-          level: string;
-          status: string;
-          data_epoch: number;
-          occurred_at: string;
-        }[];
-        esperado: string;
-      }[];
-    };
-    for (const c of casos) {
-      const { ok, data } = await api('/rest/v1/rpc/exam_level_from_events', {
-        method: 'POST',
-        servicio: true,
         body: JSON.stringify({
-          p_events: c.eventos,
-          p_epoch: c.epoca ?? 1,
-          p_reset_at: c.reinicio ?? null,
+          email: `examen-${crypto.randomUUID()}@prueba.test`,
+          password: 'secreto-123',
         }),
       });
-      expect(ok, c.nombre).toBe(true);
-      const resetMs = c.reinicio ? Date.parse(c.reinicio) : Number.NaN;
-      const app = currentLevel(
-        foldEvents(
-          parseKnownEvents(
-            c.eventos
-              .filter((e) => e.data_epoch === (c.epoca ?? 1))
-              .filter((e) => !(Date.parse(e.occurred_at) <= resetMs))
-              .map((e) => ({
-                id: e.id,
-                type: 'server.level_passed@1',
-                occurredAt: e.occurred_at,
-                contentVersion: 0,
-                payload: { level: e.level },
-              })),
-          ),
-          TEST_CONTEXT,
-          {
-            rejectedIds: new Set(c.eventos.filter((e) => e.status === 'rejected').map((e) => e.id)),
-          },
-        ),
-      );
-      expect(data, c.nombre).toBe(c.esperado);
-      expect(app, c.nombre).toBe(data);
+      expect(alta.ok).toBe(true);
+      const sesion = alta.data as { access_token: string; user: { id: string } };
+      const id = sesion.user.id;
+      const token = sesion.access_token;
+      if (opciones.publicador) {
+        const r = await api(`/rest/v1/profiles?id=eq.${id}`, {
+          method: 'PATCH',
+          servicio: true,
+          body: JSON.stringify({ role: 'publisher' }),
+        });
+        expect(r.ok).toBe(true);
+      }
+      if (opciones.interruptor) {
+        const r = await api('/rest/v1/feature_flag_accounts', {
+          method: 'POST',
+          servicio: true,
+          body: JSON.stringify({ key: 'curriculo_nuevo', user_id: id }),
+        });
+        expect(r.ok).toBe(true);
+      }
+      return { id, token };
     }
-  });
-});
+
+    /** Llama a la función `examen` como la app, con la sesión de la persona (o solo la clave anónima). */
+    async function examen(token: string | null, body: Record<string, unknown>) {
+      const res = await fetch(`${url}/functions/v1/examen`, {
+        method: 'POST',
+        headers: {
+          apikey: anonKey!,
+          authorization: `Bearer ${token ?? anonKey}`,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify(body),
+      });
+      return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+    }
+
+    it('solo con la clave anónima responde 401; sin interruptor, 403', async () => {
+      expect((await examen(null, { op: 'estado' })).status).toBe(401);
+      const sin = await cuenta();
+      expect(await examen(sin.token, { op: 'estado' })).toMatchObject({
+        status: 403,
+        body: { error: 'flag_off' },
+      });
+    });
+
+    /** Carga el juguete y calibra la escritura A1 con el proveedor falso, como `pnpm examen:calibrar`. */
+    async function cargarYCalibrar() {
+      const publicador = await cuenta({ publicador: true });
+      const banco = leerBanco(JUGUETE) as Banco;
+      const carga = await cargarBanco({
+        api: createApi({ url, anonKey, token: publicador.token }),
+        banco,
+      });
+      expect(carga.nuevas + carga.sin_cambios).toBe(30);
+
+      const corrida = crypto.randomUUID();
+      for (let indice = 1; indice <= 10; indice++) {
+        const propuesta = await examen(publicador.token, {
+          op: 'calibrar',
+          paso: 'proponer',
+          nivel: 'A1',
+          habilidad: 'write',
+          indice,
+        });
+        expect(propuesta.status).toBe(200);
+        expect(propuesta.body.tarea_id).toMatch(/^juguete-a1-write-/);
+        // Lista de chequeo de Jhon: tema sí, todos los datos, sin español, frases completas, se entiende (85).
+        const calificada = await examen(publicador.token, {
+          op: 'calibrar',
+          paso: 'calificar',
+          corrida,
+          nivel: 'A1',
+          habilidad: 'write',
+          indice,
+          tarea_id: propuesta.body.tarea_id,
+          texto: propuesta.body.texto,
+          marcas: 's t n s s',
+        });
+        expect(calificada).toEqual({
+          status: 200,
+          body: { indice, referencia: 85, nota_ia: 80, en_banda: true },
+        });
+      }
+      const cierre = await examen(publicador.token, {
+        op: 'calibrar',
+        paso: 'cerrar',
+        corrida,
+        habilidad: 'write',
+      });
+      expect(cierre.body).toMatchObject({
+        aciertos: 10,
+        total: 10,
+        calibrado: true,
+        vigente: true,
+      });
+      return banco;
+    }
+
+    it('calibrar: una cuenta que no es publicadora recibe 403', async () => {
+      const ana = await cuenta({ interruptor: true });
+      expect(
+        await examen(ana.token, {
+          op: 'calibrar',
+          paso: 'proponer',
+          nivel: 'A1',
+          habilidad: 'write',
+          indice: 1,
+        }),
+      ).toEqual({ status: 403, body: { error: 'forbidden' } });
+    });
+
+    it('calibra, lee y escribe, envía y queda calificado; el segundo empezar da attempt_used', async () => {
+      const banco = await cargarYCalibrar();
+
+      const ana = await cuenta({ interruptor: true });
+      const respuestas: unknown[] = [];
+      const llamar = async (body: Record<string, unknown>) => {
+        const r = await examen(ana.token, body);
+        respuestas.push(r.body);
+        return r;
+      };
+
+      const estado = await llamar({ op: 'estado' });
+      expect(estado.status).toBe(200);
+      expect(estado.body).toMatchObject({ level: 'A1', can_start: true, attempt: null });
+      expect(estado.body.sections).toEqual([
+        { skill: 'read', count: 8, minutes: 20 },
+        { skill: 'write', count: 2, minutes: 25 },
+      ]);
+
+      const empezado = await llamar({ op: 'empezar' });
+      expect(empezado.status).toBe(200);
+      const intento = empezado.body.attempt as {
+        id: string;
+        status: string;
+        questions: Pregunta[];
+      };
+      expect(intento.status).toBe('abierto');
+      expect(intento.questions).toHaveLength(10);
+
+      // La prueba conoce la clave del juguete; la función no la manda nunca.
+      for (const q of intento.questions) {
+        if (q.skill === 'write') {
+          expect(q.options).toEqual([]);
+          const r = await llamar({
+            op: 'responder',
+            attempt_id: intento.id,
+            slot: q.slot,
+            texto: 'My favourite toy is a red ball. I play with it every day.',
+          });
+          expect(r).toMatchObject({ status: 200, body: { ok: true } });
+          continue;
+        }
+        const item = banco.items.find((i) => i.question === q.question)!;
+        const correcta = item.options!.find((o) => o.id === item.answer)!.text;
+        const r = await llamar({
+          op: 'responder',
+          attempt_id: intento.id,
+          slot: q.slot,
+          opcion: q.options.indexOf(correcta),
+        });
+        expect(r).toMatchObject({ status: 200, body: { ok: true } });
+      }
+      // El texto queda guardado en el servidor y `estado` lo devuelve.
+      const retomado = (await llamar({ op: 'estado' })).body.attempt as {
+        questions: (Pregunta & { text: string | null })[];
+      };
+      expect(retomado.questions.filter((q) => q.skill === 'write').map((q) => q.text)).toEqual([
+        'My favourite toy is a red ball. I play with it every day.',
+        'My favourite toy is a red ball. I play with it every day.',
+      ]);
+
+      const enviado = await llamar({ op: 'enviar', attempt_id: intento.id });
+      expect(enviado.status).toBe(200);
+      // Lectura 100 y escritura 80 (rúbrica del proveedor falso): total 90.
+      expect(enviado.body.result).toEqual({
+        attempt_id: intento.id,
+        level: 'A1',
+        passed: true,
+        scores: { read: 100, write: 80, listen: null, speak: null, total: 90 },
+      });
+      expect(enviado.body.level).toBe('A2');
+      // Doble envío (otra pestaña): devuelve el mismo estado sin recalificar.
+      expect((await llamar({ op: 'enviar', attempt_id: intento.id })).body.result).toEqual(
+        enviado.body.result,
+      );
+
+      // Los eventos, como los baja la app: level_passed con id v5 de cuenta y nivel, válido para el esquema.
+      const lectura = await api(
+        '/rest/v1/progress_events?select=id,type,payload,occurred_at,content_version',
+        { token: ana.token },
+      );
+      expect(lectura.ok).toBe(true);
+      const filas = lectura.data as Record<string, unknown>[];
+      expect(filas.map((f) => f.type).sort()).toEqual([
+        'server.exam_attempt@1',
+        'server.level_passed@1',
+      ]);
+      const eventos = filas.map((f) =>
+        ProgressEventSchema.parse({
+          id: f.id,
+          type: f.type,
+          occurredAt: new Date(f.occurred_at as string).toISOString(),
+          contentVersion: Number(f.content_version),
+          payload: f.payload,
+        }),
+      );
+      const nivel = eventos.find((e) => e.type === 'server.level_passed@1')!;
+      expect(nivel.id).toBe(uuidV5(NAMESPACE, `${ana.id}:server.level_passed@1:A1`));
+      expect(nivel.payload).toEqual({ level: 'A1', attempt_id: intento.id });
+      expect(eventos.find((e) => e.type === 'server.exam_attempt@1')!.id).toBe(
+        uuidV5(NAMESPACE, `${intento.id}:server.exam_attempt@1:1`),
+      );
+
+      const otraVez = await llamar({ op: 'empezar' });
+      expect(otraVez.status).toBe(409);
+      expect(otraVez.body.error).toBe('attempt_used');
+      expect(Date.parse(otraVez.body.reopens_at as string)).toBeGreaterThan(Date.now());
+
+      // Ninguna respuesta lleva la clave ni ids de preguntas u opciones.
+      const todo = JSON.stringify(respuestas);
+      expect(todo).not.toMatch(
+        /correct|option_order|item_id|item_key|juguete-|lease|"answer":"|criteria|comment|grader/,
+      );
+    });
+
+    it('con la IA fallando, el intento queda pendiente_ia y no deja empezar otro', async () => {
+      await cargarYCalibrar();
+      const bea = await cuenta({ interruptor: true });
+      const intento = (await examen(bea.token, { op: 'empezar' })).body.attempt as {
+        id: string;
+        questions: Pregunta[];
+      };
+      const tarea = intento.questions.find((q) => q.skill === 'write')!;
+      expect(
+        await examen(bea.token, {
+          op: 'responder',
+          attempt_id: intento.id,
+          slot: tarea.slot,
+          texto: 'Hello [[falla-ia]]',
+        }),
+      ).toMatchObject({ status: 200 });
+      const enviado = await examen(bea.token, { op: 'enviar', attempt_id: intento.id });
+      expect(enviado.status).toBe(200);
+      expect(enviado.body.result).toBeNull();
+      expect(enviado.body.attempt).toMatchObject({ id: intento.id, status: 'pendiente_ia' });
+      expect(await examen(bea.token, { op: 'empezar' })).toMatchObject({
+        status: 409,
+        body: { error: 'attempt_open' },
+      });
+    });
+
+    it('una sesión no llama a las funciones del examen por su cuenta', async () => {
+      const ana = await cuenta({ interruptor: true });
+      const empezar = await api('/rest/v1/rpc/exam_start', {
+        method: 'POST',
+        token: ana.token,
+        body: JSON.stringify({ p_user: ana.id, p_mode: 'examen', p_grader: null }),
+      });
+      expect(empezar.ok).toBe(false);
+      const claves = await api('/rest/v1/exam_item_keys?select=*', { token: ana.token });
+      expect(claves.ok).toBe(false);
+    });
+
+    it('paridad: exam_level_from_events y currentLevel sobre levels-casos.json', async () => {
+      const { casos } = JSON.parse(
+        readFileSync(join(RAIZ, 'packages/domain/src/progress/levels-casos.json'), 'utf8'),
+      ) as {
+        casos: {
+          nombre: string;
+          epoca?: number;
+          reinicio?: string | null;
+          eventos: {
+            id: string;
+            level: string;
+            status: string;
+            data_epoch: number;
+            occurred_at: string;
+          }[];
+          esperado: string;
+        }[];
+      };
+      for (const c of casos) {
+        const { ok, data } = await api('/rest/v1/rpc/exam_level_from_events', {
+          method: 'POST',
+          servicio: true,
+          body: JSON.stringify({
+            p_events: c.eventos,
+            p_epoch: c.epoca ?? 1,
+            p_reset_at: c.reinicio ?? null,
+          }),
+        });
+        expect(ok, c.nombre).toBe(true);
+        const resetMs = c.reinicio ? Date.parse(c.reinicio) : Number.NaN;
+        const app = currentLevel(
+          foldEvents(
+            parseKnownEvents(
+              c.eventos
+                .filter((e) => e.data_epoch === (c.epoca ?? 1))
+                .filter((e) => !(Date.parse(e.occurred_at) <= resetMs))
+                .map((e) => ({
+                  id: e.id,
+                  type: 'server.level_passed@1',
+                  occurredAt: e.occurred_at,
+                  contentVersion: 0,
+                  payload: { level: e.level },
+                })),
+            ),
+            TEST_CONTEXT,
+            {
+              rejectedIds: new Set(
+                c.eventos.filter((e) => e.status === 'rejected').map((e) => e.id),
+              ),
+            },
+          ),
+        );
+        expect(data, c.nombre).toBe(c.esperado);
+        expect(app, c.nombre).toBe(data);
+      }
+    });
+  },
+);
