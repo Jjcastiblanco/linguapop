@@ -3,9 +3,9 @@
 -- en silencio lo que añadió otra. Cada aserción exige, en la versión vigente, la marca de lo que añadió una
 -- migración (nombrada en la descripción). Al recrear una de estas funciones, conservar todas las marcas o
 -- cambiar la aserción a conciencia. El comportamiento lo prueban tope-de-xp, tope-de-eventos, freno-global,
--- cohortes, liga-mas-barata, retencion, eventos-del-servidor, reiniciar-progreso y examen-de-nivel.
+-- cohortes, liga-mas-barata, retencion, eventos-del-servidor, reiniciar-progreso, examen-de-nivel y ai-usage.
 begin;
-select plan(21);
+select plan(25);
 
 -- Por firma exacta (como retencion.test.sql): si cambia la firma, falla en vez de leer otra sobrecarga.
 create function pg_temp.cuerpo(p_funcion regprocedure) returns text
@@ -77,6 +77,21 @@ select ok(pg_temp.cuerpo('public.purge_old_data()') ~ 'league_weeks constant int
   '20261111 retencion_de_datos: liga de 8 semanas y rechazados de 30 días');
 select ok(pg_temp.cuerpo('public.purge_old_data()') ~ 'perform public\.purge_realtime_messages\(realtime_days\)',
   '20261112 liga_mas_barata: también limpia los mensajes de Realtime');
+
+
+-- exam_start y exam_finalize (20261214, recreadas en 20261215) ---------------------------------------------
+select ok(pg_temp.cuerpo('public.exam_start(uuid, text)') ~ 'pg_advisory_xact_lock\(hashtextextended\(p_user::text, 0\)\)'
+    and pg_temp.cuerpo('public.exam_start(uuid, text)') ~ $re$feature_enabled_for\('curriculo_nuevo', p_user\)$re$
+    and pg_temp.cuerpo('public.exam_start(uuid, text)') ~ 'public\.exam_eligibility\(p_user, p_mode\)',
+  '20261214 examen_de_nivel: empezar toma el candado y comprueba interruptor y elegibilidad');
+select ok(pg_temp.cuerpo('public.exam_start(uuid, text)') ~ $re$public\.ai_take\(p_user, 'examen'$re$
+    and pg_temp.cuerpo('public.exam_start(uuid, text)') ~ $re$'error', 'quota'$re$,
+  '20261215 presupuesto_ia: empezar aparta de la reserva o responde quota');
+select ok(pg_temp.cuerpo('public.exam_finalize(uuid, jsonb, boolean, uuid)') ~ $re$'server\.exam_attempt@1'$re$
+    and pg_temp.cuerpo('public.exam_finalize(uuid, jsonb, boolean, uuid)') ~ $re$sqlstate 'PT409'$re$,
+  '20261214 examen_de_nivel: finalizar escribe los eventos y tolera el PT409');
+select ok(pg_temp.cuerpo('public.exam_finalize(uuid, jsonb, boolean, uuid)') ~ 'public\.ai_settle\(v_user, v_row\.ai_hold_id',
+  '20261215 presupuesto_ia: finalizar ajusta el aparte del intento');
 
 select * from finish();
 rollback;

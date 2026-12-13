@@ -77,7 +77,9 @@ function failure(row: Row): ExamResponse {
           ? 422
           : code === 'invalid'
             ? 400
-            : 503;
+            : code === 'quota'
+              ? 429
+              : 503;
   const body: Record<string, unknown> = { error: status === 503 ? 'unavailable' : code };
   if (typeof row.detalle === 'string') body.detalle = row.detalle;
   if (typeof row.reopens_at === 'string') body.reopens_at = row.reopens_at;

@@ -80,7 +80,7 @@ describe('conversación libre con Nova', () => {
   });
 
   it.each([
-    ['user-limit', 'Ya usaste tus turnos con Nova de hoy. Vuelve mañana.'],
+    ['user-limit', 'Ya practicaste mucho con Nova hoy. Vuelve mañana.'],
     ['global-limit', 'Nova ya habló mucho hoy. Vuelve mañana.'],
     ['signed-out', 'Inicia sesión para seguir hablando con Nova.'],
     ['unavailable', 'Nova no puede responder ahora. Inténtalo más tarde.'],

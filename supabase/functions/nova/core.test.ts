@@ -2,22 +2,34 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import {
-  DEFAULT_MODEL,
-  FAKE_REPLY,
+  FAKE_USAGE,
+  NO_USAGE,
+  neuronsFor,
+  type AiProvider,
+  type ChatMessage,
+  type Usage,
+} from '../_shared/ia';
+import {
   LEVELS,
   MAX_HISTORY,
   MAX_REPLY_TOKENS,
   TOPICS,
-  fakeProvider,
   handleTurn,
-  providerFromEnv,
   systemPrompt,
-  workersAiProvider,
-  type ChatMessage,
-  type ConsumeResult,
+  turnEstimate,
+  type HoldResult,
   type NovaDeps,
-  type Provider,
 } from './core';
+
+/** Un proveedor de chat de prueba: `responder` da el texto (o falla); el uso es el del falso. */
+type Responder = (
+  messages: ChatMessage[],
+  o: { maxTokens: number; signal: AbortSignal },
+) => Promise<string>;
+const proveedor = (responder: Responder): AiProvider => ({
+  chat: async (messages, o) => ({ content: await responder(messages, o), usage: FAKE_USAGE }),
+  transcribe: async () => ({ text: '', seconds: 0 }),
+});
 
 const ANA = { id: '00000000-0000-4000-8000-00000000000a' };
 
@@ -29,44 +41,55 @@ const entrada = (extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
-/** Base falsa con el tope de 20 por persona y 300 global, atómica como la función SQL. */
-function baseFalsa(usados = 0, global = 0) {
-  const estado = { usados, global, devueltos: 0 };
-  const consume = vi.fn(async (): Promise<ConsumeResult> => {
-    if (estado.usados >= 20) return { ok: false, reason: 'user' };
-    if (estado.global >= 300) return { ok: false, reason: 'global' };
-    estado.usados++;
-    estado.global++;
-    return { ok: true, remaining: 20 - estado.usados };
+/** Base falsa en neuronas con el tope por persona y el resto global, atómica como `ai_take`. */
+function baseFalsa(usadas = 0, global = 0, tope = 2500, resto = 5000) {
+  const estado = { usadas, global, abiertos: new Map<string, number>(), ajustes: [] as Usage[] };
+  let n = 0;
+  const restantes = () => Math.max(0, Math.floor((tope - estado.usadas) / 70));
+  const hold = vi.fn(async (_u: string, estimado: Usage): Promise<HoldResult> => {
+    const neuronas = neuronsFor(estimado);
+    if (estado.usadas + neuronas > tope) return { ok: false, reason: 'user' };
+    if (estado.global + neuronas > resto) return { ok: false, reason: 'global' };
+    estado.usadas += neuronas;
+    estado.global += neuronas;
+    const id = `aparte-${++n}`;
+    estado.abiertos.set(id, neuronas);
+    return { ok: true, holdId: id, remaining: restantes() };
   });
-  const refund = vi.fn(async () => {
-    estado.usados--;
-    estado.global--;
-    estado.devueltos++;
+  const settle = vi.fn(async (_u: string, id: string, uso: Usage) => {
+    const apartado = estado.abiertos.get(id);
+    if (apartado !== undefined) {
+      estado.abiertos.delete(id);
+      const real = neuronsFor(uso);
+      estado.usadas += real - apartado;
+      estado.global += real - apartado;
+      estado.ajustes.push(uso);
+    }
+    return restantes();
   });
-  return { estado, consume, refund };
+  return { estado, hold, settle };
 }
 
 function deps(
   opciones: {
     user?: { id: string } | null;
-    provider?: Provider | null;
+    provider?: AiProvider | null;
     base?: ReturnType<typeof baseFalsa>;
   } = {},
 ) {
   const base = opciones.base ?? baseFalsa();
   const enviados: ChatMessage[][] = [];
-  const provider: Provider | null =
+  const provider: AiProvider | null =
     opciones.provider === undefined
-      ? async (messages) => {
+      ? proveedor(async (messages) => {
           enviados.push(messages);
           return 'Oh, you are 15 years old! Where are you from?';
-        }
+        })
       : opciones.provider;
   const d: NovaDeps = {
     getUser: async () => (opciones.user === undefined ? ANA : opciones.user),
-    consume: base.consume,
-    refund: base.refund,
+    hold: base.hold,
+    settle: base.settle,
     provider,
     timeoutMs: 50,
   };
@@ -79,9 +102,12 @@ describe('función nova', () => {
     const r = await handleTurn(entrada(), d);
     expect(r).toEqual({
       status: 200,
-      body: { text: 'Oh, you are 15 years old! Where are you from?', remaining: 19 },
+      body: { text: 'Oh, you are 15 years old! Where are you from?', remaining: 35 },
     });
-    expect(base.consume).toHaveBeenCalledWith(ANA.id);
+    // Aparta el máximo estimado del turno y ajusta a lo que cobró el proveedor: floor((2500 − 13) / 70) = 35.
+    expect(base.hold).toHaveBeenCalledWith(ANA.id, turnEstimate(enviados[0]!));
+    expect(base.settle).toHaveBeenCalledWith(ANA.id, 'aparte-1', FAKE_USAGE);
+    expect(base.estado.usadas).toBe(13);
     // El tema y el nivel llegan al modelo desde la lista del servidor; el texto de la persona, al final.
     const [system, ...resto] = enviados[0]!;
     expect(system!.role).toBe('system');
@@ -114,13 +140,13 @@ describe('función nova', () => {
     ]);
   });
 
-  it('sin sesión o con la clave anónima: 401 sin consumir turno', async () => {
+  it('sin sesión o con la clave anónima: 401 sin apartar', async () => {
     const { d, base } = deps({ user: null });
     expect(await handleTurn(entrada(), d)).toEqual({
       status: 401,
       body: { error: 'unauthorized' },
     });
-    expect(base.consume).not.toHaveBeenCalled();
+    expect(base.hold).not.toHaveBeenCalled();
   });
 
   it('si Auth falla también es 401', async () => {
@@ -129,11 +155,11 @@ describe('función nova', () => {
       throw new Error('auth caído');
     };
     expect((await handleTurn(entrada(), d)).status).toBe(401);
-    expect(base.consume).not.toHaveBeenCalled();
+    expect(base.hold).not.toHaveBeenCalled();
   });
 
-  it('turno 21 del día: 429 por la persona', async () => {
-    const { d } = deps({ base: baseFalsa(20) });
+  it('persona sin cuota: 429 por la persona', async () => {
+    const { d } = deps({ base: baseFalsa(2490) });
     expect(await handleTurn(entrada(), d)).toEqual({
       status: 429,
       body: { error: 'limit', reason: 'user' },
@@ -141,17 +167,53 @@ describe('función nova', () => {
   });
 
   it('tope global: 429 por el global', async () => {
-    const { d } = deps({ base: baseFalsa(0, 300) });
+    const { d } = deps({ base: baseFalsa(0, 4990) });
     expect(await handleTurn(entrada(), d)).toEqual({
       status: 429,
       body: { error: 'limit', reason: 'global' },
     });
   });
 
-  it('carrera con 19 turnos usados: una pasa y la otra recibe 429', async () => {
-    const { d } = deps({ base: baseFalsa(19) });
+  it('carrera con cupo para un solo aparte: una pasa y la otra recibe 429', async () => {
+    // Quedan 60: cabe un aparte del turno (entre 31 y 60 neuronas) pero no dos a la vez.
+    const base = baseFalsa(2500 - 60);
+    const { d } = deps({ base });
     const rs = await Promise.all([handleTurn(entrada(), d), handleTurn(entrada(), d)]);
     expect(rs.map((r) => r.status).sort()).toEqual([200, 429]);
+    const estimado = neuronsFor(base.hold.mock.calls[0]![1]);
+    expect(estimado).toBeGreaterThan(30);
+    expect(estimado).toBeLessThanOrEqual(60);
+    // 200 con 0 turnos es válido: lo que queda no alcanza para un turno típico.
+    expect(rs.find((r) => r.status === 200)!.body.remaining).toBe(0);
+  });
+
+  it('remaining nunca es negativo', async () => {
+    const base = baseFalsa(2500 - 60);
+    const { d } = deps({
+      base,
+      provider: {
+        chat: async () => ({
+          content: 'Hi!',
+          usage: { inputTokens: 10_000, outputTokens: 0, audioSeconds: 0 },
+        }),
+        transcribe: async () => ({ text: '', seconds: 0 }),
+      },
+    });
+    expect(await handleTurn(entrada(), d)).toEqual({
+      status: 200,
+      body: { text: 'Hi!', remaining: 0 },
+    });
+  });
+
+  it('si el ajuste falla responde igual, con lo que quedaba al apartar', async () => {
+    const { d, base } = deps();
+    d.settle = async () => {
+      throw new Error('db');
+    };
+    const r = await handleTurn(entrada(), d);
+    expect(r.status).toBe(200);
+    const estimado = neuronsFor(base.hold.mock.calls[0]![1]);
+    expect(r.body.remaining).toBe(Math.floor((2500 - estimado) / 70));
   });
 
   it.each([
@@ -178,10 +240,10 @@ describe('función nova', () => {
     ['nivel desconocido', entrada({ level: 'c2' })],
     ['cuerpo vacío', null],
     ['cuerpo que es lista', []],
-  ])('entrada inválida (%s): 400 sin consumir turno', async (_nombre, cuerpo) => {
+  ])('entrada inválida (%s): 400 sin apartar', async (_nombre, cuerpo) => {
     const { d, base } = deps();
     expect(await handleTurn(cuerpo, d)).toEqual({ status: 400, body: { error: 'invalid' } });
-    expect(base.consume).not.toHaveBeenCalled();
+    expect(base.hold).not.toHaveBeenCalled();
   });
 
   it('acepta justo 300 caracteres y 10 mensajes de 600', async () => {
@@ -199,41 +261,41 @@ describe('función nova', () => {
   it.each([
     [
       'falla',
-      (async () => {
+      proveedor(async () => {
         throw new Error('500');
-      }) as Provider,
+      }),
     ],
-    ['responde vacío', (async () => '   ') as Provider],
-    ['tarda más del tope', (() => new Promise<string>(() => undefined)) as Provider],
-  ])('proveedor que %s: 503 y el turno se devuelve', async (_nombre, provider) => {
+    ['responde vacío', proveedor(async () => '   ')],
+    ['tarda más del tope', proveedor(() => new Promise<string>(() => undefined))],
+  ])('proveedor que %s: 503 y el aparte se ajusta a 0', async (_nombre, provider) => {
     const base = baseFalsa(5);
     const { d } = deps({ provider, base });
     expect(await handleTurn(entrada(), d)).toEqual({ status: 503, body: { error: 'unavailable' } });
-    expect(base.refund).toHaveBeenCalledWith(ANA.id);
-    expect(base.estado.usados).toBe(5);
+    expect(base.settle).toHaveBeenCalledWith(ANA.id, 'aparte-1', NO_USAGE);
+    expect(base.estado.usadas).toBe(5);
   });
 
   it('el tiempo agotado aborta la petición al proveedor', async () => {
     let señal: AbortSignal | undefined;
     const { d } = deps({
-      provider: (_m, { signal }) => {
+      provider: proveedor((_m, { signal }) => {
         señal = signal;
         return new Promise<string>(() => undefined);
-      },
+      }),
     });
     await handleTurn(entrada(), d);
     expect(señal?.aborted).toBe(true);
   });
 
-  it('sin secretos del proveedor: 503 sin consumir turno', async () => {
+  it('sin secretos del proveedor: 503 sin apartar', async () => {
     const { d, base } = deps({ provider: null });
     expect(await handleTurn(entrada(), d)).toEqual({ status: 503, body: { error: 'unavailable' } });
-    expect(base.consume).not.toHaveBeenCalled();
+    expect(base.hold).not.toHaveBeenCalled();
   });
 
-  it('si la base falla al consumir: 503', async () => {
+  it('si la base falla al apartar: 503', async () => {
     const { d } = deps();
-    d.consume = async () => {
+    d.hold = async () => {
       throw new Error('db');
     };
     expect((await handleTurn(entrada(), d)).status).toBe(503);
@@ -242,10 +304,10 @@ describe('función nova', () => {
   it('el proveedor recibe el tope de la respuesta', async () => {
     const max: number[] = [];
     const { d } = deps({
-      provider: async (_m, o) => {
+      provider: proveedor(async (_m, o) => {
         max.push(o.maxTokens);
         return 'Hi!';
-      },
+      }),
     });
     await handleTurn(entrada(), d);
     expect(max).toEqual([MAX_REPLY_TOKENS]);
@@ -256,7 +318,10 @@ describe('función nova', () => {
       vi.spyOn(console, m).mockImplementation(() => undefined),
     );
     await handleTurn(entrada(), deps().d);
-    await handleTurn(entrada(), deps({ provider: async () => Promise.reject(new Error('x')) }).d);
+    await handleTurn(
+      entrada(),
+      deps({ provider: proveedor(async () => Promise.reject(new Error('x'))) }).d,
+    );
     for (const e of espias) {
       expect(e).not.toHaveBeenCalled();
       e.mockRestore();
@@ -295,71 +360,5 @@ describe('temas y niveles', () => {
     const tipo = /export type EstimatedLevel = ([^;]+);/.exec(fuente)![1]!;
     const niveles = [...tipo.matchAll(/'([^']+)'/g)].map((m) => m[1]).sort();
     expect(Object.keys(LEVELS).sort()).toEqual(niveles);
-  });
-});
-
-describe('proveedor', () => {
-  it('falso solo con NOVA_PROVIDER=fake', async () => {
-    expect(providerFromEnv((n) => ({ NOVA_PROVIDER: 'fake' })[n])).toBe(fakeProvider);
-    expect(await fakeProvider([], { maxTokens: 1, signal: new AbortController().signal })).toBe(
-      FAKE_REPLY,
-    );
-  });
-
-  it('sin CF_ACCOUNT_ID o CF_API_TOKEN no hay proveedor', () => {
-    expect(providerFromEnv(() => undefined)).toBeNull();
-    // En un proyecto alojado el falso nunca se usa: sin claves no hay proveedor, con claves es Workers AI.
-    const alojado = {
-      NOVA_PROVIDER: 'fake',
-      SUPABASE_URL: 'https://abcdefghijklmnopqrst.supabase.co',
-    };
-    expect(providerFromEnv((n) => (alojado as Record<string, string>)[n])).toBeNull();
-    const conClaves = { ...alojado, CF_ACCOUNT_ID: 'c', CF_API_TOKEN: 't' };
-    const real = providerFromEnv((n) => (conClaves as Record<string, string>)[n]);
-    expect(real).not.toBeNull();
-    expect(real).not.toBe(fakeProvider);
-    expect(
-      providerFromEnv((n) => ({ NOVA_PROVIDER: 'fake', SUPABASE_URL: 'http://kong:8000' })[n]),
-    ).toBe(fakeProvider);
-    expect(providerFromEnv((n) => ({ CF_ACCOUNT_ID: 'cuenta' })[n])).toBeNull();
-    expect(
-      providerFromEnv((n) => ({ CF_API_TOKEN: 'token', NOVA_PROVIDER: 'otro' })[n]),
-    ).toBeNull();
-    expect(providerFromEnv((n) => ({ CF_ACCOUNT_ID: 'c', CF_API_TOKEN: 't' })[n])).not.toBeNull();
-  });
-
-  it('Workers AI recibe el modelo, el tope y el token, y devuelve el texto', async () => {
-    const llamadas: { url: string; init: RequestInit }[] = [];
-    const fetchFalso = (async (url: string, init: RequestInit) => {
-      llamadas.push({ url, init });
-      return new Response(JSON.stringify({ choices: [{ message: { content: 'Hello!' } }] }));
-    }) as unknown as typeof fetch;
-    const p = workersAiProvider({
-      accountId: 'cuenta',
-      apiToken: 'secreto',
-      model: DEFAULT_MODEL,
-      fetch: fetchFalso,
-    });
-    const texto = await p([{ role: 'user', content: 'hi' }], {
-      maxTokens: MAX_REPLY_TOKENS,
-      signal: new AbortController().signal,
-    });
-    expect(texto).toBe('Hello!');
-    expect(llamadas[0]!.url).toBe(
-      'https://api.cloudflare.com/client/v4/accounts/cuenta/ai/v1/chat/completions',
-    );
-    expect((llamadas[0]!.init.headers as Record<string, string>).authorization).toBe(
-      'Bearer secreto',
-    );
-    expect(JSON.parse(llamadas[0]!.init.body as string)).toMatchObject({
-      model: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
-      max_tokens: 150,
-    });
-  });
-
-  it('Workers AI con error HTTP falla', async () => {
-    const fetchFalso = (async () => new Response('{}', { status: 500 })) as unknown as typeof fetch;
-    const p = workersAiProvider({ accountId: 'c', apiToken: 't', model: 'm', fetch: fetchFalso });
-    await expect(p([], { maxTokens: 1, signal: new AbortController().signal })).rejects.toThrow();
   });
 });

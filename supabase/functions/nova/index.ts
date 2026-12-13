@@ -1,14 +1,10 @@
 // Función `nova` (épica 14, historia 14.2): un turno de conversación libre con Nova. Exige una persona con
-// sesión (la clave anónima sola recibe 401), consume el turno en la base con `service_role` y llama a Workers
-// AI con instrucciones fijas. Nunca escribe el texto ni las claves en los registros.
+// sesión (la clave anónima sola recibe 401), aparta las neuronas del turno en la base con `service_role`
+// (`ai_hold`, épica examen de nivel, historia 4), llama a Workers AI con instrucciones fijas y ajusta a lo real
+// (`ai_settle`). Nunca escribe el texto ni las claves en los registros.
 import { createClient } from 'jsr:@supabase/supabase-js@2';
-import {
-  CORS_HEADERS,
-  MAX_BODY_BYTES,
-  handleTurn,
-  providerFromEnv,
-  type ConsumeResult,
-} from './core.ts';
+import { providerFromEnv, usageJson } from '../_shared/ia.ts';
+import { CORS_HEADERS, MAX_BODY_BYTES, handleTurn, type HoldResult } from './core.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
@@ -17,7 +13,7 @@ const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
 const service = createClient(SUPABASE_URL, SERVICE_KEY, {
   auth: { persistSession: false, autoRefreshToken: false },
 });
-const provider = providerFromEnv((name) => Deno.env.get(name));
+const provider = providerFromEnv((name) => Deno.env.get(name), 'NOVA_MODEL');
 
 function json(status: number, body: Record<string, unknown>): Response {
   return new Response(JSON.stringify(body), {
@@ -57,21 +53,36 @@ Deno.serve(async (req) => {
 
   const result = await handleTurn(body, {
     getUser: () => userFrom(req),
-    consume: async (userId) => {
-      const { data, error } = await service.rpc('nova_consume_turn', { p_user: userId });
-      if (error) throw new Error('consumo');
-      const r = data as Partial<{ ok: boolean; remaining: number; reason: string }> | null;
-      if (r?.ok === true && typeof r.remaining === 'number') {
-        return { ok: true, remaining: r.remaining } satisfies ConsumeResult;
+    hold: async (userId, estimate) => {
+      const { data, error } = await service.rpc('ai_hold', {
+        p_user: userId,
+        p_use: 'nova',
+        p_estimate: usageJson(estimate),
+      });
+      if (error) throw new Error('aparte');
+      const r = data as Partial<{
+        ok: boolean;
+        hold_id: string;
+        remaining: number;
+        reason: string;
+      }> | null;
+      if (r?.ok === true && typeof r.hold_id === 'string' && typeof r.remaining === 'number') {
+        return { ok: true, holdId: r.hold_id, remaining: r.remaining } satisfies HoldResult;
       }
       if (r?.ok === false && (r.reason === 'user' || r.reason === 'global')) {
-        return { ok: false, reason: r.reason } satisfies ConsumeResult;
+        return { ok: false, reason: r.reason } satisfies HoldResult;
       }
-      throw new Error('consumo');
+      throw new Error('aparte');
     },
-    refund: async (userId) => {
-      const { error } = await service.rpc('nova_refund_turn', { p_user: userId });
-      if (error) throw new Error('devolución');
+    settle: async (userId, holdId, usage) => {
+      const { data, error } = await service.rpc('ai_settle', {
+        p_user: userId,
+        p_hold: holdId,
+        p_usage: usageJson(usage),
+      });
+      const remaining = (data as { remaining?: unknown } | null)?.remaining;
+      if (error || typeof remaining !== 'number') throw new Error('ajuste');
+      return remaining;
     },
     provider,
   });

@@ -53,7 +53,7 @@ describe('publicación de las funciones de Supabase (épica 14)', () => {
       'supabase secrets set --project-ref "$SUPABASE_PROJECT_REF" --env-file',
     );
     expect(secretos.run).toContain('umask 077');
-    expect(secretos.run).not.toMatch(/NOVA_PROVIDER/);
+    expect(secretos.run).not.toMatch(/IA_PROVIDER|NOVA_PROVIDER/);
     expect(paso('Publicar la función nova').run).toContain('supabase functions deploy nova');
   });
 

@@ -1,6 +1,15 @@
 // Lógica de la función `nova` (épica 14, historia 14.2), sin Deno ni Supabase: las dependencias llegan
 // inyectadas, así las pruebas corren con Vitest y dependencias falsas. Ni el texto de la conversación ni las
-// claves se escriben en registros ni en la base: solo se cuenta el turno.
+// claves se escriben en registros ni en la base: solo se cuentan las neuronas (`ai_usage`, épica examen de nivel,
+// historia 4). El proveedor y el chat son los del módulo común `_shared/ia.ts`.
+import {
+  NO_USAGE,
+  chat,
+  estimateInput,
+  type AiProvider,
+  type ChatMessage,
+  type Usage,
+} from '../_shared/ia.ts';
 
 /** Topes de la entrada y de la llamada al proveedor. */
 export const MAX_USER_TEXT = 300;
@@ -10,9 +19,6 @@ export const MAX_REPLY_TOKENS = 150;
 export const PROVIDER_TIMEOUT_MS = 15_000;
 /** Cuerpo máximo de la petición, holgado sobre los topes de arriba. */
 export const MAX_BODY_BYTES = 16_384;
-
-/** Modelo por defecto (spike 14.1); `NOVA_MODEL` lo cambia sin publicar código. */
-export const DEFAULT_MODEL = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
 
 /**
  * Temas de las llamadas: el cliente manda el id y el tema viaja al modelo desde aquí, nunca como texto del
@@ -63,24 +69,18 @@ Topic: ${topic}. Learner's estimated level: ${level} (CEFR). Rules:
 - Never ask for or repeat personal data (full name, address, phone, school, passwords).`;
 }
 
-export type ChatMessage = { role: 'system' | 'user' | 'assistant'; content: string };
-
-export type ConsumeResult =
-  { ok: true; remaining: number } | { ok: false; reason: 'user' | 'global' };
-
-/** Llama al modelo y devuelve su texto; falla (o devuelve vacío) si el proveedor no responde bien. */
-export type Provider = (
-  messages: ChatMessage[],
-  options: { maxTokens: number; signal: AbortSignal },
-) => Promise<string>;
+export type HoldResult =
+  { ok: true; holdId: string; remaining: number } | { ok: false; reason: 'user' | 'global' };
 
 export type NovaDeps = {
   /** La persona de la sesión, o `null` sin sesión, con un JWT inválido, con el rol anónimo o anónima. */
   getUser(): Promise<{ id: string } | null>;
-  consume(userId: string): Promise<ConsumeResult>;
-  refund(userId: string): Promise<void>;
+  /** Aparta las neuronas estimadas del turno (`ai_hold`); `remaining` cuenta el aparte entero. */
+  hold(userId: string, estimate: Usage): Promise<HoldResult>;
+  /** Ajusta el aparte a lo real (`ai_settle`) y devuelve los turnos que quedan hoy. */
+  settle(userId: string, holdId: string, usage: Usage): Promise<number>;
   /** `null` si faltan los secretos del proveedor: la función responde 503. */
-  provider: Provider | null;
+  provider: AiProvider | null;
   timeoutMs?: number;
 };
 
@@ -125,36 +125,15 @@ export function buildMessages(input: ValidInput): ChatMessage[] {
   ];
 }
 
-async function callProvider(
-  provider: Provider,
-  messages: ChatMessage[],
-  timeoutMs: number,
-): Promise<string | null> {
-  const controller = new AbortController();
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<null>((resolve) => {
-    timer = setTimeout(() => {
-      controller.abort();
-      resolve(null);
-    }, timeoutMs);
-  });
-  try {
-    const text = await Promise.race([
-      provider(messages, { maxTokens: MAX_REPLY_TOKENS, signal: controller.signal }),
-      timeout,
-    ]);
-    const clean = typeof text === 'string' ? text.trim() : '';
-    return clean.length > 0 ? clean : null;
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
+/** Lo más que puede costar un turno: la entrada estimada y la respuesta entera. */
+export function turnEstimate(messages: ChatMessage[]): Usage {
+  return { inputTokens: estimateInput(messages), outputTokens: MAX_REPLY_TOKENS, audioSeconds: 0 };
 }
 
 /**
- * Un turno de conversación. Orden: sesión (401), entrada (400), proveedor configurado (503), turno (429) y
- * modelo (503 devolviendo el turno). Nada consume un turno salvo una petición válida de una persona real.
+ * Un turno de conversación. Orden: sesión (401), entrada (400), proveedor configurado (503), aparte de neuronas
+ * (429) y modelo (503 ajustando el aparte a 0). Nada se aparta salvo en una petición válida de una persona real.
+ * Con éxito, el aparte se ajusta a lo que cobró el proveedor y `remaining` se calcula después del ajuste.
  */
 export async function handleTurn(body: unknown, deps: NovaDeps): Promise<NovaResponse> {
   const user = await deps.getUser().catch(() => null);
@@ -165,74 +144,27 @@ export async function handleTurn(body: unknown, deps: NovaDeps): Promise<NovaRes
 
   if (!deps.provider) return { status: 503, body: { error: 'unavailable' } };
 
-  let turn: ConsumeResult;
+  const messages = buildMessages(input);
+  let hold: HoldResult;
   try {
-    turn = await deps.consume(user.id);
+    hold = await deps.hold(user.id, turnEstimate(messages));
   } catch {
     return { status: 503, body: { error: 'unavailable' } };
   }
-  if (!turn.ok) return { status: 429, body: { error: 'limit', reason: turn.reason } };
+  if (!hold.ok) return { status: 429, body: { error: 'limit', reason: hold.reason } };
 
-  const text = await callProvider(
-    deps.provider,
-    buildMessages(input),
-    deps.timeoutMs ?? PROVIDER_TIMEOUT_MS,
-  );
-  if (text === null) {
-    await deps.refund(user.id).catch(() => undefined);
+  const reply = await chat(deps.provider, messages, {
+    maxTokens: MAX_REPLY_TOKENS,
+    timeoutMs: deps.timeoutMs ?? PROVIDER_TIMEOUT_MS,
+  });
+  if (!reply.ok) {
+    await deps.settle(user.id, hold.holdId, NO_USAGE).catch(() => undefined);
     return { status: 503, body: { error: 'unavailable' } };
   }
-  return { status: 200, body: { text, remaining: turn.remaining } };
-}
-
-/** Respuesta fija del proveedor falso (`NOVA_PROVIDER=fake`), para pruebas locales y CI. */
-export const FAKE_REPLY = 'That sounds great! Can you tell me more?';
-
-export const fakeProvider: Provider = async () => FAKE_REPLY;
-
-/** Workers AI por su API compatible con OpenAI (spike 14.1). */
-export function workersAiProvider(config: {
-  accountId: string;
-  apiToken: string;
-  model: string;
-  fetch?: typeof fetch;
-}): Provider {
-  const doFetch = config.fetch ?? fetch;
-  const url = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(config.accountId)}/ai/v1/chat/completions`;
-  return async (messages, { maxTokens, signal }) => {
-    const res = await doFetch(url, {
-      method: 'POST',
-      headers: {
-        authorization: `Bearer ${config.apiToken}`,
-        'content-type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: config.model,
-        messages,
-        max_tokens: maxTokens,
-        temperature: 0.7,
-      }),
-      signal,
-    });
-    if (!res.ok) throw new Error(`proveedor ${res.status}`);
-    const data = (await res.json()) as {
-      choices?: { message?: { content?: unknown } }[];
-    };
-    const content = data.choices?.[0]?.message?.content;
-    return typeof content === 'string' ? content : '';
-  };
-}
-
-/** Elige el proveedor con las variables del entorno de la función. */
-export function providerFromEnv(get: (name: string) => string | undefined): Provider | null {
-  // `supabase secrets set` también sube `[edge_runtime.secrets]` de config.toml: en un proyecto alojado el
-  // proveedor falso nunca se usa, aunque `NOVA_PROVIDER=fake` haya llegado a sus secretos.
-  const hosted = /\.supabase\.co\/?$/i.test(get('SUPABASE_URL') ?? '');
-  if (get('NOVA_PROVIDER') === 'fake' && !hosted) return fakeProvider;
-  const accountId = get('CF_ACCOUNT_ID');
-  const apiToken = get('CF_API_TOKEN');
-  if (!accountId || !apiToken) return null;
-  return workersAiProvider({ accountId, apiToken, model: get('NOVA_MODEL') || DEFAULT_MODEL });
+  // Si el ajuste falla, el aparte cuenta entero hasta que acaba su día y `remaining` es el del aparte.
+  const atHold = hold.remaining;
+  const remaining = await deps.settle(user.id, hold.holdId, reply.usage).catch(() => atHold);
+  return { status: 200, body: { text: reply.text, remaining: Math.max(0, remaining) } };
 }
 
 /** CORS para la web (staging, producción, local) y el APK (origen de Capacitor). */
