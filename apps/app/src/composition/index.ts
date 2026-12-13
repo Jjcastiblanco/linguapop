@@ -16,7 +16,11 @@ import type {
   Speech,
 } from '@linguapop/domain';
 import type { ProgressContext } from '@linguapop/domain';
-import { createLocalProgressSink, type LocalProgressSink } from './adapters/local-progress-sink';
+import {
+  createLocalProgressSink,
+  touchesProgressSink,
+  type LocalProgressSink,
+} from './adapters/local-progress-sink';
 import { createLocalStore, type StorageLike, type WebLocalStore } from './adapters/local-store';
 import { createWebInstall, type WebInstall } from './adapters/web-install';
 import { createWebUpdate, type WebUpdate } from './adapters/web-update';
@@ -141,11 +145,20 @@ export function createComposition(overrides: CompositionOverrides = {}): Composi
         });
   const update = overrides.update ?? createWebUpdate();
   const units = course.units.map((u) => ({ id: u.id, lessonIds: u.lessons.map((l) => l.id) }));
+  const progressSink = createLocalProgressSink(store);
+  // Otra pestaña cambió los eventos (por ejemplo cerró sesión y entró con otra cuenta): lo que esta
+  // pestaña tenía leído ya no vale y no debe enviarse a la cuenta nueva. Solo con el `localStorage`
+  // real (una composición por página) y mientras se use: en memoria, la caché es lo único que hay.
+  if (typeof window !== 'undefined' && !overrides.store && overrides.storage === undefined) {
+    window.addEventListener('storage', (e) => {
+      if (!store.usingMemory() && touchesProgressSink(e.key)) progressSink.forget();
+    });
+  }
   return {
     clock: overrides.clock ?? { now: () => Date.now() },
     random: overrides.random ?? { next: () => Math.random() },
     store,
-    progressSink: createLocalProgressSink(store),
+    progressSink,
     content: { load: async () => course },
     course,
     pairs: overrides.pairs ?? seedPairs,

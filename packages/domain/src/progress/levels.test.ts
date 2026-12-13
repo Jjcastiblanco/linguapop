@@ -24,13 +24,25 @@ describe('niveles abiertos', () => {
     expect(previousLevel(s, 'A1')).toBeNull();
   });
 
-  it('TU NIVEL sigue al más alto aprobado aunque falten intermedios', () => {
+  it('los niveles por debajo del más alto aprobado quedan alcanzados (FR-45)', () => {
     const s = st('B1');
     expect(currentLevel(s)).toBe('B2');
-    expect(downloadLevels(s)).toEqual(['B1', 'B2']);
-    expect(levelView(s, 'A2')).toBe('locked');
+    expect(downloadLevels(s)).toEqual(['A1', 'A2', 'B1', 'B2']);
+    expect(levelView(s, 'A1')).toBe('reached');
+    expect(levelView(s, 'A2')).toBe('reached');
+    expect(levelView(s, 'C1')).toBe('locked');
     expect(previousLevel(s, 'B2')).toBe('B1');
-    expect(previousLevel(s, 'B1')).toBeNull();
+    expect(previousLevel(s, 'B1')).toBe('A2');
+    expect(previousLevel(s, 'A1')).toBeNull();
+  });
+
+  it('con solo C2 aprobado, todos los mundos se abren y se bajan', () => {
+    const s = st('C2');
+    expect(currentLevel(s)).toBe('C2');
+    expect(downloadLevels(s)).toEqual(['A1', 'A2', 'B1', 'B2', 'C1', 'C2']);
+    expect(levelView(s, 'A1')).toBe('reached');
+    expect(levelView(s, 'C1')).toBe('reached');
+    expect(previousLevel(s, 'C2')).toBe('C1');
   });
 
   it('con C2 aprobado, TU NIVEL sigue siendo C2', () => {
