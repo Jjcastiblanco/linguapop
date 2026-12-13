@@ -1,8 +1,18 @@
-// Función `examen` (épica examen de nivel, historia 2; AD-38): estado, empezar, responder y enviar el examen de
-// nivel. Exige una persona con sesión (la clave anónima sola recibe 401) y llama a las funciones SQL `exam_*`
-// con `service_role`. Nunca escribe preguntas, respuestas ni claves en los registros.
+// Función `examen` (épica examen de nivel, historias 2 y 5; AD-38, AD-43): estado, empezar, responder y enviar el
+// examen de nivel, y calibrar (solo publicadores). Exige una persona con sesión (la clave anónima sola recibe 401)
+// y llama a las funciones SQL `exam_*` con `service_role`. La escritura se califica con `EXAM_MODEL` por el módulo
+// común de IA. Nunca escribe preguntas, respuestas, textos ni claves en los registros.
 import { createClient } from 'jsr:@supabase/supabase-js@2';
-import { CORS_HEADERS, FLAG_KEY, MAX_BODY_BYTES, handleExam, type ExamDb } from './core.ts';
+import { modelFromEnv, providerFromEnv, usageJson } from '../_shared/ia.ts';
+import {
+  CORS_HEADERS,
+  FLAG_KEY,
+  MAX_BODY_BYTES,
+  bodyLimit,
+  handleExam,
+  type ExamAi,
+  type ExamDb,
+} from './core.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
@@ -11,6 +21,11 @@ const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
 const service = createClient(SUPABASE_URL, SERVICE_KEY, {
   auth: { persistSession: false, autoRefreshToken: false },
 });
+const env = (name: string) => Deno.env.get(name);
+const ai: ExamAi = {
+  provider: providerFromEnv(env, 'EXAM_MODEL'),
+  model: modelFromEnv(env, 'EXAM_MODEL'),
+};
 
 function json(status: number, body: Record<string, unknown>): Response {
   return new Response(JSON.stringify(body), {
@@ -41,21 +56,38 @@ async function rpc(name: string, args: Record<string, unknown>): Promise<Record<
   return data && typeof data === 'object' ? (data as Record<string, unknown>) : {};
 }
 
+/** Llama a una función SQL que devuelve un booleano. */
+async function rpcBool(name: string, args: Record<string, unknown>): Promise<boolean> {
+  const { data, error } = await service.rpc(name, args);
+  if (error) throw new Error(name);
+  return data === true;
+}
+
 const db: ExamDb = {
-  flagEnabled: async (userId) => {
-    const { data, error } = await service.rpc('feature_enabled_for', {
-      p_key: FLAG_KEY,
-      p_user_id: userId,
-    });
-    if (error) throw new Error('feature_enabled_for');
-    return data === true;
-  },
-  status: (userId) => rpc('exam_status', { p_user: userId, p_mode: 'examen' }),
-  start: (userId) => rpc('exam_start', { p_user: userId, p_mode: 'examen' }),
+  flagEnabled: (userId) => rpcBool('feature_enabled_for', { p_key: FLAG_KEY, p_user_id: userId }),
+  status: (userId, grader) =>
+    rpc('exam_status', { p_user: userId, p_mode: 'examen', p_grader: grader }),
+  start: (userId, grader) =>
+    rpc('exam_start', { p_user: userId, p_mode: 'examen', p_grader: grader }),
   answer: (userId, attemptId, slot, choice) =>
     rpc('exam_answer', { p_user: userId, p_attempt: attemptId, p_slot: slot, p_choice: choice }),
+  answerText: (userId, attemptId, slot, text) =>
+    rpc('exam_answer_text', { p_user: userId, p_attempt: attemptId, p_slot: slot, p_text: text }),
   submit: (userId, attemptId) => rpc('exam_submit', { p_user: userId, p_attempt: attemptId }),
   claim: (attemptId) => rpc('exam_claim', { p_attempt: attemptId }),
+  gradeAnswer: (attemptId, slot, score, detail, usage, lease) =>
+    rpc('exam_grade_answer', {
+      p_attempt: attemptId,
+      p_slot: slot,
+      p_score: score,
+      p_detail: detail,
+      p_usage: usage,
+      p_lease: lease,
+    }),
+  release: (attemptId, lease) => rpc('exam_release', { p_attempt: attemptId, p_lease: lease }),
+  markPendingAi: (attemptId, lease, usage) =>
+    rpc('exam_mark_pending_ai', { p_attempt: attemptId, p_lease: lease, p_usage: usage }),
+  aiRoom: (attemptId) => rpcBool('exam_ai_room', { p_attempt: attemptId }),
   finalize: (attemptId, scores, passed, lease) =>
     rpc('exam_finalize', {
       p_attempt: attemptId,
@@ -63,22 +95,62 @@ const db: ExamDb = {
       p_passed: passed,
       p_lease: lease,
     }),
+  isPublisher: (userId) => rpcBool('exam_is_publisher', { p_user: userId }),
+  aiTasks: async (level, skill) => {
+    const { data, error } = await service.rpc('exam_ai_tasks', { p_level: level, p_skill: skill });
+    if (error) throw new Error('exam_ai_tasks');
+    return Array.isArray(data) ? (data as Record<string, unknown>[]) : [];
+  },
+  calibrationRecord: (r) =>
+    rpc('exam_calibration_record', {
+      p_user: r.userId,
+      p_run: r.run,
+      p_level: r.level,
+      p_skill: r.skill,
+      p_model: r.model,
+      p_version: r.version,
+      p_slot: r.slot,
+      p_item_key: r.itemKey,
+      p_answer: r.answer,
+      p_marks: r.marks,
+      p_reference: r.reference,
+      p_ai_score: r.aiScore,
+      p_detail: r.detail,
+    }),
+  calibrationClose: (userId, run) => rpc('exam_calibration_close', { p_user: userId, p_run: run }),
+  aiHold: async (userId, estimate) => {
+    const r = await rpc('ai_hold', {
+      p_user: userId,
+      p_use: 'calibrar',
+      p_estimate: usageJson(estimate),
+    });
+    return r.ok === true && typeof r.hold_id === 'string'
+      ? { ok: true, holdId: r.hold_id }
+      : { ok: false };
+  },
+  aiSettle: async (userId, holdId, usage) => {
+    await rpc('ai_settle', { p_user: userId, p_hold: holdId, p_usage: usageJson(usage) });
+  },
 };
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS_HEADERS });
   if (req.method !== 'POST') return json(405, { error: 'method' });
 
+  // Se lee hasta el límite mayor y luego se aplica el de la operación (`bodyLimit`): 4 KB para responder, 8 KB
+  // para calibrar, 2 KB para lo demás.
   let body: unknown = null;
   const raw = await req.text().catch(() => '');
-  if (raw.length <= MAX_BODY_BYTES) {
+  const bytes = new TextEncoder().encode(raw).length;
+  if (bytes <= MAX_BODY_BYTES) {
     try {
       body = JSON.parse(raw);
     } catch {
       body = null;
     }
+    if (bytes > bodyLimit(body)) body = null;
   }
 
-  const result = await handleExam(body, { getUser: () => userFrom(req), db });
+  const result = await handleExam(body, { getUser: () => userFrom(req), db, ai });
   return json(result.status, result.body);
 });

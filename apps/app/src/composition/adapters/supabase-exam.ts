@@ -28,6 +28,7 @@ export const unavailableExam: ExamRemote = {
   status: () => Promise.reject(new ExamError('unavailable')),
   start: () => Promise.reject(new ExamError('unavailable')),
   answer: () => Promise.reject(new ExamError('unavailable')),
+  answerText: () => Promise.reject(new ExamError('unavailable')),
   submit: () => Promise.reject(new ExamError('unavailable')),
 };
 
@@ -49,7 +50,12 @@ export async function failureFrom(error: InvokeError): Promise<ExamError> {
       reason = 'signed-out';
       break;
     case 403:
-      reason = body.error === 'flag_off' ? 'flag-off' : 'unavailable';
+      reason =
+        body.error === 'flag_off'
+          ? 'flag-off'
+          : body.error === 'forbidden'
+            ? 'forbidden'
+            : 'unavailable';
       break;
     case 409:
       reason =
@@ -103,6 +109,7 @@ function parseQuestion(raw: unknown): ExamQuestion | null {
     question,
     options: q.options.map((o) => str(o) ?? ''),
     answer: int(q.answer),
+    text: str(q.text),
   };
 }
 
@@ -192,6 +199,9 @@ export function createSupabaseExam(client: ExamFunctionsClientLike): ExamRemote 
     start: async () => parseStatus(await call({ op: 'empezar' })),
     async answer(attemptId, slot, choice) {
       await call({ op: 'responder', attempt_id: attemptId, slot, opcion: choice });
+    },
+    async answerText(attemptId, slot, text) {
+      await call({ op: 'responder', attempt_id: attemptId, slot, texto: text });
     },
     submit: async (attemptId) => parseStatus(await call({ op: 'enviar', attempt_id: attemptId })),
   };

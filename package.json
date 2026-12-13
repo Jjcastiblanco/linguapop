@@ -21,7 +21,8 @@
     "audio:generar": "node scripts/generar-audio.mjs",
     "verificar:alta": "node scripts/verificar-alta-segura.mjs",
     "contenido": "node --import ./scripts/lib/registrar.mjs scripts/publicar-contenido.mjs",
-    "examen:cargar": "node scripts/cargar-banco.mjs"
+    "examen:cargar": "node scripts/cargar-banco.mjs",
+    "examen:calibrar": "node --import ./scripts/lib/registrar.mjs scripts/calibrar-examen.mjs"
   },
   "devDependencies": {
     "@breezystack/lamejs": "^1.2.7",

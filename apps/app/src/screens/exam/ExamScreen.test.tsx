@@ -25,6 +25,19 @@ const preguntas = (): ExamQuestion[] =>
     question: `How many apples does Tom have? (${i + 1})`,
     options: ['1', `${i + 2}`, '99', '100'],
     answer: null,
+    text: null,
+  }));
+
+/** Dos tareas de escritura después de la lectura (historia 5). */
+const tareas = (): ExamQuestion[] =>
+  [9, 10].map((slot) => ({
+    slot,
+    skill: 'write',
+    passage: null,
+    question: `Describe your family. (${slot})`,
+    options: [],
+    answer: null,
+    text: null,
   }));
 
 const base: ExamStatus = {
@@ -38,10 +51,20 @@ const base: ExamStatus = {
   sections: [{ skill: 'read', count: 8, minutes: 20 }],
 };
 
-/** Examen en memoria: empezar fija 8 preguntas; enviar aprueba si acierta 6 o más (la opción 1). */
-function examenFingido(inicial: Partial<ExamStatus> | ExamError = {}) {
+/**
+ * Examen en memoria: empezar fija 8 preguntas (y 2 tareas de escritura con `escritura`); enviar aprueba si acierta 6
+ * o más (la opción 1). Un texto con «FALLA» deja el intento pendiente de la IA.
+ */
+function examenFingido(inicial: Partial<ExamStatus> | ExamError = {}, { escritura = false } = {}) {
   let estado: ExamStatus = inicial instanceof ExamError ? base : { ...base, ...inicial };
+  if (escritura) {
+    estado = {
+      ...estado,
+      sections: [...estado.sections, { skill: 'write', count: 2, minutes: 25 }],
+    };
+  }
   const respuestas = new Map<number, number>();
+  const textos = new Map<number, string>();
   const exam: ExamRemote & { [k: string]: unknown } = {
     available: () => true,
     status: vi.fn(async () => {
@@ -53,7 +76,12 @@ function examenFingido(inicial: Partial<ExamStatus> | ExamError = {}) {
         ...estado,
         canStart: false,
         blocked: 'attempt_open',
-        attempt: { id: INTENTO, status: 'abierto', level: 'A1', questions: preguntas() },
+        attempt: {
+          id: INTENTO,
+          status: 'abierto',
+          level: 'A1',
+          questions: escritura ? [...preguntas(), ...tareas()] : preguntas(),
+        },
       };
       return estado;
     }),
@@ -69,7 +97,25 @@ function examenFingido(inicial: Partial<ExamStatus> | ExamError = {}) {
         },
       };
     }),
+    answerText: vi.fn(async (_id: string, slot: number, text: string) => {
+      textos.set(slot, text);
+      estado = {
+        ...estado,
+        attempt: estado.attempt && {
+          ...estado.attempt,
+          questions: estado.attempt.questions.map((q) => (q.slot === slot ? { ...q, text } : q)),
+        },
+      };
+    }),
+    textos,
     submit: vi.fn(async () => {
+      if ([...textos.values()].some((x) => x.includes('FALLA'))) {
+        estado = {
+          ...estado,
+          attempt: estado.attempt && { ...estado.attempt, status: 'pendiente_ia', questions: [] },
+        };
+        return estado;
+      }
       const bien = [...respuestas.values()].filter((c) => c === 1).length;
       const read = Math.round((bien * 100) / 8);
       estado = {
@@ -261,5 +307,152 @@ describe('examen de lectura', () => {
     const { router } = await abrir('/mundo/A1/examen', examenFingido());
     await act(async () => undefined);
     expect(router.state.location.pathname).not.toBe('/mundo/A1/examen');
+  });
+});
+
+describe('examen con escritura (historia 5)', () => {
+  /** Responde las 8 de lectura bien y llega a la primera tarea de escritura. */
+  async function hastaLaEscritura() {
+    for (let i = 0; i < 8; i++) {
+      const radios = within(await screen.findByRole('radiogroup')).getAllByRole('radio');
+      await userEvent.click(radios[1]!);
+      await userEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
+    }
+  }
+
+  it('las reglas cuentan las tareas de escritura', async () => {
+    const { router } = await abrir('/mundo/A1', examenFingido({}, { escritura: true }));
+    const puerta = await screen.findByTestId('exam-gate');
+    await userEvent.click(await within(puerta).findByRole('button', { name: 'Examen de A1' }));
+    const reglas = await screen.findByTestId('exam-rules');
+    expect(reglas.textContent).toContain('Lectura: 8 preguntas');
+    expect(reglas.textContent).toContain('Escritura: 2 tareas');
+    expect(router.state.location.pathname).toBe('/mundo/A1');
+  });
+
+  it('textarea propia: Enter no envía, cuenta palabras y guarda al cambiar de pregunta y antes de enviar', async () => {
+    const exam = examenFingido({}, { escritura: true });
+    await exam.start();
+    await abrir('/mundo/A1/examen', exam);
+    await hastaLaEscritura();
+    expect(screen.getByTestId('exam-progress')).toHaveTextContent(
+      'Sección 2 de 2: Escritura · Tarea 1 de 2',
+    );
+    const caja = screen.getByRole('textbox', { name: 'Tu respuesta' });
+    await userEvent.type(caja, 'My family is big.{Enter}I have two sisters.');
+    expect(caja).toHaveValue('My family is big.\nI have two sisters.');
+    expect(exam.submit).not.toHaveBeenCalled();
+    expect(screen.getByTestId('exam-words')).toHaveTextContent('Palabras: 8');
+    expect(exam.answerText).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
+    expect(exam.answerText).toHaveBeenCalledWith(
+      INTENTO,
+      9,
+      'My family is big.\nI have two sisters.',
+    );
+    expect(screen.getByTestId('exam-progress')).toHaveTextContent('Tarea 2 de 2');
+    await userEvent.type(screen.getByRole('textbox', { name: 'Tu respuesta' }), 'Hi Tom!');
+    await userEvent.click(screen.getByRole('button', { name: 'Enviar' }));
+    expect(exam.answerText).toHaveBeenLastCalledWith(INTENTO, 10, 'Hi Tom!');
+    expect(exam.answerText).toHaveBeenCalledBefore(exam.submit as ReturnType<typeof vi.fn>);
+    expect(await screen.findByTestId('exam-result')).toBeTruthy();
+  });
+
+  it('retoma en la primera tarea sin texto, con el texto ya guardado restaurado', async () => {
+    const exam = examenFingido({}, { escritura: true });
+    await exam.start();
+    for (let slot = 1; slot <= 8; slot++) await exam.answer(INTENTO, slot, 1);
+    await exam.answerText(INTENTO, 9, 'Guardado antes.');
+    await abrir('/mundo/A1/examen', exam);
+    expect(await screen.findByTestId('exam-progress')).toHaveTextContent('Tarea 2 de 2');
+    await userEvent.click(screen.getByRole('button', { name: 'Anterior' }));
+    expect(screen.getByRole('textbox', { name: 'Tu respuesta' })).toHaveValue('Guardado antes.');
+  });
+
+  it('si el texto no se guarda, no envía y lo dice sin borrar lo escrito', async () => {
+    const exam = examenFingido({}, { escritura: true });
+    await exam.start();
+    for (let slot = 1; slot <= 8; slot++) await exam.answer(INTENTO, slot, 1);
+    await exam.answerText(INTENTO, 9, 'Uno.');
+    exam.answerText = vi.fn(async () => {
+      throw new ExamError('network');
+    });
+    await abrir('/mundo/A1/examen', exam);
+    const caja = await screen.findByRole('textbox', { name: 'Tu respuesta' });
+    await userEvent.type(caja, 'Dos.');
+    await userEvent.click(screen.getByRole('button', { name: 'Enviar' }));
+    expect(
+      await screen.findByText('No se pudo enviar el examen. Inténtalo de nuevo.'),
+    ).toBeTruthy();
+    expect(exam.submit).not.toHaveBeenCalled();
+    expect(caja).toHaveValue('Dos.');
+  });
+
+  it('enviar vuelve a guardar una tarea anterior cuyo guardado falló', async () => {
+    const exam = examenFingido({}, { escritura: true });
+    await exam.start();
+    for (let slot = 1; slot <= 8; slot++) await exam.answer(INTENTO, slot, 1);
+    const guardar = exam.answerText;
+    let fallar = true;
+    exam.answerText = vi.fn(async (id: string, slot: number, text: string) => {
+      if (fallar) throw new ExamError('network');
+      return guardar(id, slot, text);
+    });
+    await abrir('/mundo/A1/examen', exam);
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Tu respuesta' }), 'Uno.');
+    await userEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
+    expect(
+      await screen.findByText('No se pudo guardar tu respuesta. Inténtalo de nuevo.'),
+    ).toBeTruthy();
+    fallar = false;
+    await userEvent.type(screen.getByRole('textbox', { name: 'Tu respuesta' }), 'Dos.');
+    await userEvent.click(screen.getByRole('button', { name: 'Enviar' }));
+    expect(await screen.findByTestId('exam-result')).toBeTruthy();
+    expect(exam.answerText).toHaveBeenCalledWith(INTENTO, 9, 'Uno.');
+    expect(exam.answerText).toHaveBeenCalledWith(INTENTO, 10, 'Dos.');
+  });
+
+  it('salir con ✕ guarda antes el texto de la tarea en pantalla', async () => {
+    const exam = examenFingido({}, { escritura: true });
+    await exam.start();
+    for (let slot = 1; slot <= 8; slot++) await exam.answer(INTENTO, slot, 1);
+    const { router } = await abrir('/mundo/A1/examen', exam);
+    await userEvent.type(
+      await screen.findByRole('textbox', { name: 'Tu respuesta' }),
+      'Sin terminar.',
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Salir del examen' }));
+    expect(exam.answerText).toHaveBeenCalledWith(INTENTO, 9, 'Sin terminar.');
+    await act(async () => undefined);
+    expect(router.state.location.pathname).not.toBe('/mundo/A1/examen');
+  });
+
+  it('con la IA caída: «Estamos calificando tu escritura» y vuelve al mapa', async () => {
+    const exam = examenFingido({}, { escritura: true });
+    await exam.start();
+    for (let slot = 1; slot <= 8; slot++) await exam.answer(INTENTO, slot, 1);
+    await exam.answerText(INTENTO, 9, 'Uno.');
+    const { router } = await abrir('/mundo/A1/examen', exam);
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Tu respuesta' }), 'FALLA');
+    await userEvent.click(screen.getByRole('button', { name: 'Enviar' }));
+    const aviso = await screen.findByTestId('exam-pending');
+    expect(aviso).toHaveTextContent('Estamos calificando tu escritura. Te avisamos al terminar.');
+    await userEvent.click(screen.getByRole('button', { name: 'Volver al mapa' }));
+    expect(router.state.location.pathname).toBe('/aprender');
+  });
+
+  it('la puerta se ve con un intento pendiente aunque el nivel no se pueda empezar', async () => {
+    await abrir(
+      '/mundo/A1',
+      examenFingido({
+        canStart: false,
+        blocked: 'not_eligible',
+        detail: 'not_calibrated',
+        attempt: { id: INTENTO, status: 'pendiente_ia', level: 'A1', questions: [] },
+      }),
+    );
+    const puerta = await screen.findByTestId('exam-gate');
+    expect(await within(puerta).findByText('Estamos calificando tu escritura.')).toBeTruthy();
+    expect(within(puerta).getByRole('button', { name: 'Examen de A1' })).toBeEnabled();
   });
 });

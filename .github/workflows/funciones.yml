@@ -70,8 +70,11 @@ jobs:
       - run: pnpm install --frozen-lockfile
         if: steps.credenciales.outputs.listas == 'true'
 
-      # Los secretos van por un archivo temporal, no por la línea de órdenes. `NOVA_MODEL` es opcional (sin él, el
-      # modelo por defecto del spike); `IA_PROVIDER` nunca se fija fuera del entorno local.
+      # Los secretos van por un archivo temporal, no por la línea de órdenes. `NOVA_MODEL` y `EXAM_MODEL` son
+      # opcionales (sin ellos, el modelo por defecto del spike); `IA_PROVIDER` nunca se fija fuera del entorno local.
+      # Cambiar `EXAM_MODEL` deja la escritura del examen sin calibrar hasta que Jhon la calibre con ese modelo
+      # (`pnpm examen:calibrar`), y los intentos empezados con el modelo anterior quedan `pendiente_ia` hasta que
+      # vuelva.
       - name: Fijar los secretos del proveedor
         if: steps.credenciales.outputs.listas == 'true' && steps.credenciales.outputs.proveedor == 'true'
         env:
@@ -80,6 +83,7 @@ jobs:
           CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
           CF_ACCOUNT_ID: ${{ vars.CF_ACCOUNT_ID }}
           NOVA_MODEL: ${{ vars.NOVA_MODEL }}
+          EXAM_MODEL: ${{ vars.EXAM_MODEL }}
         run: |
           archivo="$RUNNER_TEMP/secretos-nova.env"
           trap 'rm -f "$archivo"' EXIT
@@ -88,6 +92,7 @@ jobs:
             printf 'CF_ACCOUNT_ID=%s\n' "$CF_ACCOUNT_ID"
             printf 'CF_API_TOKEN=%s\n' "$CF_API_TOKEN"
             if [ -n "$NOVA_MODEL" ]; then printf 'NOVA_MODEL=%s\n' "$NOVA_MODEL"; fi
+            if [ -n "$EXAM_MODEL" ]; then printf 'EXAM_MODEL=%s\n' "$EXAM_MODEL"; fi
           } > "$archivo"
           pnpm supabase secrets set --project-ref "$SUPABASE_PROJECT_REF" --env-file "$archivo"
 
@@ -100,8 +105,10 @@ jobs:
           SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
         run: pnpm supabase functions deploy nova --project-ref "$SUPABASE_PROJECT_REF" --use-api
 
-      # El examen de nivel no usa el proveedor. Necesita las funciones `exam_*` de la migración 20261214: si se
-      # publica antes de que `migraciones.yml` la aplique, responde 503 hasta entonces (no guarda nada a medias).
+      # El examen de nivel califica la escritura con el proveedor (`EXAM_MODEL`, historia 5 del examen). Necesita las
+      # funciones `exam_*` de la migración 20261216, que borra firmas que usa la función anterior: en cada entorno va
+      # primero la migración y luego la función; entre las dos puede responder 503 un rato (no guarda nada a
+      # medias). En producción, a mano y en ese orden.
       - name: Publicar la función examen
         if: steps.credenciales.outputs.listas == 'true'
         env:

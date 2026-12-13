@@ -18,8 +18,9 @@ export const skillName = (skill: string) => t(`exam.skill.${skill}` as TextKey);
 
 /**
  * Puerta dorada del examen (EXPERIENCE, «Puerta del examen») al final del camino del mundo de TU NIVEL. Se arma
- * solo con `estado` del servidor (AD-38): sin interruptor, sin sesión, con C2 aprobado o sin banco no se muestra.
- * Tocarla abre las reglas (solo lectura) y «Empezar»; con un intento abierto entra directo a él.
+ * solo con `estado` del servidor (AD-38): sin interruptor, sin sesión, con C2 aprobado, sin banco o sin calibrar
+ * no se muestra, salvo que haya un intento. Tocarla abre las reglas (solo lectura) y «Empezar»; con un intento
+ * abierto (o pendiente de calificar) entra directo a él.
  */
 export function ExamGate({ level }: { level: Level }) {
   const { composition } = useServices();
@@ -104,9 +105,17 @@ export function ExamGate({ level }: { level: Level }) {
   }
 
   const { status } = state;
-  // El servidor manda: si su TU NIVEL es otro (por ejemplo, el aprobado aún no llegó a la app), no hay puerta aquí.
-  if (status.level !== level || status.blocked === 'not_eligible') return null;
   const open = status.attempt !== null;
+  // Con un intento (abierto o pendiente de calificar) la puerta se ve en el mundo de su nivel, aunque el nivel ya no
+  // se pueda empezar. Sin intento manda el servidor: si su TU NIVEL es otro (por ejemplo, el aprobado aún no llegó
+  // a la app), o no puede presentar (C2, sin banco, sin calibrar), no hay puerta aquí.
+  if (
+    open
+      ? status.attempt!.level !== level
+      : status.level !== level || status.blocked === 'not_eligible'
+  )
+    return null;
+  const grading = status.attempt?.status === 'pendiente_ia';
 
   return (
     <section className={styles.gateBox} data-testid="exam-gate" aria-label={title}>
@@ -119,14 +128,18 @@ export function ExamGate({ level }: { level: Level }) {
         {title}
       </button>
       <p className={styles.gateNote}>
-        {status.blocked === 'attempt_used' ? t('exam.gate.used') : t('exam.gate.hint')}
+        {grading
+          ? t('exam.gate.grading')
+          : status.blocked === 'attempt_used'
+            ? t('exam.gate.used')
+            : t('exam.gate.hint')}
       </p>
       {rules && (
         <Modal title={t('exam.rules.title', { level })} onClose={() => setRules(false)}>
           <ul className={styles.rules} data-testid="exam-rules">
             {status.sections.map((s) => (
               <li key={s.skill}>
-                {t('exam.rules.section', {
+                {t(s.skill === 'write' ? 'exam.rules.task' : 'exam.rules.section', {
                   skill: skillName(s.skill),
                   count: s.count,
                 })}

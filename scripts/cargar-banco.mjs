@@ -3,7 +3,8 @@
 //   pnpm examen:cargar --archivo <ruta>
 //
 // El archivo es { "items": [{ id, version, level, skill, kind, passage?, question, options: [{ id, text }],
-// answer }] } y debe estar fuera del repositorio; el banco de juguete del repositorio
+// answer }] } (las tareas de escritura, `skill: "write"`, van sin `options` ni `answer`) y debe estar fuera del
+// repositorio; el banco de juguete del repositorio
 // (scripts/fixtures/banco-juguete.json) solo se carga en la base local. La base solo inserta versiones nuevas y,
 // en la misma transacción, revierte todo si examen y simulacro se cruzan o si a un nivel le faltan preguntas
 // (al menos 3 veces lo que pide un intento).

@@ -186,12 +186,17 @@ select is(public.ai_budget_status((now() at time zone 'utc')::date - 1) ->> 'tot
 insert into public.feature_flag_accounts (key, user_id) values ('curriculo_nuevo', '00000000-0000-4000-8000-00000000000c');
 with i as (
   insert into public.exam_items (item_key, version, level, skill, kind, prompt, options)
-  values
-    ('t-read-1', 1, 'A1', 'read', 'examen', '{"question": "¿?"}', '[{"id": "a", "text": "a"}, {"id": "b", "text": "b"}]'),
-    ('t-write-1', 1, 'A1', 'write', 'examen', '{"question": "Write"}', '[{"id": "a", "text": "a"}, {"id": "b", "text": "b"}]')
+  values ('t-read-1', 1, 'A1', 'read', 'examen', '{"question": "¿?"}', '[{"id": "a", "text": "a"}, {"id": "b", "text": "b"}]')
   returning id
 )
 insert into public.exam_item_keys (item_id, correct_option) select id, 'a' from i;
+insert into public.exam_items (item_key, version, level, skill, kind, prompt)
+values ('t-write-1', 1, 'A1', 'write', 'examen', '{"question": "Write"}');
+-- Escritura A1 calibrada con el modelo «m» y la versión «v» (historia 5): 10 de 10 en banda.
+insert into public.exam_calibration (run_id, level, skill, model, prompt_version, slot, item_key, answer, marks,
+  reference_score, ai_score, closed_at)
+select '00000000-0000-4000-8000-0000000000f1', 'A1', 'write', 'm', 'v', n, 't-write-1', 'texto', 's t n s s', 85, 80, now()
+from generate_series(1, 10) n;
 delete from public.ai_usage where user_id = '00000000-0000-4000-8000-00000000000c';
 
 -- Solo lectura: no aparta.
@@ -205,7 +210,7 @@ delete from public.exam_attempts where id = current_setting('test.x1')::uuid;
 
 -- Con escritura y la reserva agotada: quota, sin guardar nada.
 update public.exam_settings set write_count = 1, ai_reserve = pg_temp.fondo(true) + 249;
-select is(public.exam_start('00000000-0000-4000-8000-00000000000c'), '{"error": "quota"}'::jsonb,
+select is(public.exam_start('00000000-0000-4000-8000-00000000000c', 'examen', '{"write": {"model": "m", "version": "v"}}'), '{"error": "quota"}'::jsonb,
   'reserva agotada: quota');
 select is((select count(*)::integer from public.exam_attempts where user_id = '00000000-0000-4000-8000-00000000000c'), 0,
   'sin intento');
@@ -214,16 +219,19 @@ select is((select count(*)::integer from public.ai_usage where user_id = '000000
 
 -- Con cupo: aparta 250 y lo liga al intento.
 update public.exam_settings set ai_reserve = 4000;
-select set_config('test.x2', public.exam_start('00000000-0000-4000-8000-00000000000c') ->> 'attempt_id', true);
+select set_config('test.x2', public.exam_start('00000000-0000-4000-8000-00000000000c', 'examen',
+  '{"write": {"model": "m", "version": "v"}}') ->> 'attempt_id', true);
 select is((select u.held || '/' || u.use from public.exam_attempts a join public.ai_usage u on u.id = a.ai_hold_id
     where a.id = current_setting('test.x2')::uuid), '250/examen', 'aparta 250 de la reserva ligados al intento');
 
 -- Al finalizar libera lo no usado.
-select public.ai_charge((select ai_hold_id from public.exam_attempts where id = current_setting('test.x2')::uuid),
-  '{"input_tokens": 1000, "output_tokens": 200}');
 select public.exam_submit('00000000-0000-4000-8000-00000000000c', current_setting('test.x2')::uuid);
+select set_config('test.lx2', public.exam_claim(current_setting('test.x2')::uuid) ->> 'lease', true);
+-- La escritura se califica y se cobra al aparte del intento.
+select public.exam_grade_answer(current_setting('test.x2')::uuid, 2, 0, '{}', '{"input_tokens": 1000, "output_tokens": 200}',
+  current_setting('test.lx2')::uuid);
 select is(public.exam_finalize(current_setting('test.x2')::uuid, '{"read": 0, "write": 0, "listen": null, "speak": null, "total": 0}',
-    false, (public.exam_claim(current_setting('test.x2')::uuid) ->> 'lease')::uuid) ->> 'ok', 'true', 'finaliza');
+    false, current_setting('test.lx2')::uuid) ->> 'ok', 'true', 'finaliza');
 select is((select u.used || '/' || (u.settled_at is not null) from public.exam_attempts a
     join public.ai_usage u on u.id = a.ai_hold_id where a.id = current_setting('test.x2')::uuid),
   '68/true', 'el aparte queda en sus cargos (68) y libera el resto');

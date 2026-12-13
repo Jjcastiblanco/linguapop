@@ -7,6 +7,8 @@ select plan(73);
 delete from public.exam_attempts;
 delete from public.exam_item_keys;
 delete from public.exam_items;
+-- Esta prueba es la del tracer de lectura: sin escritura (la prueba escritura-con-ia la cubre).
+update public.exam_settings set write_count = 0;
 
 insert into auth.users (id, instance_id, aud, role, email)
 values
@@ -56,8 +58,8 @@ select is((select count(*)::integer from pg_proc p join pg_namespace n on n.oid 
       and p.proname <> 'exam_load_bank' and not has_function_privilege('service_role', p.oid, 'execute')),
   0, 'service_role ejecuta las demás');
 select is((select count(*)::integer from pg_class c join pg_namespace n on n.oid = c.relnamespace
-    where n.nspname = 'public' and c.relkind = 'r' and c.relname like 'exam\_%' and c.relrowsecurity), 5,
-  'las cinco tablas del examen tienen RLS');
+    where n.nspname = 'public' and c.relkind = 'r' and c.relname like 'exam\_%' and c.relrowsecurity), 6,
+  'las seis tablas del examen (con exam_calibration) tienen RLS');
 select is((select count(*)::integer from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind = 'r' and c.relname like 'exam\_%'
       and (has_table_privilege('anon', c.oid, 'select') or has_table_privilege('authenticated', c.oid, 'select')
@@ -116,7 +118,7 @@ select is((select settings -> 'read' ->> 'count' from public.exam_attempts where
   '8', 'copia los ajustes al empezar');
 select is(public.exam_start('00000000-0000-4000-8000-00000000000a'), '{"error": "attempt_open"}'::jsonb,
   'un segundo empezar da attempt_open');
-select ok(pg_get_functiondef('public.exam_start(uuid, text)'::regprocedure)
+select ok(pg_get_functiondef('public.exam_start(uuid, text, jsonb)'::regprocedure)
     ~ 'pg_advisory_xact_lock\(hashtextextended\(p_user::text, 0\)\)',
   'empezar toma el candado de la persona');
 select throws_ok($$ insert into public.exam_attempts (user_id, mode, level, settings, day, data_epoch)
