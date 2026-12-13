@@ -2,6 +2,7 @@ import { Navigate, Outlet, type RouteObject } from 'react-router';
 import { LearnScreen } from './screens/learn/LearnScreen';
 import { WorldScreen } from './screens/learn/WorldScreen';
 import { WorldLessonScreen } from './screens/lesson/WorldLessonScreen';
+import { ExamScreen } from './screens/exam/ExamScreen';
 import { CallScreen } from './screens/call/CallScreen';
 import { LeaguesScreen } from './screens/leagues/LeaguesScreen';
 import { ProfileScreen } from './screens/profile/ProfileScreen';
@@ -38,6 +39,7 @@ const screens: RouteObject[] = [
   { path: '/practicar/sesion', element: <PracticeSessionScreen /> },
   { path: '/leccion/:unitId/:lessonId', element: <LessonScreen /> },
   { path: '/mundo/:level/leccion/:unitId/:lessonId', element: <WorldLessonScreen /> },
+  { path: '/mundo/:level/examen', element: <ExamScreen /> },
   { path: '/llamada', element: <CallScreen /> },
   { path: '/privacidad', element: <LegalScreen doc="privacy" /> },
   { path: '/terminos', element: <LegalScreen doc="terms" /> },

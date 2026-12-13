@@ -97,3 +97,12 @@ jobs:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
         run: pnpm supabase functions deploy nova --project-ref "$SUPABASE_PROJECT_REF" --use-api
+
+      # El examen de nivel no usa el proveedor. Necesita las funciones `exam_*` de la migración 20261214: si se
+      # publica antes de que `migraciones.yml` la aplique, responde 503 hasta entonces (no guarda nada a medias).
+      - name: Publicar la función examen
+        if: steps.credenciales.outputs.listas == 'true'
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+        run: pnpm supabase functions deploy examen --project-ref "$SUPABASE_PROJECT_REF" --use-api

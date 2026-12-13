@@ -1,0 +1,196 @@
+/* Puerta y pantalla del examen de nivel (DESIGN.md `exam-gate`; EXPERIENCE: sereno, sin emojis ni vidas). */
+
+.gateBox {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin: 24px 0 8px;
+  text-align: center;
+}
+
+/* Dorado claro: el texto va en tinta para llegar a 4,5:1. */
+.gate {
+  min-height: 52px;
+  padding: 12px 28px;
+  border-radius: 9999px;
+  background: var(--gold);
+  box-shadow: 0 5px 0 var(--gold-d);
+  color: #2b2140;
+  font-size: 17px;
+  font-weight: 900;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+}
+
+.gate:disabled {
+  background: var(--locked);
+  box-shadow: 0 5px 0 var(--locked-d);
+  cursor: default;
+}
+
+.gateNote {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.rules {
+  margin: 0 0 16px;
+  padding-left: 20px;
+  display: grid;
+  gap: 8px;
+  font-weight: 700;
+}
+
+.primary,
+.ghost {
+  width: 100%;
+  min-height: 44px;
+  padding: 12px;
+  border-radius: 16px;
+  font-weight: 900;
+  font-size: 16px;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+}
+
+.primary {
+  background: var(--brand);
+  box-shadow: 0 5px 0 var(--brand-d);
+  color: #fff;
+}
+
+.primary:disabled {
+  opacity: 0.6;
+}
+
+.ghost {
+  margin-top: 10px;
+  background: transparent;
+  border: 2px solid var(--line);
+  color: var(--ink);
+}
+
+.ghost:disabled {
+  opacity: 0.5;
+}
+
+.error {
+  margin: 0;
+  color: var(--bad);
+  font-weight: 800;
+}
+
+.screen {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  max-width: 520px;
+  margin: 0 auto;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  padding: 14px;
+  padding-top: calc(14px + env(safe-area-inset-top));
+}
+
+.close {
+  min-width: 44px;
+  min-height: 44px;
+  background: none;
+  font-size: 24px;
+  color: var(--muted);
+  font-weight: 900;
+}
+
+.body {
+  flex: 1;
+  overflow: auto;
+  padding: 6px 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.center {
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.progress {
+  margin: 0;
+  color: var(--muted);
+  font-weight: 800;
+  font-size: 14px;
+}
+
+.passage {
+  margin: 0;
+  padding: 16px;
+  background: var(--card);
+  border: 2px solid var(--line);
+  border-radius: 16px;
+  font-size: 17px;
+  line-height: 1.5;
+}
+
+.question {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 900;
+}
+
+.choices {
+  display: grid;
+  gap: 10px;
+}
+
+.choice {
+  min-height: 52px;
+  padding: 12px 16px;
+  text-align: left;
+  background: var(--card);
+  color: var(--ink);
+  border: 2px solid var(--line);
+  border-radius: 16px;
+  box-shadow: 0 4px 0 var(--line);
+  font-weight: 800;
+  font-size: 17px;
+}
+
+.chosen {
+  border-color: var(--blue);
+  box-shadow: 0 4px 0 var(--blue-d);
+}
+
+.nav {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  align-items: end;
+  margin-top: auto;
+}
+
+.nav .ghost {
+  margin-top: 0;
+}
+
+.notice {
+  margin: 0;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.verdict {
+  margin: 0;
+  font-size: 34px;
+  font-weight: 900;
+}

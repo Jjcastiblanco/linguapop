@@ -456,6 +456,9 @@ export function applyEvent(
       return onLegacyImported(state, event);
     case 'server.level_passed@1':
       return onLevelPassed(state, event);
+    case 'server.exam_attempt@1':
+      // Se guarda para el historial, pero aún no se pliega (historia 9 del examen).
+      return state;
   }
 }
 

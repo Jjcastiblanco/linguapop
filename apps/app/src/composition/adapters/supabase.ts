@@ -4,6 +4,7 @@ import type {
   ClientVersionRemote,
   ContentRemote,
   DialogueAgent,
+  ExamRemote,
   FeatureFlags,
   LeagueRemote,
   LevelPackRemote,
@@ -32,6 +33,7 @@ import {
   unavailableDialogueAgent,
   type FunctionsClientLike,
 } from './supabase-dialogue-agent';
+import { createSupabaseExam, unavailableExam, type ExamFunctionsClientLike } from './supabase-exam';
 import {
   createSupabaseFeatureFlags,
   unavailableFeatureFlags,
@@ -72,6 +74,7 @@ export function createSupabaseServices(
   featureFlags: FeatureFlags;
   clientVersion: ClientVersionRemote;
   levelPackRemote: LevelPackRemote;
+  exam: ExamRemote;
 } {
   if (!url || !anonKey) {
     return {
@@ -83,6 +86,7 @@ export function createSupabaseServices(
       featureFlags: unavailableFeatureFlags,
       clientVersion: unavailableClientVersion,
       levelPackRemote: unavailableLevelPackRemote,
+      exam: unavailableExam,
     };
   }
   const googleOption: GoogleOption | undefined = nativeGoogle
@@ -112,5 +116,6 @@ export function createSupabaseServices(
     featureFlags: createSupabaseFeatureFlags(client as unknown as FeatureFlagsClientLike),
     clientVersion: createSupabaseClientVersion(client as unknown as ClientVersionClientLike),
     levelPackRemote: createSupabaseLevelPackRemote(client as unknown as LevelPackClientLike),
+    exam: createSupabaseExam(client as unknown as ExamFunctionsClientLike),
   };
 }

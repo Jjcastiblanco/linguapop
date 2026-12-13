@@ -12,6 +12,16 @@ export type { ContentSource } from './content-source';
 export type { DialogueAgent, DialogueFailure, DialogueMessage } from './dialogue-agent';
 export { DialogueAgentError } from './dialogue-agent';
 export type { ClientVersionRemote } from './client-version';
+export type {
+  ExamAttemptStatus,
+  ExamFailure,
+  ExamQuestion,
+  ExamRemote,
+  ExamScores,
+  ExamSkill,
+  ExamStatus,
+} from './exam-remote';
+export { ExamError } from './exam-remote';
 export type { FeatureFlags } from './feature-flags';
 export type { LeagueRemote, LeagueStanding } from './league-remote';
 export type { LevelPackRemote, LevelPackSnapshot, PackLevel } from './level-pack-remote';

@@ -287,17 +287,21 @@ export async function eraseProgress(c: Composition, progress: ProgressStore): Pr
   return result;
 }
 
+/** Sincronización en marcha: `requestSync` pide una pasada ya (por ejemplo, al volver del examen). */
+export type ProgressSyncHandle = { stop: () => void; requestSync: () => void };
+
 /**
  * Mantiene el progreso sincronizado mientras haya cuenta: al abrir sesión, al volver la red o la
- * pestaña, y poco después de cada cambio local. Una sola pasada a la vez; si algo cambia mientras
- * corre, se hace otra al terminar. Con `gate`, no sincroniza mientras no deje y sincroniza en cuanto
- * deja (se supo la mínima o se bajó). Devuelve cómo detenerlo.
+ * pestaña, poco después de cada cambio local y cuando se pide con `requestSync`. Una sola pasada a la
+ * vez; si algo cambia mientras corre, se hace otra al terminar. Con `gate`, no sincroniza mientras no
+ * deje y sincroniza en cuanto deja (se supo la mínima o se bajó). Devuelve cómo detenerlo y cómo pedir
+ * una pasada.
  */
 export function startProgressSync(
   c: Composition,
   progress: ProgressStore,
   gate?: SyncGate,
-): () => void {
+): ProgressSyncHandle {
   let running = false;
   let again = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -354,8 +358,11 @@ export function startProgressSync(
       document.removeEventListener('visibilitychange', onVisible);
     });
   }
-  return () => {
-    clearTimeout(timer);
-    stops.forEach((stop) => stop());
+  return {
+    stop: () => {
+      clearTimeout(timer);
+      stops.forEach((stop) => stop());
+    },
+    requestSync: () => schedule(0),
   };
 }

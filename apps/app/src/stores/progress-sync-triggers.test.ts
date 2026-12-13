@@ -52,12 +52,12 @@ async function arrancar(
   });
   const progress = createProgressStore(c);
   await progress.getState().load();
-  const stop = startProgressSync(c, progress, gate);
+  const { stop, requestSync } = startProgressSync(c, progress, gate);
   // Se descarta la pasada inicial que provoca la carga del progreso.
   await vi.advanceTimersByTimeAsync(5000);
   pulls.n = 0;
   pulls.pushes = 0;
-  return { pulls, stop, progress };
+  return { pulls, stop, requestSync, progress };
 }
 
 const visibilidad = (estado: 'visible' | 'hidden') =>
@@ -70,6 +70,14 @@ describe('cuándo sincroniza una pestaña abierta', () => {
   });
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it('cuando se pide con requestSync (al volver del examen)', async () => {
+    const { pulls, stop, requestSync } = await arrancar();
+    requestSync();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(pulls.n).toBe(1);
+    stop();
   });
 
   it('al recuperar el foco de la ventana (cambio de ventana, sin ocultar la pestaña)', async () => {

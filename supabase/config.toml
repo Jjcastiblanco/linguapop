@@ -425,3 +425,10 @@ enabled = true
 enabled = true
 verify_jwt = false
 entrypoint = "./functions/nova/index.ts"
+
+# Examen de nivel (épica examen de nivel). Como `nova`: la función valida la sesión ella misma y responde 401 con
+# la clave anónima sola; sin la verificación del gateway responde también el preflight de CORS.
+[functions.examen]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/examen/index.ts"

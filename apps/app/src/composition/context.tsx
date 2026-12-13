@@ -59,6 +59,8 @@ export type AppServices = {
   connectivity: ConnectivityStore;
   /** Versión mínima de la app (AD-36): por debajo, «Actualiza LinguaPop» y sin sincronizar. */
   clientVersion: ClientVersionStore;
+  /** Pide una sincronización ya (por ejemplo, para bajar el nivel aprobado al volver del examen). */
+  requestSync: () => void;
 };
 
 const AppContext = createContext<AppServices | null>(null);
@@ -79,7 +81,7 @@ export function createServices(composition: Composition): AppServices {
   // Al entrar o salir una cuenta se vuelve a preguntar por la mínima, como con el interruptor.
   startClientVersionRefresh(composition.auth, clientVersion);
   // Una app vieja, o que aún no sabe la mínima, no envía ni trae eventos.
-  startProgressSync(composition, progress, clientVersionGate(clientVersion));
+  const sync = startProgressSync(composition, progress, clientVersionGate(clientVersion));
   const curriculumFlag = createCurriculumFlagStore(composition.store, composition.featureFlags);
   // Al entrar o salir una cuenta, el interruptor puede cambiar: se vuelve a preguntar.
   startCurriculumFlagRefresh(composition.auth, curriculumFlag);
@@ -102,6 +104,7 @@ export function createServices(composition: Composition): AppServices {
     levelPacks,
     connectivity,
     clientVersion,
+    requestSync: sync.requestSync,
   };
 }
 
