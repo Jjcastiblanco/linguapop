@@ -71,7 +71,7 @@ jobs:
         if: steps.credenciales.outputs.listas == 'true'
 
       # Los secretos van por un archivo temporal, no por la línea de órdenes. `NOVA_MODEL` es opcional (sin él, el
-      # modelo por defecto del spike); `NOVA_PROVIDER` nunca se fija fuera del entorno local.
+      # modelo por defecto del spike); `IA_PROVIDER` nunca se fija fuera del entorno local.
       - name: Fijar los secretos del proveedor
         if: steps.credenciales.outputs.listas == 'true' && steps.credenciales.outputs.proveedor == 'true'
         env:
@@ -91,6 +91,8 @@ jobs:
           } > "$archivo"
           pnpm supabase secrets set --project-ref "$SUPABASE_PROJECT_REF" --env-file "$archivo"
 
+      # Nova cuenta neuronas con `ai_hold`/`ai_settle` (migración 20261215): en cada entorno va primero la migración
+      # (`migraciones.yml`) y luego la función; publicada antes, responde 503 hasta que la migración llegue.
       - name: Publicar la función nova
         if: steps.credenciales.outputs.listas == 'true'
         env:

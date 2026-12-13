@@ -188,6 +188,8 @@ describe('empezar', () => {
       { error: 'not_eligible', detalle: 'sin_banco' },
     ],
     [{ error: 'flag_off' }, 403, { error: 'flag_off' }],
+    // Reserva de IA del examen agotada (AD-46): nada se guarda y la app puede reintentar otro día.
+    [{ error: 'quota' }, 429, { error: 'quota' }],
     [{ error: 'raro' }, 503, { error: 'unavailable' }],
   ])('%j → %i', async (row, status, body) => {
     const db = base({ start: vi.fn(async () => row) });

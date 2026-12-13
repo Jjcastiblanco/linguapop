@@ -450,7 +450,7 @@ export const es = {
   'call.freeTalk.thinking': 'Nova está escribiendo…',
   'call.freeTalk.end': 'Terminar',
   'call.freeTalk.failed.signed-out': 'Inicia sesión para seguir hablando con Nova.',
-  'call.freeTalk.failed.user-limit': 'Ya usaste tus turnos con Nova de hoy. Vuelve mañana.',
+  'call.freeTalk.failed.user-limit': 'Ya practicaste mucho con Nova hoy. Vuelve mañana.',
   'call.freeTalk.failed.global-limit': 'Nova ya habló mucho hoy. Vuelve mañana.',
   'call.freeTalk.failed.invalid': 'Nova no pudo leer ese mensaje.',
   'call.freeTalk.failed.unavailable': 'Nova no puede responder ahora. Inténtalo más tarde.',

@@ -1,0 +1,123 @@
+name: Aviso de presupuesto
+
+# Aviso del presupuesto de IA (épica examen de nivel, historia 4; AD-46). Cada hora lee el uso del día UTC de cada
+# base con `ai_budget_status()` por el session pooler y, si llegó al umbral de `ai_settings.alert_percent` (80 %),
+# abre un issue que nombra el entorno. Un issue por día UTC y entorno: si ya hay uno con ese título, abierto o
+# cerrado, no abre otro. Sin secretos nuevos: la contraseña de la base de cada entorno y el token del propio workflow.
+#
+# Entornos: `staging` y `respaldo-produccion` (el de producción sin revisor; `production` pediría aprobación cada
+# hora). Cada uno con el secreto SUPABASE_DB_PASSWORD y las variables SUPABASE_PROJECT_REF y SUPABASE_POOLER_HOST.
+#
+# Probarlo: bajar el umbral por SQL (`update public.ai_settings set alert_percent = 1;`), correrlo a mano
+# (Actions → Aviso de presupuesto → «Run workflow») y devolverlo a 80.
+#
+# GitHub desactiva los flujos programados de un repositorio público tras 60 días sin actividad y avisa por correo;
+# reactivarlo: Actions → Aviso de presupuesto → «Enable workflow» (o `gh workflow enable aviso-presupuesto.yml`). El
+# issue puede llegar hasta 1 h después de cruzar el umbral.
+on:
+  schedule:
+    - cron: '13 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: aviso-presupuesto
+  cancel-in-progress: false
+
+jobs:
+  revisar:
+    name: revisar-${{ matrix.nombre }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: ${{ matrix.entorno }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - entorno: staging
+            nombre: staging
+          - entorno: respaldo-produccion
+            nombre: produccion
+    steps:
+      - name: Comprobar credenciales de Supabase
+        id: credenciales
+        env:
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+          SUPABASE_POOLER_HOST: ${{ vars.SUPABASE_POOLER_HOST }}
+        run: |
+          if [ -z "$SUPABASE_DB_PASSWORD" ] || [ -z "$SUPABASE_PROJECT_REF" ] || [ -z "$SUPABASE_POOLER_HOST" ]; then
+            echo "::warning::Faltan el secreto SUPABASE_DB_PASSWORD o las variables SUPABASE_PROJECT_REF y SUPABASE_POOLER_HOST en este entorno: no se revisa el presupuesto."
+            echo "listas=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! printf '%s' "$SUPABASE_PROJECT_REF" | grep -Eq '^[a-z0-9]{20}$'; then
+            echo "::error::SUPABASE_PROJECT_REF no parece un identificador de proyecto (20 letras minúsculas y números)."
+            exit 1
+          fi
+          if ! printf '%s' "$SUPABASE_POOLER_HOST" | grep -Eq '^aws-[0-9]+-[a-z0-9-]+\.pooler\.supabase\.com$'; then
+            echo "::error::SUPABASE_POOLER_HOST debe ser el host del session pooler (aws-N-<región>.pooler.supabase.com), sin usuario, puerto ni base."
+            exit 1
+          fi
+          echo "listas=true" >> "$GITHUB_OUTPUT"
+
+      # La contraseña va codificada en la URL y se oculta también codificada (como en migraciones.yml). `psql` viene
+      # en la imagen del ejecutor. Solo lee: `ai_budget_status()` no escribe nada.
+      - name: Leer el uso del día
+        id: uso
+        if: steps.credenciales.outputs.listas == 'true'
+        env:
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+          SUPABASE_POOLER_HOST: ${{ vars.SUPABASE_POOLER_HOST }}
+          ENTORNO: ${{ matrix.nombre }}
+        run: |
+          set -euo pipefail
+          clave=$(node -e 'process.stdout.write(encodeURIComponent(process.env.SUPABASE_DB_PASSWORD))')
+          echo "::add-mask::$clave"
+          estado=$(psql "postgresql://postgres.$SUPABASE_PROJECT_REF:$clave@$SUPABASE_POOLER_HOST:5432/postgres" \
+            -X -A -t -v ON_ERROR_STOP=1 -c 'select public.ai_budget_status()')
+          alerta=$(printf '%s' "$estado" | jq -r '.alert')
+          if [ "$alerta" != "true" ] && [ "$alerta" != "false" ]; then
+            echo "::error::ai_budget_status() no devolvió lo esperado."
+            exit 1
+          fi
+          {
+            echo "alerta=$alerta"
+            echo "dia=$(printf '%s' "$estado" | jq -r '.day')"
+            echo "total=$(printf '%s' "$estado" | jq -r '.total')"
+            echo "presupuesto=$(printf '%s' "$estado" | jq -r '.budget')"
+            echo "porcentaje=$(printf '%s' "$estado" | jq -r '.percent')"
+            echo "umbral=$(printf '%s' "$estado" | jq -r '.alert_percent')"
+          } >> "$GITHUB_OUTPUT"
+          echo "Presupuesto de IA en $ENTORNO: $(printf '%s' "$estado" | jq -r '"\(.total) de \(.budget) neuronas (\(.percent) %) el \(.day) UTC"')" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Abrir el aviso
+        if: steps.uso.outputs.alerta == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ENTORNO: ${{ matrix.nombre }}
+          DIA: ${{ steps.uso.outputs.dia }}
+          TOTAL: ${{ steps.uso.outputs.total }}
+          PRESUPUESTO: ${{ steps.uso.outputs.presupuesto }}
+          PORCENTAJE: ${{ steps.uso.outputs.porcentaje }}
+          UMBRAL: ${{ steps.uso.outputs.umbral }}
+        run: |
+          set -euo pipefail
+          # El título solo depende del entorno y del día: cambiar el umbral no abre otro, y uno cerrado tampoco.
+          titulo="Presupuesto de IA: aviso de $ENTORNO el $DIA (UTC)"
+          previos=$(gh issue list --state all --search "\"$titulo\" in:title" --limit 200 --json title --jq '.[].title')
+          if printf '%s\n' "$previos" | grep -Fxq "$titulo"; then
+            echo "Ya hay un aviso de hoy: $titulo"
+            exit 0
+          fi
+          cuerpo="En **$ENTORNO** se llevan **$TOTAL de $PRESUPUESTO neuronas** ($PORCENTAJE %) del día $DIA (UTC), contando lo apartado sin ajustar. El aviso salta al $UMBRAL %.
+
+          Si el resto (presupuesto − reserva del examen) se agota, Nova responde «Nova ya habló mucho hoy» hasta la medianoche UTC; el examen tiene su propia reserva.
+
+          Revisar el uso por SQL en el editor del panel: \`select public.ai_budget_status();\` y \`select use, sum(used), sum(held) from public.ai_usage where day_utc = '$DIA' group by use;\`. Los límites se cambian en \`ai_settings\` y \`exam_settings\`."
+          gh issue create --title "$titulo" --body "$cuerpo"

@@ -385,11 +385,12 @@ inspector_port = 8083
 # The Deno major version to use.
 deno_version = 2
 
-# Solo para el entorno local (`supabase start` y el CI): la función `nova` usa el proveedor falso y nunca llama a
-# Workers AI. `supabase secrets set` también sube esta sección a staging y producción, pero allí la función ignora el
-# proveedor falso (`providerFromEnv`); sus secretos reales los fija `.github/workflows/funciones.yml`.
+# Solo para el entorno local (`supabase start` y el CI): las funciones con IA (`nova`, `examen`) usan el proveedor
+# falso de `_shared/ia.ts` y nunca llaman a Workers AI. `supabase secrets set` también sube esta sección a staging y
+# producción, pero allí se ignora el proveedor falso (`providerFromEnv`); los secretos reales los fija
+# `.github/workflows/funciones.yml`.
 [edge_runtime.secrets]
-NOVA_PROVIDER = "fake"
+IA_PROVIDER = "fake"
 
 [analytics]
 enabled = true

@@ -1,6 +1,6 @@
 -- Permisos por fila del esquema inicial (épica 5, historia 5.1). Se corre con `pnpm db:test`.
 begin;
-select plan(18);
+select plan(22);
 
 -- Dos estudiantes (el disparador crea sus perfiles) y un snapshot publicado y otro borrador.
 insert into auth.users (id, instance_id, aud, role, email)
@@ -59,6 +59,13 @@ select lives_ok(
   'un estudiante sí puede cambiar su nombre visible');
 
 -- Estudiante B -------------------------------------------------------------------------------
+select throws_ok(
+  $$ select * from public.ai_usage $$, '42501', null,
+  'un estudiante no lee el uso de IA (historia 4 del examen)');
+select throws_ok(
+  $$ select public.ai_hold('00000000-0000-4000-8000-00000000000a', 'nova', '{}') $$, '42501', null,
+  'ni aparta neuronas por su cuenta');
+
 select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-00000000000b', true);
 
 select is((select count(*)::int from public.progress_events), 0, 'B no ve los eventos de A');
@@ -86,6 +93,11 @@ select throws_ok(
   $$ insert into public.progress_events (id, type, payload, occurred_at, content_version)
      values ('00000000-0000-4000-8000-0000000000e9', 'x@1', '{}', now(), '1') $$,
   '42501', null, 'sin sesión no se escriben eventos');
+select throws_ok(
+  $$ select * from public.ai_settings $$, '42501', null, 'sin sesión no se leen los ajustes de IA');
+select throws_ok(
+  $$ select public.ai_settle('00000000-0000-4000-8000-00000000000a', gen_random_uuid(), '{}') $$, '42501', null,
+  'ni se ajustan apartes');
 
 select * from finish();
 rollback;

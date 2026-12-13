@@ -456,8 +456,7 @@ export const en: Record<TextKey, string> = {
   'call.freeTalk.thinking': 'Nova is typing…',
   'call.freeTalk.end': 'Finish',
   'call.freeTalk.failed.signed-out': 'Sign in to keep talking with Nova.',
-  'call.freeTalk.failed.user-limit':
-    "You've used your turns with Nova for today. Come back tomorrow.",
+  'call.freeTalk.failed.user-limit': "You've practiced a lot with Nova today. Come back tomorrow.",
   'call.freeTalk.failed.global-limit': 'Nova has talked a lot today. Come back tomorrow.',
   'call.freeTalk.failed.invalid': "Nova couldn't read that message.",
   'call.freeTalk.failed.unavailable': "Nova can't answer right now. Try again later.",
