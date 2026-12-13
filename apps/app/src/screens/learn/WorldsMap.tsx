@@ -102,8 +102,9 @@ function WorldHead({
 }
 
 /**
- * Nivel aprobado: insignia dorada y «Nivel alcanzado». Se entra desde TU NIVEL con «Ir a un nivel
- * anterior»; en repaso libre (C2 aprobado), con el paquete listo, la tarjeta entra a su camino.
+ * Nivel alcanzado (aprobado o por debajo de uno aprobado): insignia dorada y «Nivel alcanzado». Se
+ * entra desde TU NIVEL con «Ir a un nivel anterior»; en repaso libre (C2 aprobado), con el paquete
+ * listo, la tarjeta entra a su camino.
  */
 function ReachedWorld({
   level,

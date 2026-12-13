@@ -15,7 +15,14 @@ export type LocalProgressSink = ProgressSink & {
   reject(ids: readonly string[]): Promise<void>;
   /** Borra todo el progreso guardado. */
   clear(): Promise<void>;
+  /** Olvida lo leído: la próxima lectura vuelve a lo guardado (otra pestaña lo cambió). */
+  forget(): void;
 };
+
+/** Si un cambio de `localStorage` hecho en otra pestaña (evento `storage`) toca este registro. */
+export function touchesProgressSink(key: string | null): boolean {
+  return key === null || key === EVENTS_KEY || key === REJECTED_KEY;
+}
 
 async function readJsonArray(store: LocalStore, key: string): Promise<unknown[]> {
   const raw = await store.get(key);
@@ -74,6 +81,10 @@ export function createLocalProgressSink(store: LocalStore): LocalProgressSink {
       rejected = new Set();
       await store.remove(EVENTS_KEY);
       await store.remove(REJECTED_KEY);
+    },
+    forget() {
+      cache = null;
+      rejected = null;
     },
   };
 }

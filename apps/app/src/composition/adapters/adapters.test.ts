@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { EVENTS_KEY, createLocalProgressSink } from './local-progress-sink';
+import {
+  EVENTS_KEY,
+  REJECTED_KEY,
+  createLocalProgressSink,
+  touchesProgressSink,
+} from './local-progress-sink';
 import { createLocalStore } from './local-store';
 
 const evento = (id: string, extra: Record<string, unknown> = {}) => ({
@@ -70,6 +75,27 @@ describe('registro de progreso local', () => {
     await primero.append(evento(ID1) as never);
     const despues = createLocalProgressSink(createLocalStore(a.storage));
     expect((await despues.readAll()).map((e) => e.id)).toEqual([ID1]);
+  });
+
+  it('tras olvidar, lee lo que otra pestaña dejó guardado y no lo de su caché', async () => {
+    const a = almacen();
+    const estaPestana = createLocalProgressSink(createLocalStore(a.storage));
+    const otra = createLocalProgressSink(createLocalStore(a.storage));
+    await estaPestana.append(evento(ID1) as never);
+    await estaPestana.reject([ID1]);
+    await otra.clear(); // la otra pestaña cerró sesión y entró con otra cuenta
+    await otra.append(evento(ID2) as never);
+    expect((await estaPestana.readAll()).map((e) => e.id)).toEqual([ID1]); // caché vieja
+    estaPestana.forget();
+    expect((await estaPestana.readAll()).map((e) => e.id)).toEqual([ID2]);
+    expect([...(await estaPestana.rejectedIds())]).toEqual([]);
+  });
+
+  it('el evento storage de otra pestaña toca el registro solo con sus claves o al vaciar todo', () => {
+    expect(touchesProgressSink(EVENTS_KEY)).toBe(true);
+    expect(touchesProgressSink(REJECTED_KEY)).toBe(true);
+    expect(touchesProgressSink(null)).toBe(true);
+    expect(touchesProgressSink('linguapop:sync-owner:v1')).toBe(false);
   });
 
   it('es idempotente por id', async () => {
