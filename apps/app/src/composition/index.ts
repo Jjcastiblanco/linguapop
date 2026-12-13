@@ -7,6 +7,7 @@ import type {
   ContentRemote,
   ContentSource,
   DialogueAgent,
+  ExamRemote,
   FeatureFlags,
   LeagueRemote,
   LevelPackRemote,
@@ -29,6 +30,7 @@ import { createWebSpeech } from './adapters/web-speech';
 import { createCachedContent } from './adapters/cached-content';
 import { createIndexedDbPackStore } from './adapters/indexeddb-pack-store';
 import { createSupabaseServices, type NativeGoogle } from './adapters/supabase';
+import { unavailableExam } from './adapters/supabase-exam';
 
 /** Todo lo que la app necesita del exterior, ya conectado. Se crea una sola vez al arrancar. */
 export type Composition = {
@@ -74,6 +76,8 @@ export type Composition = {
   levelPackRemote: LevelPackRemote;
   /** Paquetes por nivel guardados en el dispositivo, en IndexedDB (AD-17). */
   packStore: PackStore;
+  /** Examen de nivel por la función `examen` (AD-38); sin Supabase configurado no hay examen. */
+  exam: ExamRemote;
   /** Ofrecer «Seguir hablando con Nova» al terminar un tema (`VITE_NOVA_IA=on`, hoy solo en staging). */
   novaIa: boolean;
   /** Estructura del contenido que el pliegue de eventos necesita. */
@@ -108,6 +112,7 @@ export type CompositionOverrides = Partial<
     | 'clientVersion'
     | 'openUpdate'
     | 'levelPackRemote'
+    | 'exam'
     | 'packStore'
     | 'novaIa'
     | 'store'
@@ -184,6 +189,7 @@ export function createComposition(overrides: CompositionOverrides = {}): Composi
     clientVersion: overrides.clientVersion ?? supabase!.clientVersion,
     levelPackRemote: overrides.levelPackRemote ?? supabase!.levelPackRemote,
     packStore: overrides.packStore ?? createIndexedDbPackStore(),
+    exam: overrides.exam ?? supabase?.exam ?? unavailableExam,
     novaIa: overrides.novaIa ?? import.meta.env.VITE_NOVA_IA === 'on',
     progressContext: { units, achievements: course.achievements },
     timeZone: overrides.timeZone ?? deviceTimeZone(),
@@ -234,6 +240,7 @@ export async function composeWithContent(
     featureFlags: supabase.featureFlags,
     clientVersion: supabase.clientVersion,
     levelPackRemote: supabase.levelPackRemote,
+    exam: supabase.exam,
     ...overrides,
     store,
     course,

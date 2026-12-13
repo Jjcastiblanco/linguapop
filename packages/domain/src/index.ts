@@ -5,7 +5,7 @@ export * from './league';
 export * from './lesson';
 export * from './path';
 export type * from './ports';
-export { DialogueAgentError } from './ports';
+export { DialogueAgentError, ExamError } from './ports';
 export * from './practice';
 export * from './progress';
 export { shuffle } from './random';

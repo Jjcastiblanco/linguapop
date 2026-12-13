@@ -1,9 +1,16 @@
 import { LEVELS, type Level, type LevelPack } from '@linguapop/content';
-import { freeReview, learningPath, lessonPercent, previousLevel } from '@linguapop/domain';
+import {
+  currentLevel,
+  freeReview,
+  learningPath,
+  lessonPercent,
+  previousLevel,
+} from '@linguapop/domain';
 import type { CSSProperties } from 'react';
 import { Link, Navigate, useParams } from 'react-router';
 import { useProgress } from '../../composition/context';
 import { localized, t } from '../../i18n';
+import { ExamGate } from '../exam/ExamGate';
 import { currentUnit } from './current-unit';
 import { SkillBars } from './SkillBars';
 import { UnitPath } from './UnitPath';
@@ -17,7 +24,7 @@ import styles from './WorldScreen.module.css';
  * siempre. Funciona sin red. Si el nivel no está listo o el interruptor está apagado, vuelve al mapa.
  * Con un nivel aprobado inferior, «Ir a un nivel anterior» abre su mundo sin cambiar TU NIVEL ni
  * guardar nada; allí se juega con las mismas reglas. Bajo la cabecera, las barras por habilidad
- * del nivel con qué reforzar.
+ * del nivel con qué reforzar. En el mundo de TU NIVEL, al final del camino, la puerta del examen.
  */
 export function WorldScreen() {
   const world = useWorldPack(useParams().level);
@@ -75,6 +82,7 @@ function World({ level, pack }: { level: Level; pack: LevelPack }) {
         lessonHref={(unitId, lessonId) => `/mundo/${level}/leccion/${unitId}/${lessonId}`}
         lessonPercent={(unit, lesson) => lessonPercent(unit, lesson, progress)}
       />
+      {level === currentLevel(progress) && <ExamGate level={level} />}
     </div>
   );
 }

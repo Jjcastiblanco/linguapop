@@ -57,6 +57,13 @@ describe('publicación de las funciones de Supabase (épica 14)', () => {
     expect(paso('Publicar la función nova').run).toContain('supabase functions deploy nova');
   });
 
+  it('publica la función examen, sin el token de Cloudflare', () => {
+    const examen = paso('Publicar la función examen');
+    expect(examen.run).toContain('supabase functions deploy examen');
+    expect(examen.if).toBe("steps.credenciales.outputs.listas == 'true'");
+    expect(examen.env?.CF_API_TOKEN).toBeUndefined();
+  });
+
   it('ningún guion interpola secretos ni variables: llegan por el entorno del paso', () => {
     expect(texto).not.toMatch(/run:[^\n]*\$\{\{/);
     for (const p of pasos) expect(p.run ?? '', p.name).not.toMatch(/\$\{\{/);

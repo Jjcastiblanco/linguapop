@@ -1,0 +1,212 @@
+{
+  "_comentario": "Casos de TU NIVEL (AD-49) como listas de eventos server.level_passed@1. Los corren currentLevel (packages/domain, levels.test.ts) y exam_current_level (SQL, examen.integration.test.ts). epoca: época vigente (1 si falta); reinicio: progress_reset_at (null si falta).",
+  "casos": [
+    {
+      "nombre": "sin niveles aprobados",
+      "eventos": [],
+      "esperado": "A1"
+    },
+    {
+      "nombre": "A1 aprobado",
+      "eventos": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "level": "A1",
+          "status": "accepted",
+          "data_epoch": 1,
+          "occurred_at": "2026-12-13T10:00:00.000Z"
+        }
+      ],
+      "esperado": "A2"
+    },
+    {
+      "nombre": "duplicados: el mismo evento dos veces y otro id del mismo nivel",
+      "eventos": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "level": "A1",
+          "status": "accepted",
+          "data_epoch": 1,
+          "occurred_at": "2026-12-13T10:00:00.000Z"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "level": "A1",
+          "status": "accepted",
+          "data_epoch": 1,
+          "occurred_at": "2026-12-13T10:00:00.000Z"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000002",
+          "level": "A1",
+          "status": "accepted",
+          "data_epoch": 1,
+          "occurred_at": "2026-12-13T11:00:00.000Z"
+        }
+      ],
+      "esperado": "A2"
+    },
+    {
+      "nombre": "época vieja: no cuentan los de una época anterior",
+      "epoca": 2,
+      "eventos": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "level": "B1",
+          "status": "accepted",
+          "data_epoch": 1,
+          "occurred_at": "2026-12-13T09:00:00.000Z"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000002",
+          "level": "A1",
+          "status": "accepted",
+          "data_epoch": 2,
+          "occurred_at": "2026-12-13T10:00:00.000Z"
+        }
+      ],
+      "esperado": "A2"
+    },
+    {
+      "nombre": "rechazado: no cuenta",
+      "eventos": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "level": "B2",
+          "status": "rejected",
+          "data_epoch": 1,
+          "occurred_at": "2026-12-13T09:00:00.000Z"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000002",
+          "level": "A1",
+          "status": "accepted",
+          "data_epoch": 1,
+          "occurred_at": "2026-12-13T10:00:00.000Z"
+        }
+      ],
+      "esperado": "A2"
+    },
+    {
+      "nombre": "desordenado: gana el más alto, no el último",
+      "eventos": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "level": "B1",
+          "status": "accepted",
+          "data_epoch": 1,
+          "occurred_at": "2026-12-13T09:00:00.000Z"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000002",
+          "level": "A1",
+          "status": "accepted",
+          "data_epoch": 1,
+          "occurred_at": "2026-12-13T12:00:00.000Z"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000003",
+          "level": "A2",
+          "status": "accepted",
+          "data_epoch": 1,
+          "occurred_at": "2026-12-13T11:00:00.000Z"
+        }
+      ],
+      "esperado": "B2"
+    },
+    {
+      "nombre": "saltado: B1 sin A1 ni A2",
+      "eventos": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "level": "B1",
+          "status": "accepted",
+          "data_epoch": 1,
+          "occurred_at": "2026-12-13T10:00:00.000Z"
+        }
+      ],
+      "esperado": "B2"
+    },
+    {
+      "nombre": "C1 aprobado: TU NIVEL es C2",
+      "eventos": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "level": "C1",
+          "status": "accepted",
+          "data_epoch": 1,
+          "occurred_at": "2026-12-13T10:00:00.000Z"
+        }
+      ],
+      "esperado": "C2"
+    },
+    {
+      "nombre": "C2 aprobado: TU NIVEL sigue siendo C2",
+      "eventos": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "level": "A1",
+          "status": "accepted",
+          "data_epoch": 1,
+          "occurred_at": "2026-12-13T09:00:00.000Z"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000002",
+          "level": "C2",
+          "status": "accepted",
+          "data_epoch": 1,
+          "occurred_at": "2026-12-13T10:00:00.000Z"
+        }
+      ],
+      "esperado": "C2"
+    },
+    {
+      "nombre": "reinicio: no cuenta lo ocurrido hasta el reinicio",
+      "reinicio": "2026-12-13T10:00:00.000Z",
+      "eventos": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "level": "B1",
+          "status": "accepted",
+          "data_epoch": 1,
+          "occurred_at": "2026-12-13T09:00:00.000Z"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000002",
+          "level": "A2",
+          "status": "accepted",
+          "data_epoch": 1,
+          "occurred_at": "2026-12-13T10:00:00.000Z"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000003",
+          "level": "A1",
+          "status": "accepted",
+          "data_epoch": 1,
+          "occurred_at": "2026-12-13T11:00:00.000Z"
+        }
+      ],
+      "esperado": "A2"
+    },
+    {
+      "nombre": "nivel inválido: se ignora",
+      "eventos": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "level": "a1",
+          "status": "accepted",
+          "data_epoch": 1,
+          "occurred_at": "2026-12-13T09:00:00.000Z"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000002",
+          "level": "Z9",
+          "status": "accepted",
+          "data_epoch": 1,
+          "occurred_at": "2026-12-13T10:00:00.000Z"
+        }
+      ],
+      "esperado": "A1"
+    }
+  ]
+}

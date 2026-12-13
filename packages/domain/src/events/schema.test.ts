@@ -55,6 +55,14 @@ const validos = {
     achievements: {},
   },
   'server.level_passed@1': { level: 'A1' },
+  'server.exam_attempt@1': {
+    attempt_id: '3f2b8c4e-9a1d-4e6f-8b7a-1c2d3e4f5a6b',
+    level: 'A1',
+    modo: 'examen',
+    revision: 1,
+    scores: { read: 75, write: null, listen: null, speak: null, total: 75 },
+    passed: true,
+  },
 } as const;
 
 const evento = (type: string, payload: unknown, extra: Record<string, unknown> = {}) => ({
@@ -65,7 +73,7 @@ const evento = (type: string, payload: unknown, extra: Record<string, unknown> =
 });
 
 describe('catálogo de eventos', () => {
-  it('declara ocho eventos, todos con versión 1', () => {
+  it('declara nueve eventos, todos con versión 1', () => {
     expect([...EVENT_TYPES].sort()).toEqual(Object.keys(validos).sort());
     for (const t of EVENT_TYPES) expect(t.endsWith('@1')).toBe(true);
   });
@@ -78,6 +86,34 @@ describe('catálogo de eventos', () => {
       ProgressEventSchema.safeParse(evento('server.level_passed@1', { level: 'Z9' })).success,
     ).toBe(false);
     expect(ProgressEventSchema.safeParse(evento('server.level_passed@1', {})).success).toBe(false);
+  });
+
+  it('server.level_passed@1 acepta el intento del examen (UUID v5) y también sin él', () => {
+    const conIntento = { level: 'A2', attempt_id: 'e36c1c73-9f3d-500f-820f-d5149e7d3a23' };
+    const e = ProgressEventSchema.parse(
+      evento('server.level_passed@1', conIntento, { id: 'e36c1c73-9f3d-500f-820f-d5149e7d3a23' }),
+    );
+    expect(e.payload).toEqual(conIntento);
+    expect(
+      ProgressEventSchema.safeParse(
+        evento('server.level_passed@1', { level: 'A2', attempt_id: 'x' }),
+      ).success,
+    ).toBe(false);
+  });
+
+  it('server.exam_attempt@1 exige notas enteras 0–100 o null y el total', () => {
+    const v = validos['server.exam_attempt@1'];
+    const con = (scores: Record<string, unknown>) =>
+      ProgressEventSchema.safeParse(evento('server.exam_attempt@1', { ...v, scores })).success;
+    expect(con({ ...v.scores, read: 101 })).toBe(false);
+    expect(con({ ...v.scores, read: 7.5 })).toBe(false);
+    expect(con({ ...v.scores, total: null })).toBe(false);
+    const { speak: _speak, ...sinHabla } = v.scores;
+    expect(con(sinHabla)).toBe(false);
+    expect(
+      ProgressEventSchema.safeParse(evento('server.exam_attempt@1', { ...v, modo: 'otro' }))
+        .success,
+    ).toBe(false);
   });
 
   it.each(Object.entries(validos))('acepta un evento válido: %s', (type, payload) => {

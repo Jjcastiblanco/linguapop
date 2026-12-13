@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { Level } from '@linguapop/content';
 import { currentLevel, downloadLevels, freeReview, levelView, previousLevel } from './levels';
+import { foldEvents, parseKnownEvents } from './fold';
+import casosJson from './levels-casos.json';
+import { TEST_CONTEXT } from './test-support';
 
 const st = (...levelsPassed: Level[]) => ({ levelsPassed });
 
@@ -61,5 +64,43 @@ describe('repaso libre', () => {
     expect(freeReview(st('A1', 'A2', 'B1', 'B2', 'C1'))).toBe(false);
     expect(freeReview(st('C2'))).toBe(true);
     expect(freeReview(st('A1', 'A2', 'B1', 'B2', 'C1', 'C2'))).toBe(true);
+  });
+});
+
+/** Un caso de TU NIVEL como lista de eventos (`levels-casos.json`, AD-49). */
+type LevelCase = {
+  nombre: string;
+  epoca?: number;
+  reinicio?: string | null;
+  eventos: {
+    id: string;
+    level: string;
+    status: 'accepted' | 'rejected';
+    data_epoch: number;
+    occurred_at: string;
+  }[];
+  esperado: Level;
+};
+
+describe('TU NIVEL desde eventos: la tabla de casos compartida con exam_current_level', () => {
+  const { casos } = casosJson as { casos: LevelCase[] };
+
+  it.each(casos.map((c) => [c.nombre, c] as const))('%s', (_nombre, c) => {
+    const resetMs = c.reinicio ? Date.parse(c.reinicio) : Number.NaN;
+    // Como la app: el pull descarta lo ocurrido hasta el reinicio y marca los rechazados. Los de otra época no
+    // le llegan como válidos (la época la sube la épica 9): aquí se quitan.
+    const raw = c.eventos
+      .filter((e) => e.data_epoch === (c.epoca ?? 1))
+      .filter((e) => !(Date.parse(e.occurred_at) <= resetMs))
+      .map((e) => ({
+        id: e.id,
+        type: 'server.level_passed@1',
+        occurredAt: e.occurred_at,
+        contentVersion: 0,
+        payload: { level: e.level },
+      }));
+    const rejectedIds = new Set(c.eventos.filter((e) => e.status === 'rejected').map((e) => e.id));
+    const state = foldEvents(parseKnownEvents(raw), TEST_CONTEXT, { rejectedIds });
+    expect(currentLevel(state)).toBe(c.esperado);
   });
 });

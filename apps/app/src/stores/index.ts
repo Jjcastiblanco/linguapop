@@ -23,6 +23,7 @@ export {
   signOut,
   startProgressSync,
   syncProgress,
+  type ProgressSyncHandle,
   type SignOutResult,
   type SyncResult,
 } from './progress-sync';

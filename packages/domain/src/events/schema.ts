@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 const Id = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
 const Entero = z.number().int().min(0);
+const Nota = z.number().int().min(0).max(100);
 
 export const SESSION_MODES = ['lesson', 'review', 'practice', 'timed', 'test'] as const;
 export const SessionModeSchema = z.enum(SESSION_MODES);
@@ -110,9 +111,31 @@ const Payloads = {
     /** Logros desbloqueados y cuándo (fecha ISO). */
     achievements: z.record(Id, z.string()),
   }),
-  /** Nivel aprobado: solo lo escribe el servidor (AD-21); la app nunca lo sube. */
+  /**
+   * Nivel aprobado: solo lo escribe el servidor (AD-21); la app nunca lo sube. Con el examen trae el intento
+   * (AD-40); los del guion de la épica 1 no.
+   */
   'server.level_passed': z.object({
     level: z.enum(LEVELS),
+    attempt_id: z.uuid().optional(),
+  }),
+  /**
+   * Intento de examen calificado (AD-40): solo lo escribe el servidor. Notas enteras 0–100 por habilidad
+   * (`null` si el intento no la evalúa) y total. La app aún no lo pliega (historia 9 del examen).
+   */
+  'server.exam_attempt': z.object({
+    attempt_id: z.uuid(),
+    level: z.enum(LEVELS),
+    modo: z.enum(['examen', 'simulacro']),
+    revision: z.number().int().min(1),
+    scores: z.object({
+      read: Nota.nullable(),
+      write: Nota.nullable(),
+      listen: Nota.nullable(),
+      speak: Nota.nullable(),
+      total: Nota,
+    }),
+    passed: z.boolean(),
   }),
 } as const;
 
@@ -137,6 +160,7 @@ export const ProgressEventSchema = z.discriminatedUnion('type', [
   envelope('purchase'),
   envelope('legacy_imported'),
   envelope('server.level_passed'),
+  envelope('server.exam_attempt'),
 ]);
 
 export type ProgressEvent = z.infer<typeof ProgressEventSchema>;
