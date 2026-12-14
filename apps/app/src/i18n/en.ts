@@ -496,7 +496,7 @@ export const en: Record<TextKey, string> = {
   'exam.offline': 'You need a connection for this',
   'exam.rules.title': 'Exam {level}',
   'exam.rules.section': '{skill}: {count} questions',
-  'exam.rules.pass': 'You pass with 75 % or more in total and at least 60 % in each skill.',
+  'exam.rules.pass': 'You pass with 75 % or more in total and at least 60 % in each skill.',
   'exam.rules.once': 'You have one attempt per day.',
   'exam.rules.what': 'When you pass, {level} becomes your level reached in LinguaPop.',
   'exam.start': 'Start',
