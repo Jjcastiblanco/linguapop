@@ -1,5 +1,5 @@
-// Función `examen` (épica examen de nivel, historias 2 y 5; AD-38, AD-43): estado, empezar, responder y enviar el
-// examen de nivel, y calibrar (solo publicadores). Exige una persona con sesión (la clave anónima sola recibe 401)
+// Función `examen` (épica examen de nivel, historias 2, 3 y 5; AD-38, AD-43): estado, empezar, responder, escuchar y
+// enviar el examen de nivel, y calibrar (solo publicadores). Exige una persona con sesión (la clave anónima sola recibe 401)
 // y llama a las funciones SQL `exam_*` con `service_role`. La escritura se califica con `EXAM_MODEL` por el módulo
 // común de IA. Nunca escribe preguntas, respuestas, textos ni claves en los registros.
 import { createClient } from 'jsr:@supabase/supabase-js@2';
@@ -11,6 +11,7 @@ import {
   bodyLimit,
   handleExam,
   type ExamAi,
+  type ExamAudio,
   type ExamDb,
 } from './core.ts';
 
@@ -74,6 +75,8 @@ const db: ExamDb = {
   answerText: (userId, attemptId, slot, text) =>
     rpc('exam_answer_text', { p_user: userId, p_attempt: attemptId, p_slot: slot, p_text: text }),
   submit: (userId, attemptId) => rpc('exam_submit', { p_user: userId, p_attempt: attemptId }),
+  listen: (userId, attemptId, slot, retry) =>
+    rpc('exam_listen', { p_user: userId, p_attempt: attemptId, p_slot: slot, p_retry: retry }),
   claim: (attemptId) => rpc('exam_claim', { p_attempt: attemptId }),
   gradeAnswer: (attemptId, slot, score, detail, usage, lease) =>
     rpc('exam_grade_answer', {
@@ -133,6 +136,22 @@ const db: ExamDb = {
   },
 };
 
+/**
+ * El audio de la escucha se firma con el cliente de servicio (el bucket no tiene lectura para estudiantes). La URL
+ * vuelve relativa al proyecto: en local el cliente ve el host interno (`http://kong:8000`), así que la app le
+ * antepone su propia dirección de Supabase.
+ */
+const audio: ExamAudio = {
+  async sign(path, expiresIn) {
+    const { data, error } = await service.storage
+      .from('examen-audio')
+      .createSignedUrl(path, expiresIn);
+    if (error || !data?.signedUrl) throw new Error('createSignedUrl');
+    const url = new URL(data.signedUrl);
+    return `${url.pathname}${url.search}`;
+  },
+};
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS_HEADERS });
   if (req.method !== 'POST') return json(405, { error: 'method' });
@@ -151,6 +170,6 @@ Deno.serve(async (req) => {
     if (bytes > bodyLimit(body)) body = null;
   }
 
-  const result = await handleExam(body, { getUser: () => userFrom(req), db, ai });
+  const result = await handleExam(body, { getUser: () => userFrom(req), db, ai, audio });
   return json(result.status, result.body);
 });

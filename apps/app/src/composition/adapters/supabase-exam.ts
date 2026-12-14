@@ -3,6 +3,7 @@ import {
   ExamError,
   type ExamAttemptStatus,
   type ExamFailure,
+  type ExamListen,
   type ExamQuestion,
   type ExamRemote,
   type ExamScores,
@@ -29,6 +30,7 @@ export const unavailableExam: ExamRemote = {
   start: () => Promise.reject(new ExamError('unavailable')),
   answer: () => Promise.reject(new ExamError('unavailable')),
   answerText: () => Promise.reject(new ExamError('unavailable')),
+  listen: () => Promise.reject(new ExamError('unavailable')),
   submit: () => Promise.reject(new ExamError('unavailable')),
 };
 
@@ -110,7 +112,20 @@ function parseQuestion(raw: unknown): ExamQuestion | null {
     options: q.options.map((o) => str(o) ?? ''),
     answer: int(q.answer),
     text: str(q.text),
+    ...(q.skill === 'listen' ? { plays: int(q.plays) ?? 0 } : {}),
   };
+}
+
+/** Ruta firmada que devuelve `escuchar`: relativa al proyecto, del bucket del examen. */
+const SIGNED_PATH = /^\/storage\/v1\/object\/sign\/examen-audio\/[^?#]+\?token=[^#\s]+$/;
+
+/** La respuesta de `escuchar` con la URL completa (dirección de Supabase de la app + ruta firmada). */
+export function parseListen(data: unknown, supabaseUrl: string): ExamListen {
+  const d = obj(data);
+  const path = str(d?.url);
+  const plays = int(d?.plays);
+  if (!path || !SIGNED_PATH.test(path) || plays === null) throw new ExamError('unavailable');
+  return { url: `${supabaseUrl.replace(/\/+$/, '')}${path}`, plays };
 }
 
 function parseScores(raw: unknown): ExamScores | null {
@@ -180,9 +195,14 @@ export function parseStatus(data: unknown): ExamStatus {
 
 /**
  * El examen de nivel por la función `examen` de Supabase (AD-38). `functions.invoke` manda el JWT de la sesión;
- * sin sesión manda solo la clave anónima y la función responde 401.
+ * sin sesión manda solo la clave anónima y la función responde 401. `supabaseUrl` es la dirección del proyecto que
+ * usa la app: la función devuelve la URL firmada del audio relativa a ella (en local, el host que ve la función
+ * es interno).
  */
-export function createSupabaseExam(client: ExamFunctionsClientLike): ExamRemote {
+export function createSupabaseExam(
+  client: ExamFunctionsClientLike,
+  supabaseUrl: string,
+): ExamRemote {
   async function call(body: Record<string, unknown>): Promise<unknown> {
     let result: { data: unknown; error: InvokeError | null };
     try {
@@ -203,6 +223,16 @@ export function createSupabaseExam(client: ExamFunctionsClientLike): ExamRemote 
     async answerText(attemptId, slot, text) {
       await call({ op: 'responder', attempt_id: attemptId, slot, texto: text });
     },
+    listen: async (attemptId, slot, retry = false) =>
+      parseListen(
+        await call({
+          op: 'escuchar',
+          attempt_id: attemptId,
+          slot,
+          ...(retry ? { reintento: true } : {}),
+        }),
+        supabaseUrl,
+      ),
     submit: async (attemptId) => parseStatus(await call({ op: 'enviar', attempt_id: attemptId })),
   };
 }

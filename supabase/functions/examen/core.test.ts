@@ -3,6 +3,7 @@ import { PROMPT_VERSION } from '../_shared/calificar';
 import { FAKE_FAILURE_MARKER, FAKE_USAGE, fakeProvider, type AiProvider } from '../_shared/ia';
 import {
   GRADING_BUDGET_MS,
+  LISTEN_URL_SECONDS,
   bodyLimit,
   countsFrom,
   currentGrader,
@@ -11,6 +12,7 @@ import {
   publicStatus,
   sameGrader,
   type ExamAi,
+  type ExamAudio,
   type ExamDb,
   type ExamDeps,
 } from './core';
@@ -64,6 +66,7 @@ function base(over: Partial<ExamDb> = {}) {
     start: vi.fn(async () => ({ attempt_id: INTENTO })),
     answer: vi.fn(async () => ({ ok: true })),
     submit: vi.fn(async () => ({ status: 'enviado' })),
+    listen: vi.fn(async () => ({ path: AUDIO, plays: 1 })),
     claim: vi.fn(async () => ({
       lease: 'arriendo',
       level: 'A1',
@@ -107,10 +110,24 @@ function base(over: Partial<ExamDb> = {}) {
 const FAKE_AI: ExamAi = { provider: fakeProvider, model: 'fake' };
 const GRADER = { write: { model: 'fake', version: PROMPT_VERSION } };
 
-const deps = (db: ExamDb, user: { id: string } | null = ANA, ai: ExamAi = FAKE_AI): ExamDeps => ({
+/** Nombre opaco del audio de una escucha y su URL firmada (relativa al proyecto). */
+const AUDIO = `${'ab'.repeat(32)}.mp3`;
+const FIRMADA = `/storage/v1/object/sign/examen-audio/${AUDIO}?token=firma`;
+
+const audioFalso = (): ExamAudio & { sign: ReturnType<typeof vi.fn> } => ({
+  sign: vi.fn(async () => FIRMADA),
+});
+
+const deps = (
+  db: ExamDb,
+  user: { id: string } | null = ANA,
+  ai: ExamAi = FAKE_AI,
+  audio: ExamAudio = audioFalso(),
+): ExamDeps => ({
   getUser: async () => user,
   db,
   ai,
+  audio,
 });
 
 describe('función examen: entrada, sesión e interruptor', () => {
@@ -132,6 +149,10 @@ describe('función examen: entrada, sesión e interruptor', () => {
     { op: 'responder', attempt_id: INTENTO, slot: 0, opcion: 1 },
     { op: 'responder', attempt_id: INTENTO, slot: 1, opcion: 1.5 },
     { op: 'responder', attempt_id: INTENTO, slot: 1 },
+    { op: 'escuchar', attempt_id: INTENTO },
+    { op: 'escuchar', attempt_id: INTENTO, slot: 0 },
+    { op: 'escuchar', attempt_id: 'abc', slot: 9 },
+    { op: 'escuchar', attempt_id: INTENTO, slot: 9, reintento: 'sí' },
   ])('entrada inválida %j: 400', async (body) => {
     expect((await handleExam(body, deps(base()))).status).toBe(400);
   });
@@ -818,5 +839,204 @@ describe('calibrar', () => {
         deps(db),
       ),
     ).toEqual({ status: 400, body: { error: 'invalid', detalle: 'incompleta' } });
+  });
+});
+
+describe('escuchar (historia 3)', () => {
+  const ESCUCHA = {
+    slot: 9,
+    skill: 'listen',
+    passage: null,
+    question: 'What does Ana want?',
+    options: ['tea', 'coffee', 'water', 'milk'],
+    answer: null,
+    plays: 1,
+    transcript: 'Hi, I am Ana. I want a cup of tea.',
+    audio_path: AUDIO,
+    item_key: 'escucha-1',
+  };
+
+  /** Busca en todo el JSON (claves y valores) lo que nunca debe salir. */
+  function secretos(x: unknown, ruta = '$'): string[] {
+    if (Array.isArray(x)) return x.flatMap((v, i) => secretos(v, `${ruta}[${i}]`));
+    if (x && typeof x === 'object') {
+      return Object.entries(x).flatMap(([k, v]) => [
+        ...(/transcript|audio_path|item_key/.test(k) ? [`${ruta}.${k}`] : []),
+        ...secretos(v, `${ruta}.${k}`),
+      ]);
+    }
+    return typeof x === 'string' && /cup of tea|escucha-1/.test(x) ? [ruta] : [];
+  }
+
+  it('estado trae plays en la escucha, sin frase, ruta ni URL', async () => {
+    const db = base({
+      status: vi.fn(async () =>
+        estadoConSecretos({
+          attempt: { ...estadoConSecretos().attempt, questions: [ESCUCHA] },
+        }),
+      ),
+    });
+    const r = await handleExam({ op: 'estado' }, deps(db));
+    expect((r.body.attempt as { questions: unknown[] }).questions).toEqual([
+      {
+        slot: 9,
+        skill: 'listen',
+        passage: null,
+        question: 'What does Ana want?',
+        options: ['tea', 'coffee', 'water', 'milk'],
+        answer: null,
+        text: null,
+        plays: 1,
+      },
+    ]);
+    expect(secretos(r.body)).toEqual([]);
+    expect(JSON.stringify(r.body)).not.toMatch(/\.mp3|storage/);
+  });
+
+  it('una escucha sin plays de la base sale con 0; la lectura no trae plays', async () => {
+    const { plays: _, ...sinPlays } = ESCUCHA;
+    const r = publicStatus(
+      estadoConSecretos({
+        attempt: {
+          ...estadoConSecretos().attempt,
+          questions: [sinPlays, estadoConSecretos().attempt.questions[0]],
+        },
+      }),
+    );
+    const qs = (r.attempt as { questions: Record<string, unknown>[] }).questions;
+    expect(qs[0]!.plays).toBe(0);
+    expect(qs[1]).not.toHaveProperty('plays');
+  });
+
+  it('cuenta en la base y solo entonces firma 180 s; devuelve la ruta firmada relativa', async () => {
+    const db = base();
+    const audio = audioFalso();
+    const r = await handleExam(
+      { op: 'escuchar', attempt_id: INTENTO, slot: 9 },
+      deps(db, ANA, FAKE_AI, audio),
+    );
+    expect(r).toEqual({ status: 200, body: { url: FIRMADA, plays: 1 } });
+    expect(db.listen).toHaveBeenCalledWith(ANA.id, INTENTO, 9, false);
+    expect(LISTEN_URL_SECONDS).toBe(180);
+    expect(audio.sign).toHaveBeenCalledWith(AUDIO, 180);
+    expect(db.listen).toHaveBeenCalledBefore(audio.sign);
+  });
+
+  it('un reintento pasa a la base como tal', async () => {
+    const db = base();
+    await handleExam({ op: 'escuchar', attempt_id: INTENTO, slot: 9, reintento: true }, deps(db));
+    expect(db.listen).toHaveBeenCalledWith(ANA.id, INTENTO, 9, true);
+  });
+
+  it.each([
+    [
+      { error: 'invalid', detalle: 'listen_used' },
+      400,
+      { error: 'invalid', detalle: 'listen_used' },
+    ],
+    [{ error: 'invalid', detalle: 'cerrado' }, 400, { error: 'invalid', detalle: 'cerrado' }],
+    [{ error: 'invalid' }, 400, { error: 'invalid' }],
+  ])('%j → %i sin firmar', async (row, status, body) => {
+    const db = base({ listen: vi.fn(async () => row) });
+    const audio = audioFalso();
+    expect(
+      await handleExam(
+        { op: 'escuchar', attempt_id: INTENTO, slot: 9 },
+        deps(db, ANA, FAKE_AI, audio),
+      ),
+    ).toEqual({ status, body });
+    expect(audio.sign).not.toHaveBeenCalled();
+  });
+
+  it('sin interruptor no cuenta ni firma', async () => {
+    const db = base({ flagEnabled: vi.fn(async () => false) });
+    const audio = audioFalso();
+    expect(
+      (
+        await handleExam(
+          { op: 'escuchar', attempt_id: INTENTO, slot: 9 },
+          deps(db, ANA, FAKE_AI, audio),
+        )
+      ).status,
+    ).toBe(403);
+    expect(db.listen).not.toHaveBeenCalled();
+    expect(audio.sign).not.toHaveBeenCalled();
+  });
+
+  it('una ruta que no es hash no se firma; si firmar falla: 503', async () => {
+    const audio = audioFalso();
+    const raro = base({ listen: vi.fn(async () => ({ path: '../otro/archivo.mp3', plays: 1 })) });
+    expect(
+      await handleExam(
+        { op: 'escuchar', attempt_id: INTENTO, slot: 9 },
+        deps(raro, ANA, FAKE_AI, audio),
+      ),
+    ).toEqual({ status: 503, body: { error: 'unavailable' } });
+    expect(audio.sign).not.toHaveBeenCalled();
+    const caido: ExamAudio = {
+      sign: vi.fn(async () => {
+        throw new Error('storage');
+      }),
+    };
+    expect(
+      await handleExam(
+        { op: 'escuchar', attempt_id: INTENTO, slot: 9 },
+        deps(base(), ANA, FAKE_AI, caido),
+      ),
+    ).toEqual({ status: 503, body: { error: 'unavailable' } });
+  });
+
+  it('ninguna respuesta de ninguna operación lleva frase, ruta ni item_key', async () => {
+    const conSecretos = estadoConSecretos({
+      attempt: { ...estadoConSecretos().attempt, questions: [ESCUCHA] },
+    });
+    const db = base({
+      status: vi.fn(async () => conSecretos),
+      listen: vi.fn(async () => ({
+        path: AUDIO,
+        plays: 2,
+        transcript: ESCUCHA.transcript,
+        item_key: 'escucha-1',
+      })),
+    });
+    for (const body of [
+      { op: 'estado' },
+      { op: 'empezar' },
+      { op: 'responder', attempt_id: INTENTO, slot: 9, opcion: 0 },
+      { op: 'escuchar', attempt_id: INTENTO, slot: 9 },
+      { op: 'enviar', attempt_id: INTENTO },
+    ]) {
+      const r = await handleExam(body, deps(db));
+      expect(r.status, JSON.stringify(body)).toBe(200);
+      expect(secretos(r.body), JSON.stringify(body)).toEqual([]);
+    }
+  });
+
+  it('el cuerpo de escuchar cabe en 2 KB', () => {
+    expect(bodyLimit({ op: 'escuchar' })).toBe(2048);
+  });
+
+  it('la nota de escucha entra al total con la regla 75/60', async () => {
+    const db = base({
+      claim: vi.fn(async () => ({
+        lease: 'arriendo',
+        settings: { ...LECTURA, listen: { count: 8, minutes: 20 } },
+        answers: [
+          ...Array.from({ length: 8 }, (_, i) => ({ slot: i + 1, skill: 'read', score: 100 })),
+          ...Array.from({ length: 8 }, (_, i) => ({
+            slot: i + 9,
+            skill: 'listen',
+            score: i < 6 ? 100 : 0,
+          })),
+        ],
+      })),
+    });
+    await grade(db, INTENTO);
+    expect(db.finalize).toHaveBeenCalledWith(
+      INTENTO,
+      { read: 100, write: null, listen: 75, speak: null, total: 88 },
+      true,
+      'arriendo',
+    );
   });
 });

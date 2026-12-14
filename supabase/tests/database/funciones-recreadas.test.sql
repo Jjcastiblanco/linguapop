@@ -3,10 +3,10 @@
 -- en silencio lo que añadió otra. Cada aserción exige, en la versión vigente, la marca de lo que añadió una
 -- migración (nombrada en la descripción). Al recrear una de estas funciones, conservar todas las marcas o
 -- cambiar la aserción a conciencia. El comportamiento lo prueban tope-de-xp, tope-de-eventos, freno-global,
--- cohortes, liga-mas-barata, retencion, eventos-del-servidor, reiniciar-progreso, examen-de-nivel, ai-usage y
--- escritura-con-ia.
+-- cohortes, liga-mas-barata, retencion, eventos-del-servidor, reiniciar-progreso, examen-de-nivel, ai-usage,
+-- escritura-con-ia y escucha.
 begin;
-select plan(30);
+select plan(33);
 
 -- Por firma exacta (como retencion.test.sql): si cambia la firma, falla en vez de leer otra sobrecarga.
 create function pg_temp.cuerpo(p_funcion regprocedure) returns text
@@ -111,6 +111,18 @@ select is((select count(*)::integer from pg_proc p join pg_namespace n on n.oid 
 select is((select count(*)::integer from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and p.proname in ('exam_eligibility', 'exam_status', 'exam_start', 'exam_claim', 'exam_questions')), 5,
   '20261216 escritura_con_ia: una sola versión de cada función recreada');
+
+-- exam_status, exam_questions y exam_load_bank (recreadas en 20261217) ------------------------------------------
+select ok(pg_temp.cuerpo('public.exam_status(uuid, text, jsonb)') ~ 'v_settings := v_open\.settings'
+    and pg_temp.cuerpo('public.exam_status(uuid, text, jsonb)') ~ $re$a\.status = 'pendiente_ia' and a\.retry_at <= now\(\)$re$,
+  '20261217 escucha: estado arma las secciones de la retoma con los ajustes del intento y conserva los pendientes de 20261216');
+select ok(pg_temp.cuerpo('public.exam_questions(uuid)') ~ $re$'plays', a\.plays$re$
+    and pg_temp.cuerpo('public.exam_questions(uuid)') ~ $re$'text', case when a\.skill = 'write'$re$,
+  '20261217 escucha: las preguntas traen plays en la escucha y conservan el texto de la escritura');
+select ok(pg_temp.cuerpo('public.exam_load_bank(jsonb)') ~ $re$bucket_id = 'examen-audio'$re$
+    and pg_temp.cuerpo('public.exam_load_bank(jsonb)') ~ 'kb\.transcript'
+    and pg_temp.cuerpo('public.exam_load_bank(jsonb)') ~ 'no lleva opciones ni clave',
+  '20261217 escucha: la carga verifica el audio, cruza la escucha por la frase y conserva la escritura de 20261216');
 
 select * from finish();
 rollback;

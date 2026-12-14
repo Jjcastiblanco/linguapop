@@ -220,3 +220,13 @@
   font-size: 14px;
   font-weight: 700;
 }
+
+/* Escucha: el botón que suena (una repetición), sin subtítulos; las opciones van debajo. */
+.listen {
+  display: grid;
+  gap: 6px;
+}
+
+.listen .primary {
+  margin-top: 0;
+}

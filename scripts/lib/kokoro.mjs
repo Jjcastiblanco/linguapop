@@ -1,8 +1,8 @@
 // Voz de las grabaciones del curso: Kokoro 82M en Node y un MP3 de 40 kbps. Lo comparten
-// `generar-audio.mjs` (audio empaquetado) y `publicar-contenido.mjs` (audio publicado), para que
-// una misma clave suene igual venga de donde venga.
+// `generar-audio.mjs` (audio empaquetado), `publicar-contenido.mjs` (audio publicado) y
+// `cargar-banco.mjs` (escucha del examen), para que una misma clave suene igual venga de donde venga.
+// `kokoro-js` (y su modelo) se carga solo al sintetizar: codificar o importar este módulo no lo baja.
 import { Mp3Encoder } from '@breezystack/lamejs';
-import { KokoroTTS } from 'kokoro-js';
 import { DEFAULT_VOICE } from '../../packages/content/src/audio.ts';
 
 const MODEL = 'onnx-community/Kokoro-82M-v1.0-ONNX';
@@ -28,6 +28,7 @@ export function encodeMp3(samples, rate) {
 
 /** Carga el modelo una vez; devuelve `({ text, speed, voice }) => Buffer` con el MP3. */
 export async function loadSynthesizer() {
+  const { KokoroTTS } = await import('kokoro-js');
   const tts = await KokoroTTS.from_pretrained(MODEL, { dtype: 'q8', device: 'cpu' });
   return async ({ text, speed, voice }) => {
     const audio = await tts.generate(text, {

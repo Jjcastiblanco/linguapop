@@ -139,6 +139,31 @@ export function createApi({ url, anonKey, token = null, fetchFn = fetch }) {
       );
     },
 
+    /**
+     * Sube el audio de una escucha del examen al bucket privado (`examen-audio`, solo publicadores); si el nombre ya
+     * existe devuelve 'existente' sin reemplazarlo.
+     */
+    async uploadExamAudio(nombre, bytes) {
+      const response = await fetchFn(
+        `${base}/storage/v1/object/examen-audio/${encodeURIComponent(nombre)}`,
+        {
+          method: 'POST',
+          headers: headers({ 'Content-Type': 'audio/mpeg', 'x-upsert': 'false' }),
+          body: bytes,
+        },
+      );
+      if (response.ok) return 'subido';
+      const body = await response.json().catch(() => ({}));
+      if (
+        response.status === 409 ||
+        body.error === 'Duplicate' ||
+        String(body.statusCode) === '409'
+      ) {
+        return 'existente';
+      }
+      throw new ApiError(body.message ?? `HTTP ${response.status}`, response.status);
+    },
+
     publicBase: () => `${base}/storage/v1/object/public/audio/`,
   };
   return api;
