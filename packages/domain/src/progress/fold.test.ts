@@ -992,6 +992,71 @@ describe('nivel aprobado (server.level_passed@1)', () => {
   });
 });
 
+describe('intentos del examen (server.exam_attempt@1) y simulacro (server.mock_passed@1)', () => {
+  const INTENTO = '3f2b8c4e-9a1d-4e6f-8b7a-1c2d3e4f5a6b';
+  const intento = (revision: number, total: number, occurredAt: string) =>
+    evento(
+      'server.exam_attempt@1',
+      {
+        attempt_id: INTENTO,
+        level: 'B1',
+        modo: 'examen',
+        revision,
+        scores: { read: total, write: null, listen: null, speak: null, total },
+        passed: total >= 75,
+      },
+      occurredAt,
+    );
+
+  it('sin eventos del servidor no hay intentos ni simulacros', () => {
+    const s = foldEvents([], ctx);
+    expect(s.examAttempts).toEqual({});
+    expect(s.mockPassed).toEqual([]);
+  });
+
+  it('guarda el intento por id con sus notas', () => {
+    const s = foldEvents([intento(1, 80, '2026-10-27T10:00:00.000Z')], ctx);
+    expect(s.examAttempts).toEqual({
+      [INTENTO]: {
+        level: 'B1',
+        modo: 'examen',
+        revision: 1,
+        scores: { read: 80, write: null, listen: null, speak: null, total: 80 },
+        passed: true,
+      },
+    });
+  });
+
+  it('de dos revisiones del mismo intento queda la más alta, aunque llegue antes', () => {
+    const r1 = intento(1, 70, '2026-10-27T11:00:00.000Z');
+    const r2 = intento(2, 80, '2026-10-27T10:00:00.000Z');
+    for (const orden of [
+      [r1, r2],
+      [r2, r1],
+    ]) {
+      const s = foldEvents(orden, ctx);
+      expect(s.examAttempts[INTENTO]?.revision).toBe(2);
+      expect(s.examAttempts[INTENTO]?.passed).toBe(true);
+    }
+  });
+
+  it('una revisión que no es más alta no cambia el estado', () => {
+    const una = foldEvents([intento(2, 80, '2026-10-27T10:00:00.000Z')], ctx);
+    expect(applyEvent(una, intento(2, 50, '2026-10-27T12:00:00.000Z'), ctx)).toBe(una);
+  });
+
+  it('simulacro aprobado: el nivel una vez, en el orden de los niveles', () => {
+    const b1 = evento('server.mock_passed@1', { attempt_id: INTENTO, level: 'B1' });
+    const a2 = evento('server.mock_passed@1', {
+      attempt_id: '00000000-0000-4000-8000-0000000000d1',
+      level: 'A2',
+    });
+    const s = foldEvents([b1, a2, { ...b1, id: '00000000-0000-4000-8000-0000000000d2' }], ctx);
+    expect(s.mockPassed).toEqual(['A2', 'B1']);
+    expect(s.levelsPassed).toEqual([]);
+  });
+});
+
 describe('lección de un mundo: 80 % y unidades del paquete', () => {
   // Paquete A1 con una unidad que no está en el curso de siempre y otra después.
   const conNivel = {

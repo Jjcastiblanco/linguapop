@@ -1,5 +1,6 @@
 export * from './call';
 export * from './events';
+export * from './exam';
 export * from './exercises';
 export * from './league';
 export * from './lesson';

@@ -5,13 +5,15 @@ import { Navigate, useNavigate, useParams } from 'react-router';
 import { useCurriculumFlag, useOnline, useServices } from '../../composition/context';
 import { t } from '../../i18n';
 import styles from './Exam.module.css';
+import { ExamResult } from './ExamResult';
 import { skillName } from './ExamGate';
 
 type ScreenState =
   | { kind: 'loading' }
   | { kind: 'error' }
   | { kind: 'leave' }
-  | { kind: 'ready'; status: ExamStatus };
+  /** `celebrate`: se llega recién enviado (la fiesta del aprobado suena una sola vez y no al volver a abrir). */
+  | { kind: 'ready'; status: ExamStatus; celebrate?: boolean };
 
 const isLevel = (x: string | undefined): x is Level =>
   (LEVELS as readonly string[]).includes(x ?? '');
@@ -19,8 +21,8 @@ const isLevel = (x: string | undefined): x is Level =>
 /**
  * Examen de nivel a pantalla completa (`/mundo/:level/examen`), sin barras, vidas, chip ni emojis (AD-51). Todo
  * sale de `estado` (AD-38): con un intento abierto muestra una pregunta o tarea de escritura por pantalla; con el
- * resultado de hoy, el resultado mínimo (aprobado o no); con la escritura pendiente de la IA, un aviso y la vuelta
- * al mapa. «Volver al mapa» pide una sincronización para traer el nivel aprobado.
+ * resultado de hoy, «¡APROBASTE!» o «Esta vez no» (`ExamResult`); con la escritura pendiente de la IA, un aviso y la
+ * vuelta al mapa. Salir del resultado pide una sincronización para traer el nivel aprobado.
  */
 export function ExamScreen() {
   const param = useParams().level;
@@ -89,11 +91,15 @@ export function ExamScreen() {
         key={status.attempt.id}
         status={status}
         exitTo={world}
-        onSubmitted={(next) => setState({ kind: 'ready', status: next })}
+        onSubmitted={(next) => setState({ kind: 'ready', status: next, celebrate: true })}
       />
     );
   }
-  if (status.result) return <Result result={status.result} />;
+  if (status.result) {
+    return (
+      <ExamResult status={{ ...status, result: status.result }} celebrate={!!state.celebrate} />
+    );
+  }
   if (status.attempt) {
     // Enviado o calificándose: otra lectura de `estado` lo termina de calificar.
     return (
@@ -358,32 +364,6 @@ function PendingAi() {
           className={styles.primary}
           onClick={() => navigate('/aprender', { replace: true })}
         >
-          {t('exam.toMap')}
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function Result({ result }: { result: NonNullable<ExamStatus['result']> }) {
-  const { requestSync } = useServices();
-  const navigate = useNavigate();
-  const toMap = () => {
-    requestSync();
-    navigate('/aprender', { replace: true });
-  };
-  return (
-    <div className={styles.screen} data-testid="exam-result">
-      <div className={`${styles.body} ${styles.center}`}>
-        <h1 className={styles.verdict} role="status">
-          {result.passed ? t('exam.passed') : t('exam.failed')}
-        </h1>
-        <p className={styles.notice}>
-          {result.passed
-            ? t('exam.passed.line', { level: result.level })
-            : t('exam.failed.line', { level: result.level })}
-        </p>
-        <button type="button" className={styles.primary} onClick={toMap}>
           {t('exam.toMap')}
         </button>
       </div>

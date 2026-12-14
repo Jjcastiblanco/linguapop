@@ -1,5 +1,6 @@
 // Regla de aprobación del examen de nivel (AD-42, AD-49). Esta es la copia autoritativa: el servidor decide con
-// ella; `packages/domain` tendrá una copia solo para mostrar (historia 8). Sin Deno ni Supabase, para Vitest.
+// ella; `packages/domain` (`exam/regla.ts`) tiene una copia solo para mostrar (historia 9) que corre los mismos
+// casos (`regla-casos.json`). Sin Deno ni Supabase, para Vitest.
 
 export const SKILLS = ['read', 'write', 'listen', 'speak'] as const;
 export type Skill = (typeof SKILLS)[number];

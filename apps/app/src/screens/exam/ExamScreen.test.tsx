@@ -224,10 +224,10 @@ describe('examen de lectura', () => {
     }
   }
 
-  it('una pregunta por pantalla, sin vidas ni chip; al aprobar «¡APROBASTE!» y vuelve al mapa sincronizando', async () => {
+  it('una pregunta por pantalla, sin vidas ni chip; al aprobar «¡APROBASTE!» y sincroniza al salir', async () => {
     const exam = examenFingido();
     await exam.start();
-    const { router, requestSync } = await abrir('/mundo/A1/examen', exam);
+    const { requestSync } = await abrir('/mundo/A1/examen', exam);
     expect(await screen.findByTestId('exam-progress')).toHaveTextContent('Pregunta 1 de 8');
     const pantalla = screen.getByTestId('exam-screen');
     expect(pantalla.textContent).not.toMatch(/¿qué quiere decir\?|Vidas/);
@@ -237,10 +237,11 @@ describe('examen de lectura', () => {
     expect(exam.submit).toHaveBeenCalledWith(INTENTO);
     const resultado = await screen.findByTestId('exam-result');
     expect(resultado).toHaveTextContent('¡APROBASTE!');
-    expect(resultado).toHaveTextContent('Nivel A1 alcanzado en LinguaPop.');
-    await userEvent.click(screen.getByRole('button', { name: 'Volver al mapa' }));
+    expect(resultado).toHaveTextContent('Ya eres A1');
+    expect(resultado.textContent).not.toMatch(/\p{Extended_Pictographic}/u);
+    await userEvent.click(screen.getByRole('button', { name: 'Ir a A2' }));
     expect(requestSync).toHaveBeenCalledTimes(1);
-    expect(router.state.location.pathname).toBe('/aprender');
+    expect(screen.getByText('Abriendo A2…')).toBeInTheDocument();
   });
 
   it('con menos de 75 %: «Esta vez no»', async () => {

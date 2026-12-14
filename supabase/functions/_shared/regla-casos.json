@@ -1,0 +1,82 @@
+{
+  "_comentario": "Casos de la regla 75/60 (AD-42, AD-49). Los corren isPassed (supabase/functions/_shared/regla.test.ts, autoritativa) y la copia para mostrar de packages/domain (exam/regla.test.ts), que deduce las habilidades evaluadas de scores !== null. counts: preguntas por habilidad del intento (0 = no evaluada, su nota es null). faltan: lo que la copia de domain explica (habilidades bajo 60 de menor a mayor, empate en el orden lectura, escucha, escritura, habla; y si faltó el total).",
+  "casos": [
+    {
+      "nombre": "solo lectura con 75 aprueba",
+      "counts": { "read": 8, "write": 0, "listen": 0, "speak": 0 },
+      "scores": { "read": 75, "write": null, "listen": null, "speak": null, "total": 75 },
+      "aprobado": true,
+      "faltan": { "habilidades": [], "total": false }
+    },
+    {
+      "nombre": "solo lectura con 63 no aprueba por el total",
+      "counts": { "read": 8, "write": 0, "listen": 0, "speak": 0 },
+      "scores": { "read": 63, "write": null, "listen": null, "speak": null, "total": 63 },
+      "aprobado": false,
+      "faltan": { "habilidades": [], "total": true }
+    },
+    {
+      "nombre": "solo lectura con 50 no aprueba por la habilidad y el total",
+      "counts": { "read": 8, "write": 0, "listen": 0, "speak": 0 },
+      "scores": { "read": 50, "write": null, "listen": null, "speak": null, "total": 50 },
+      "aprobado": false,
+      "faltan": { "habilidades": ["read"], "total": true }
+    },
+    {
+      "nombre": "las cuatro con total 88 pero escucha 50 no aprueba",
+      "counts": { "read": 8, "write": 2, "listen": 8, "speak": 2 },
+      "scores": { "read": 100, "write": 100, "listen": 50, "speak": 100, "total": 88 },
+      "aprobado": false,
+      "faltan": { "habilidades": ["listen"], "total": false }
+    },
+    {
+      "nombre": "las cuatro en 60 o más con total 75 aprueba",
+      "counts": { "read": 8, "write": 2, "listen": 8, "speak": 2 },
+      "scores": { "read": 75, "write": 80, "listen": 60, "speak": 85, "total": 75 },
+      "aprobado": true,
+      "faltan": { "habilidades": [], "total": false }
+    },
+    {
+      "nombre": "las cuatro en 60 o más con total 74 no aprueba",
+      "counts": { "read": 8, "write": 2, "listen": 8, "speak": 2 },
+      "scores": { "read": 75, "write": 80, "listen": 60, "speak": 85, "total": 74 },
+      "aprobado": false,
+      "faltan": { "habilidades": [], "total": true }
+    },
+    {
+      "nombre": "una habilidad en 59 no aprueba",
+      "counts": { "read": 8, "write": 2, "listen": 8, "speak": 2 },
+      "scores": { "read": 75, "write": 80, "listen": 59, "speak": 85, "total": 75 },
+      "aprobado": false,
+      "faltan": { "habilidades": ["listen"], "total": false }
+    },
+    {
+      "nombre": "lectura y escritura: escritura 43 y total 72",
+      "counts": { "read": 8, "write": 2, "listen": 0, "speak": 0 },
+      "scores": { "read": 100, "write": 43, "listen": null, "speak": null, "total": 72 },
+      "aprobado": false,
+      "faltan": { "habilidades": ["write"], "total": true }
+    },
+    {
+      "nombre": "dos bajo 60: la más baja primero",
+      "counts": { "read": 8, "write": 2, "listen": 8, "speak": 2 },
+      "scores": { "read": 55, "write": 40, "listen": 90, "speak": 95, "total": 70 },
+      "aprobado": false,
+      "faltan": { "habilidades": ["write", "read"], "total": true }
+    },
+    {
+      "nombre": "dos bajo 60 empatadas: en el orden de las barras",
+      "counts": { "read": 8, "write": 2, "listen": 8, "speak": 2 },
+      "scores": { "read": 90, "write": 50, "listen": 50, "speak": 100, "total": 73 },
+      "aprobado": false,
+      "faltan": { "habilidades": ["listen", "write"], "total": true }
+    },
+    {
+      "nombre": "sin habilidades evaluadas no aprueba",
+      "counts": { "read": 0, "write": 0, "listen": 0, "speak": 0 },
+      "scores": { "read": null, "write": null, "listen": null, "speak": null, "total": 0 },
+      "aprobado": false,
+      "faltan": { "habilidades": [], "total": true }
+    }
+  ]
+}

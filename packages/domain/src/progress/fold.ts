@@ -432,6 +432,32 @@ function onLevelPassed(state: ProgressState, e: Of<'server.level_passed@1'>): Pr
   };
 }
 
+/**
+ * Intento calificado: se guarda por id con su revisión más alta. Una revisión menor o igual que la guardada no
+ * cambia nada, aunque llegue con fecha posterior.
+ */
+function onExamAttempt(state: ProgressState, e: Of<'server.exam_attempt@1'>): ProgressState {
+  const { attempt_id, level, modo, revision, scores, passed } = e.payload;
+  const saved = state.examAttempts[attempt_id];
+  if (saved && saved.revision >= revision) return state;
+  return {
+    ...state,
+    examAttempts: {
+      ...state.examAttempts,
+      [attempt_id]: { level, modo, revision, scores: { ...scores }, passed },
+    },
+  };
+}
+
+/** Simulacro aprobado: el nivel se agrega una vez, en el orden de `LEVELS`. */
+function onMockPassed(state: ProgressState, e: Of<'server.mock_passed@1'>): ProgressState {
+  if (state.mockPassed.includes(e.payload.level)) return state;
+  return {
+    ...state,
+    mockPassed: LEVELS.filter((l) => l === e.payload.level || state.mockPassed.includes(l)),
+  };
+}
+
 /** Aplica un evento al estado. Pura: no modifica el estado recibido ni revisa ids repetidos. */
 export function applyEvent(
   state: ProgressState,
@@ -457,8 +483,9 @@ export function applyEvent(
     case 'server.level_passed@1':
       return onLevelPassed(state, event);
     case 'server.exam_attempt@1':
-      // Se guarda para el historial, pero aún no se pliega (historia 9 del examen).
-      return state;
+      return onExamAttempt(state, event);
+    case 'server.mock_passed@1':
+      return onMockPassed(state, event);
   }
 }
 

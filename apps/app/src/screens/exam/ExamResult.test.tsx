@@ -1,0 +1,333 @@
+// @vitest-environment jsdom
+import { buildTestLevelPacks, type ExerciseSkill, type Level } from '@linguapop/content';
+import {
+  exercisesOfLesson,
+  type ExamRemote,
+  type ExamScores,
+  type ExamStatus,
+  type PendingEvent,
+  type ProgressEvent,
+} from '@linguapop/domain';
+import { act, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+import { createMemoryPackStore } from '../../composition/adapters/indexeddb-pack-store';
+import {
+  crearServicios,
+  interruptorFingido,
+  memoria,
+  paquetesFingidos,
+  relojFalso,
+  renderApp,
+} from '../../test/helpers';
+
+const [A1, A2] = buildTestLevelPacks();
+const INTENTO = '00000000-0000-4000-8000-0000000000e1';
+
+const notas = (n: Partial<ExamScores> & { total: number }): ExamScores => ({
+  read: null,
+  write: null,
+  listen: null,
+  speak: null,
+  ...n,
+});
+
+const base: ExamStatus = {
+  level: 'A1',
+  canStart: false,
+  blocked: 'attempt_used',
+  detail: null,
+  reopensAt: null,
+  attempt: null,
+  result: null,
+  sections: [{ skill: 'read', count: 8, minutes: 20 }],
+};
+
+/** Estado con el resultado de hoy ya calificado. */
+const conResultado = (
+  passed: boolean,
+  scores: ExamScores | null,
+  extra: Partial<ExamStatus> = {},
+): ExamStatus => ({
+  ...base,
+  ...extra,
+  result: { attemptId: INTENTO, level: extra.level ?? 'A1', passed, scores },
+});
+
+function examenFijo(estado: ExamStatus): ExamRemote {
+  return {
+    available: () => true,
+    status: vi.fn(async () => estado),
+    start: vi.fn(async () => estado),
+    answer: vi.fn(async () => undefined),
+    answerText: vi.fn(async () => undefined),
+    submit: vi.fn(async () => estado),
+  };
+}
+
+/** Un intento abierto de una pregunta; enviarlo devuelve `alEnviar`. */
+function examenDeUna(alEnviar: ExamStatus): ExamRemote {
+  const abierto: ExamStatus = {
+    ...base,
+    blocked: 'attempt_open',
+    attempt: {
+      id: INTENTO,
+      status: 'abierto',
+      level: 'A1',
+      questions: [
+        {
+          slot: 1,
+          skill: 'read',
+          passage: 'Tom has 2 apples.',
+          question: 'How many apples?',
+          options: ['1', '2'],
+          answer: null,
+          text: null,
+        },
+      ],
+    },
+  };
+  return { ...examenFijo(abierto), submit: vi.fn(async () => alEnviar) };
+}
+
+async function abrir(
+  exam: ExamRemote,
+  opts: {
+    antes?: PendingEvent[];
+    canListen?: boolean;
+    sinPaquete?: boolean;
+    /** A2 en el servidor: publicado (por defecto), sin publicar o con la descarga colgada. */
+    a2?: 'publicado' | 'sin-publicar' | 'colgado';
+  } = {},
+) {
+  const packStore = createMemoryPackStore();
+  if (!opts.sinPaquete) await packStore.put('A1', { version: 1, content: A1! });
+  const speech = {
+    capabilities: () => ({ canSpeak: true, canListen: opts.canListen ?? true }),
+    speak: vi.fn(async () => true),
+    listen: vi.fn(),
+    cancel: vi.fn(),
+  };
+  const a2 = opts.a2 ?? 'publicado';
+  const fingido = paquetesFingidos(
+    opts.sinPaquete
+      ? 'sin-red'
+      : {
+          A1: { version: 1, content: A1! },
+          ...(a2 === 'sin-publicar' ? {} : { A2: { version: 1, content: A2! } }),
+        },
+  ).remoto;
+  const remoto: typeof fingido = {
+    ...fingido,
+    latest: (level) =>
+      a2 === 'colgado' && level === 'A2' ? new Promise(() => undefined) : fingido.latest(level),
+  };
+  const services = await crearServicios({
+    storage: memoria().storage,
+    clock: relojFalso(),
+    featureFlags: interruptorFingido(true),
+    levelPackRemote: remoto,
+    packStore,
+    exam,
+    speech: speech as never,
+  });
+  if (opts.antes?.length) await services.progress.getState().record(opts.antes);
+  const requestSync = vi.fn();
+  services.requestSync = requestSync;
+  const play = vi.spyOn(services.composition.sound, 'play').mockImplementation(() => undefined);
+  return { services, requestSync, play, ...renderApp(services, '/mundo/A1/examen') };
+}
+
+/** Ids de los ejercicios de una habilidad en las lecciones de A1, en orden. */
+function idsDe(skill: ExerciseSkill): string[] {
+  const out: string[] = [];
+  for (const u of A1!.units)
+    for (const l of u.lessons)
+      for (const e of exercisesOfLesson(u, l))
+        if (e.skill === skill && !out.includes(e.id)) out.push(e.id);
+  return out;
+}
+
+const fallar = (ids: string[]): PendingEvent[] =>
+  ids.map((exerciseId) => ({
+    type: 'exercise_answered@1',
+    payload: { exerciseId, correct: false, mode: 'lesson' },
+  }));
+
+const nivelAprobado = (level: Level): ProgressEvent => ({
+  id: '00000000-0000-4000-8000-0000000000f1',
+  type: 'server.level_passed@1',
+  occurredAt: '2026-10-27T12:00:00.000Z',
+  contentVersion: 1,
+  payload: { level, attempt_id: INTENTO },
+});
+
+describe('«¡APROBASTE!»', () => {
+  it('al llegar de enviar: confeti, win una vez, insignia, «Ya eres», línea del nivel, nota y barras', async () => {
+    const aprobado = conResultado(true, notas({ read: 86, total: 86 }));
+    const { play } = await abrir(examenDeUna(aprobado));
+    const opciones = await screen.findByRole('radiogroup');
+    await userEvent.click(within(opciones).getAllByRole('radio')[1]!);
+    await userEvent.click(screen.getByRole('button', { name: 'Enviar' }));
+
+    const resultado = await screen.findByTestId('exam-result');
+    expect(screen.getByRole('status')).toHaveTextContent('¡APROBASTE!');
+    expect(screen.getByTestId('confetti')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Insignia de nivel A1' })).toHaveTextContent('A1');
+    expect(resultado).toHaveTextContent('Ya eres A1');
+    expect(resultado).toHaveTextContent('Puedes presentarte y hablar de ti con frases sencillas.');
+    expect(resultado).toHaveTextContent('Nota 86 % · nivel alcanzado en LinguaPop');
+    expect(screen.getByRole('progressbar', { name: 'Lectura, 86 %' })).toBeInTheDocument();
+    // Solo las habilidades con nota.
+    expect(screen.queryByTestId('exam-skill-listen')).toBeNull();
+    expect(resultado.textContent).not.toMatch(/\p{Extended_Pictographic}|certificado|oficial/iu);
+    expect(play).toHaveBeenCalledTimes(1);
+    expect(play).toHaveBeenCalledWith('win');
+  });
+
+  it('al volver a abrir la pantalla con el resultado: sin confeti ni sonido', async () => {
+    const { play } = await abrir(examenFijo(conResultado(true, notas({ read: 80, total: 80 }))));
+    await screen.findByTestId('exam-result');
+    expect(screen.queryByTestId('confetti')).toBeNull();
+    expect(play).not.toHaveBeenCalled();
+  });
+
+  /** «Ir a A2» con la sincronización que trae A1 aprobado al pedirla. */
+  async function irA2(opts: Parameters<typeof abrir>[1] = {}) {
+    const abierto = await abrir(
+      examenFijo(conResultado(true, notas({ read: 80, total: 80 }))),
+      opts,
+    );
+    const { services, requestSync } = abierto;
+    requestSync.mockImplementation(() => {
+      const { events } = services.progress.getState();
+      void services.progress.getState().importEvents([...events, nivelAprobado('A1')]);
+    });
+    return { ...abierto, boton: await screen.findByRole('button', { name: 'Ir a A2' }) };
+  }
+
+  it('«Ir a A2» espera el nivel aprobado y el paquete listo, y abre el mundo A2', async () => {
+    const { router, requestSync, boton } = await irA2();
+    await userEvent.click(boton);
+    expect(requestSync).toHaveBeenCalledTimes(1);
+    expect(await screen.findByTestId('world-screen-A2')).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/mundo/A2');
+  });
+
+  it('si A2 no se puede bajar (sin publicar, ahorro de datos o error), al mapa enseguida', async () => {
+    const { router, services, boton } = await irA2({ a2: 'sin-publicar' });
+    await userEvent.click(boton);
+    await waitFor(() => expect(router.state.location.pathname).toBe('/aprender'));
+    expect(services.levelPacks.getState().status.A2).toBe('missing');
+  });
+
+  it('si A2 sigue bajándose a los 10 s, va al mapa', async () => {
+    const { router, services, boton } = await irA2({ a2: 'colgado' });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      act(() => boton.click());
+      expect(screen.getByText('Abriendo A2…')).toBeInTheDocument();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(9_000);
+      });
+      expect(services.levelPacks.getState().status.A2).toBe('downloading');
+      expect(router.state.location.pathname).toBe('/mundo/A1/examen');
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1_000);
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(router.state.location.pathname).toBe('/aprender');
+  });
+
+  it('si la sincronización no llega en 10 s, va al mapa', async () => {
+    const { router } = await abrir(examenFijo(conResultado(true, notas({ read: 80, total: 80 }))));
+    const boton = await screen.findByRole('button', { name: 'Ir a A2' });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      act(() => boton.click());
+      expect(screen.getByText('Abriendo A2…')).toBeInTheDocument();
+      act(() => vi.advanceTimersByTime(10_000));
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(router.state.location.pathname).toBe('/aprender');
+  });
+
+  it('C2 aprobado: «Ir al mapa»', async () => {
+    const { router } = await abrir(
+      examenFijo(conResultado(true, notas({ read: 90, total: 90 }), { level: 'C2' })),
+    );
+    expect(await screen.findByText(/Ya eres C2/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Ir al mapa' }));
+    expect(router.state.location.pathname).toBe('/aprender');
+  });
+});
+
+describe('«Esta vez no»', () => {
+  it('nombra la habilidad que faltó, la regla, barras con la marca y hasta 3 refuerzos', async () => {
+    const fallados = idsDe('write').slice(0, 4);
+    const { router, requestSync } = await abrir(
+      examenFijo(
+        conResultado(false, notas({ read: 100, write: 43, total: 72 }), {
+          reopensAt: '2026-10-28T05:00:00.000Z',
+        }),
+      ),
+      { antes: fallar(fallados) },
+    );
+    const resultado = await screen.findByTestId('exam-result');
+    expect(screen.getAllByRole('status')[0]).toHaveTextContent('Esta vez no.');
+    expect(screen.getByTestId('exam-missing')).toHaveTextContent(
+      'Te faltó escritura (43 %). Nota 72 %: necesitas 75 % y 60 % en cada habilidad.',
+    );
+    expect(
+      screen.getByRole('progressbar', { name: 'Escritura, 43 %, por reforzar' }),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('exam-skill-write')).toHaveAttribute('data-tone', 'weak');
+    const refuerzos = screen.getByTestId('exam-reinforce');
+    expect(refuerzos).toHaveTextContent('Te preparé 3 refuerzos');
+    expect(within(refuerzos).getAllByRole('listitem')).toHaveLength(3);
+    expect(screen.getByTestId('exam-reopens')).toHaveTextContent('Vuelve mañana a las 5:00 a. m.');
+    expect(resultado.textContent).not.toMatch(/\p{Extended_Pictographic}|APROBASTE/u);
+    await userEvent.click(screen.getByRole('button', { name: 'Empezar refuerzos' }));
+    expect(requestSync).toHaveBeenCalledTimes(1);
+    expect(router.state.location.pathname).toBe('/practicar/sesion');
+  });
+
+  it('solo por el total: dice que faltó la nota total, sin nombrar habilidad', async () => {
+    await abrir(examenFijo(conResultado(false, notas({ read: 70, listen: 70, total: 70 }))));
+    expect(await screen.findByTestId('exam-missing')).toHaveTextContent(
+      'Te faltó la nota total. Nota 70 %',
+    );
+    expect(screen.getByTestId('exam-missing').textContent).not.toMatch(/lectura|escucha/);
+    expect(screen.queryByTestId('exam-reopens')).toBeNull();
+  });
+
+  it('varias bajo 60: la más baja primero y la otra', async () => {
+    await abrir(
+      examenFijo(conResultado(false, notas({ read: 55, write: 40, listen: 90, total: 62 }))),
+    );
+    expect(await screen.findByTestId('exam-missing')).toHaveTextContent(
+      'Te faltó escritura (40 %) y lectura (55 %).',
+    );
+  });
+
+  it('sin refuerzos pendientes: «Sigue con las lecciones de A1» al mundo', async () => {
+    const { router } = await abrir(examenFijo(conResultado(false, notas({ read: 50, total: 50 }))));
+    await screen.findByTestId('exam-result');
+    expect(screen.queryByTestId('exam-reinforce')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Sigue con las lecciones de A1' }));
+    expect(router.state.location.pathname).toBe('/mundo/A1');
+  });
+
+  it('sin el paquete del nivel: barras y nota, sin refuerzos', async () => {
+    await abrir(examenFijo(conResultado(false, notas({ read: 50, total: 50 }))), {
+      sinPaquete: true,
+    });
+    await screen.findByTestId('exam-result');
+    expect(screen.getByTestId('exam-bars')).toBeInTheDocument();
+    expect(screen.queryByTestId('exam-reinforce')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Volver al mapa' })).toBeInTheDocument();
+  });
+});

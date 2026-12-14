@@ -29,6 +29,7 @@ export {
   WORD_EXERCISE_PREFIX,
   currentHearts,
   initialProgress,
+  type ExamAttemptRecord,
   type ProgressSettings,
   type ProgressState,
   type ProgressStats,
