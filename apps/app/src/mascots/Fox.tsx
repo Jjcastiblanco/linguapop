@@ -10,12 +10,20 @@ export type FoxProps = {
   /** Si es solo adorno, se oculta a los lectores de pantalla. */
   decorative?: boolean;
   className?: string;
+  /** Al celebrar, los adornos con emojis alrededor; sin ellos donde no van emojis (resultado del examen, AD-51). */
+  sparkles?: boolean;
 };
 
 const DARK = '#3b1d0a';
 
 /** El zorro de LinguaPop: reacciona con su estado de ánimo (reposo, feliz, triste o celebrando). */
-export function Fox({ mood = 'idle', width, decorative = false, className }: FoxProps) {
+export function Fox({
+  mood = 'idle',
+  width,
+  decorative = false,
+  className,
+  sparkles = true,
+}: FoxProps) {
   const joyful = mood === 'happy' || mood === 'celebrate';
   const moodClass = mood === 'idle' ? '' : styles[mood];
 
@@ -111,7 +119,7 @@ export function Fox({ mood = 'idle', width, decorative = false, className }: Fox
         />
       )}
 
-      {mood === 'celebrate' && (
+      {mood === 'celebrate' && sparkles && (
         <g data-part="sparkles">
           <text x="14" y="40" fontSize="26">
             🎉

@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { computeScores, isPassed, isScores, type Counts, type Skill } from './regla';
+import casosJson from './regla-casos.json';
+import { computeScores, isPassed, isScores, type Counts, type Scores, type Skill } from './regla';
+
+/** Un caso de la regla compartido con la copia de `packages/domain` (`regla-casos.json`). */
+type Caso = { nombre: string; counts: Counts; scores: Scores; aprobado: boolean };
+const CASOS = casosJson.casos as Caso[];
 
 const LECTURA: Counts = { read: 8, write: 0, listen: 0, speak: 0 };
 const TODAS: Counts = { read: 8, write: 2, listen: 8, speak: 2 };
@@ -55,6 +60,20 @@ describe('regla 75/60 (AD-42)', () => {
   it('sin habilidades evaluadas no aprueba', () => {
     const vacio: Counts = { read: 0, write: 0, listen: 0, speak: 0 };
     expect(isPassed(computeScores([], vacio), vacio)).toBe(false);
+  });
+});
+
+describe('casos compartidos con la copia de domain (regla-casos.json)', () => {
+  it.each(CASOS.map((c) => [c.nombre, c] as const))('%s', (_nombre, c) => {
+    expect(isPassed(c.scores, c.counts)).toBe(c.aprobado);
+  });
+
+  it('las habilidades con nota son las que el intento pide', () => {
+    for (const c of CASOS) {
+      for (const k of ['read', 'write', 'listen', 'speak'] as const) {
+        expect(c.scores[k] !== null, `${c.nombre}: ${k}`).toBe(c.counts[k] > 0);
+      }
+    }
   });
 });
 

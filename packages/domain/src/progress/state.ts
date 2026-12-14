@@ -1,5 +1,6 @@
 import type { Level } from '@linguapop/content';
 import { INITIAL_STREAK, type DayKey, type StreakPlan, type StreakState } from '../streak';
+import type { ExamScores } from '../ports/exam-remote';
 
 /** Prefijo de los ids de ejercicios de palabra suelta (repaso de palabras a mejorar). */
 export const WORD_EXERCISE_PREFIX = 'w-';
@@ -85,7 +86,20 @@ export type ProgressState = {
   speakTyped: string[];
   /** Niveles aprobados (`server.level_passed@1`), sin repetir y en orden de `LEVELS`. */
   levelsPassed: Level[];
+  /** Intentos del examen y del simulacro calificados (`server.exam_attempt@1`), con su revisión más alta. */
+  examAttempts: Record<string, ExamAttemptRecord>;
+  /** Niveles con el simulacro aprobado (`server.mock_passed@1`), sin repetir y en orden de `LEVELS`. */
+  mockPassed: Level[];
   settings: ProgressSettings;
+};
+
+/** Un intento calificado del examen o del simulacro, como lo dice su revisión más alta. */
+export type ExamAttemptRecord = {
+  level: Level;
+  modo: 'examen' | 'simulacro';
+  revision: number;
+  scores: ExamScores;
+  passed: boolean;
 };
 
 export function initialProgress(): ProgressState {
@@ -116,6 +130,8 @@ export function initialProgress(): ProgressState {
     achievements: {},
     speakTyped: [],
     levelsPassed: [],
+    examAttempts: {},
+    mockPassed: [],
     settings: {
       dailyGoalXp: DEFAULT_DAILY_GOAL_XP,
       plan: 'pro',

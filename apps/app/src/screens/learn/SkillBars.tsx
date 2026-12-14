@@ -1,22 +1,20 @@
 import { type ExerciseSkill, type Level, type Unit } from '@linguapop/content';
 import {
+  EXAM_SKILL_ORDER,
   SKILL_PASS_PERCENT,
-  dayKey,
-  practiceConfig,
   skillReport,
   toReinforce,
   type SkillBar,
 } from '@linguapop/domain';
 import { useMemo, useState, type CSSProperties } from 'react';
-import { useNavigate } from 'react-router';
-import { useProgress, useServices } from '../../composition/context';
+import { useProgress } from '../../composition/context';
 import { t } from '../../i18n';
 import { Modal } from '../../ui/Modal';
-import { PRACTICE_SESSION_PATH } from '../practice/PracticeScreen';
+import { useSkillPractice } from './practica-de-habilidad';
 import styles from './SkillBars.module.css';
 
 /** Orden de las barras, como en la maqueta: Lectura, Escucha, Escritura, Habla. */
-const BAR_ORDER: readonly ExerciseSkill[] = ['read', 'listen', 'write', 'speak'];
+const BAR_ORDER: readonly ExerciseSkill[] = EXAM_SKILL_ORDER;
 
 /** Gris si aún no hay nada que medir: sin ejercicios de la habilidad o sin ninguno respondido. */
 const isIdle = (bar: SkillBar) => bar.total === 0 || !bar.started;
@@ -35,23 +33,13 @@ function ariaLabel(skill: ExerciseSkill, bar: SkillBar): string {
  * planes). En habla, sin micrófono, se dice el motivo y no hay botón.
  */
 export function SkillBars({ level, units }: { level: Level; units: Unit[] }) {
-  const { composition, lesson } = useServices();
   const progress = useProgress((s) => s.progress);
-  const navigate = useNavigate();
+  const skillPractice = useSkillPractice(units);
   const [open, setOpen] = useState<ExerciseSkill | null>(null);
   const report = useMemo(() => skillReport(units, progress), [units, progress]);
 
   function practice(skill: ExerciseSkill) {
-    const today = dayKey(composition.clock.now(), progress.settings.timeZone);
-    const result = practiceConfig(
-      { kind: 'reinforce-level', units, skill },
-      { units: composition.course.units, progress, random: composition.random },
-      today,
-    );
-    if (!result.ok) return;
-    setOpen(null);
-    lesson.getState().start(result.config);
-    navigate(PRACTICE_SESSION_PATH);
+    if (skillPractice.practice(skill)) setOpen(null);
   }
 
   return (
@@ -121,6 +109,7 @@ export function SkillBars({ level, units }: { level: Level; units: Unit[] }) {
           bar={report[open]}
           level={level}
           units={units}
+          canPractice={skillPractice.canPractice(open)}
           onPractice={() => practice(open)}
           onClose={() => setOpen(null)}
         />
@@ -134,6 +123,7 @@ function ReinforceSheet({
   bar,
   level,
   units,
+  canPractice,
   onPractice,
   onClose,
 }: {
@@ -141,13 +131,13 @@ function ReinforceSheet({
   bar: SkillBar;
   level: Level;
   units: Unit[];
+  canPractice: boolean;
   onPractice: () => void;
   onClose: () => void;
 }) {
-  const { composition } = useServices();
   const progress = useProgress((s) => s.progress);
   const items = toReinforce(units, progress, skill);
-  const noMic = skill === 'speak' && !composition.speech.capabilities().canListen;
+  const noMic = !canPractice;
 
   return (
     <Modal title={t('skills.sheet', { skill: t(`skills.${skill}`) })} onClose={onClose}>

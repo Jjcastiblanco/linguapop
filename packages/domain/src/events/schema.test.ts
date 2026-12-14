@@ -63,6 +63,7 @@ const validos = {
     scores: { read: 75, write: null, listen: null, speak: null, total: 75 },
     passed: true,
   },
+  'server.mock_passed@1': { attempt_id: '3f2b8c4e-9a1d-4e6f-8b7a-1c2d3e4f5a6b', level: 'B1' },
 } as const;
 
 const evento = (type: string, payload: unknown, extra: Record<string, unknown> = {}) => ({
@@ -73,7 +74,7 @@ const evento = (type: string, payload: unknown, extra: Record<string, unknown> =
 });
 
 describe('catálogo de eventos', () => {
-  it('declara nueve eventos, todos con versión 1', () => {
+  it('declara diez eventos, todos con versión 1', () => {
     expect([...EVENT_TYPES].sort()).toEqual(Object.keys(validos).sort());
     for (const t of EVENT_TYPES) expect(t.endsWith('@1')).toBe(true);
   });
@@ -114,6 +115,15 @@ describe('catálogo de eventos', () => {
       ProgressEventSchema.safeParse(evento('server.exam_attempt@1', { ...v, modo: 'otro' }))
         .success,
     ).toBe(false);
+  });
+
+  it('server.mock_passed@1 exige el intento (UUID) y un nivel de A1 a C2', () => {
+    const v = validos['server.mock_passed@1'];
+    const con = (payload: unknown) =>
+      ProgressEventSchema.safeParse(evento('server.mock_passed@1', payload)).success;
+    expect(con({ ...v, level: 'Z9' })).toBe(false);
+    expect(con({ ...v, attempt_id: 'x' })).toBe(false);
+    expect(con({ level: 'B1' })).toBe(false);
   });
 
   it.each(Object.entries(validos))('acepta un evento válido: %s', (type, payload) => {

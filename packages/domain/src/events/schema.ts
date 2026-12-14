@@ -121,7 +121,8 @@ const Payloads = {
   }),
   /**
    * Intento de examen calificado (AD-40): solo lo escribe el servidor. Notas enteras 0–100 por habilidad
-   * (`null` si el intento no la evalúa) y total. La app aún no lo pliega (historia 9 del examen).
+   * (`null` si el intento no la evalúa) y total. Una nueva calificación del mismo intento sube `revision`; el
+   * estado guarda la revisión más alta.
    */
   'server.exam_attempt': z.object({
     attempt_id: z.uuid(),
@@ -136,6 +137,11 @@ const Payloads = {
       total: Nota,
     }),
     passed: z.boolean(),
+  }),
+  /** Simulacro aprobado (AD-40): solo lo escribe el servidor. */
+  'server.mock_passed': z.object({
+    attempt_id: z.uuid(),
+    level: z.enum(LEVELS),
   }),
 } as const;
 
@@ -161,6 +167,7 @@ export const ProgressEventSchema = z.discriminatedUnion('type', [
   envelope('legacy_imported'),
   envelope('server.level_passed'),
   envelope('server.exam_attempt'),
+  envelope('server.mock_passed'),
 ]);
 
 export type ProgressEvent = z.infer<typeof ProgressEventSchema>;
