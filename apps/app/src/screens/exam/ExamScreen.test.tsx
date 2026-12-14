@@ -162,7 +162,7 @@ describe('puerta del examen', () => {
     const reglas = await screen.findByTestId('exam-rules');
     expect(reglas.textContent).toContain('Lectura: 8 preguntas');
     expect(reglas.textContent).not.toContain('min');
-    expect(reglas.textContent).toContain('75 %');
+    expect(reglas.textContent).toContain('75\u00a0%');
     expect(reglas.textContent).toContain('un intento por día');
     expect(reglas.textContent).toContain('nivel alcanzado en LinguaPop');
     await userEvent.click(screen.getByRole('button', { name: 'Empezar' }));
