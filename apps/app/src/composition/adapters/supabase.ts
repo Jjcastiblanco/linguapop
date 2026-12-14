@@ -116,6 +116,6 @@ export function createSupabaseServices(
     featureFlags: createSupabaseFeatureFlags(client as unknown as FeatureFlagsClientLike),
     clientVersion: createSupabaseClientVersion(client as unknown as ClientVersionClientLike),
     levelPackRemote: createSupabaseLevelPackRemote(client as unknown as LevelPackClientLike),
-    exam: createSupabaseExam(client as unknown as ExamFunctionsClientLike),
+    exam: createSupabaseExam(client as unknown as ExamFunctionsClientLike, url),
   };
 }

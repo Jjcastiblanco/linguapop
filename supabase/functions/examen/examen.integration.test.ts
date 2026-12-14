@@ -10,7 +10,7 @@ import {
 } from '../../../packages/domain/src';
 import { TEST_CONTEXT } from '../../../packages/domain/src/progress/test-support';
 // @ts-expect-error módulos .mjs de herramienta, sin tipos
-import { cargarBanco, leerBanco } from '../../../scripts/lib/banco.mjs';
+import { cargarBanco, leerBanco, sintetizarJuguete } from '../../../scripts/lib/banco.mjs';
 // @ts-expect-error módulos .mjs de herramienta, sin tipos
 import { createApi } from '../../../scripts/lib/supabase-http.mjs';
 
@@ -41,14 +41,21 @@ type Banco = {
   items: {
     skill: string;
     question: string;
+    transcript?: string;
     options?: { id: string; text: string }[];
     answer?: string;
   }[];
 };
-type Pregunta = { slot: number; skill: string; question: string; options: string[] };
+type Pregunta = {
+  slot: number;
+  skill: string;
+  question: string;
+  options: string[];
+  plays?: number;
+};
 
 describe.skipIf(!url || !anonKey || !serviceKey)(
-  'examen de lectura y escritura contra Supabase local',
+  'examen de lectura, escucha y escritura contra Supabase local',
   () => {
     /** Una petición a la API local con la clave de servicio o la sesión de una persona. */
     async function api(
@@ -127,15 +134,19 @@ describe.skipIf(!url || !anonKey || !serviceKey)(
       });
     });
 
-    /** Carga el juguete y calibra la escritura A1 con el proveedor falso, como `pnpm examen:calibrar`. */
+    /**
+     * Carga el juguete (el publicador sube el MP3 de juguete de cada escucha, como `pnpm examen:cargar
+     * --audio-juguete`) y calibra la escritura A1 con el proveedor falso, como `pnpm examen:calibrar`.
+     */
     async function cargarYCalibrar() {
       const publicador = await cuenta({ publicador: true });
       const banco = leerBanco(JUGUETE) as Banco;
       const carga = await cargarBanco({
         api: createApi({ url, anonKey, token: publicador.token }),
         banco,
+        sintetizar: sintetizarJuguete(),
       });
-      expect(carga.nuevas + carga.sin_cambios).toBe(30);
+      expect(carga.nuevas + carga.sin_cambios).toBe(54);
 
       const corrida = crypto.randomUUID();
       for (let indice = 1; indice <= 10; indice++) {
@@ -193,7 +204,7 @@ describe.skipIf(!url || !anonKey || !serviceKey)(
       ).toEqual({ status: 403, body: { error: 'forbidden' } });
     });
 
-    it('calibra, lee y escribe, envía y queda calificado; el segundo empezar da attempt_used', async () => {
+    it('calibra, lee, escucha y escribe, envía y queda calificado; el segundo empezar da attempt_used', async () => {
       const banco = await cargarYCalibrar();
 
       const ana = await cuenta({ interruptor: true });
@@ -209,6 +220,7 @@ describe.skipIf(!url || !anonKey || !serviceKey)(
       expect(estado.body).toMatchObject({ level: 'A1', can_start: true, attempt: null });
       expect(estado.body.sections).toEqual([
         { skill: 'read', count: 8, minutes: 20 },
+        { skill: 'listen', count: 8, minutes: 20 },
         { skill: 'write', count: 2, minutes: 25 },
       ]);
 
@@ -220,9 +232,54 @@ describe.skipIf(!url || !anonKey || !serviceKey)(
         questions: Pregunta[];
       };
       expect(intento.status).toBe('abierto');
-      expect(intento.questions).toHaveLength(10);
+      expect(intento.questions).toHaveLength(18);
+      const escuchas = intento.questions.filter((q) => q.skill === 'listen');
+      expect(escuchas.map((q) => q.plays)).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
 
-      // La prueba conoce la clave del juguete; la función no la manda nunca.
+      // Escuchar: cuenta y firma; la repetición también; la tercera, listen_used. La URL firmada (relativa) da el
+      // MP3 a cualquiera que la tenga mientras dure, sin sesión.
+      const primera = escuchas[0]!;
+      const oir = (reintento?: boolean) =>
+        llamar({
+          op: 'escuchar',
+          attempt_id: intento.id,
+          slot: primera.slot,
+          ...(reintento ? { reintento } : {}),
+        });
+      const una = await oir();
+      expect(una.status).toBe(200);
+      expect(una.body.plays).toBe(1);
+      expect(una.body.url).toMatch(
+        /^\/storage\/v1\/object\/sign\/examen-audio\/[0-9a-f]{64}\.mp3\?token=/,
+      );
+      const audio = await fetch(`${url}${una.body.url as string}`);
+      expect(audio.status).toBe(200);
+      expect(audio.headers.get('content-type')).toBe('audio/mpeg');
+      expect(Buffer.from(await audio.arrayBuffer()).length).toBeGreaterThan(0);
+      expect((await oir(true)).body.plays).toBe(1);
+      expect((await oir()).body.plays).toBe(2);
+      expect(await oir()).toEqual({
+        status: 400,
+        body: { error: 'invalid', detalle: 'listen_used' },
+      });
+      // Un slot de lectura no se escucha; y el bucket no se lee sin firma, ni con la sesión de la estudiante.
+      expect((await llamar({ op: 'escuchar', attempt_id: intento.id, slot: 1 })).status).toBe(400);
+      const nombre = /examen-audio\/([0-9a-f]{64}\.mp3)/.exec(una.body.url as string)![1]!;
+      expect((await fetch(`${url}/storage/v1/object/public/examen-audio/${nombre}`)).ok).toBe(
+        false,
+      );
+      const conSesion = await fetch(
+        `${url}/storage/v1/object/authenticated/examen-audio/${nombre}`,
+        {
+          headers: { apikey: anonKey!, authorization: `Bearer ${ana.token}` },
+        },
+      );
+      expect(conSesion.ok).toBe(false);
+      // Recargar: estado restaura lo escuchado.
+      const recargado = (await llamar({ op: 'estado' })).body.attempt as { questions: Pregunta[] };
+      expect(recargado.questions.find((q) => q.slot === primera.slot)!.plays).toBe(2);
+
+      // La prueba conoce la clave del juguete; la función no la manda nunca. En escucha acierta 6 de 8.
       for (const q of intento.questions) {
         if (q.skill === 'write') {
           expect(q.options).toEqual([]);
@@ -236,12 +293,15 @@ describe.skipIf(!url || !anonKey || !serviceKey)(
           continue;
         }
         const item = banco.items.find((i) => i.question === q.question)!;
-        const correcta = item.options!.find((o) => o.id === item.answer)!.text;
+        const acertar = q.skill !== 'listen' || escuchas.indexOf(q) < 6;
+        const elegida = item.options!.find((o) =>
+          acertar ? o.id === item.answer : o.id !== item.answer,
+        )!.text;
         const r = await llamar({
           op: 'responder',
           attempt_id: intento.id,
           slot: q.slot,
-          opcion: q.options.indexOf(correcta),
+          opcion: q.options.indexOf(elegida),
         });
         expect(r).toMatchObject({ status: 200, body: { ok: true } });
       }
@@ -256,13 +316,15 @@ describe.skipIf(!url || !anonKey || !serviceKey)(
 
       const enviado = await llamar({ op: 'enviar', attempt_id: intento.id });
       expect(enviado.status).toBe(200);
-      // Lectura 100 y escritura 80 (rúbrica del proveedor falso): total 90.
+      // Lectura 100, escucha 75 (6 de 8) y escritura 80 (rúbrica del proveedor falso): total 85.
       expect(enviado.body.result).toEqual({
         attempt_id: intento.id,
         level: 'A1',
         passed: true,
-        scores: { read: 100, write: 80, listen: null, speak: null, total: 90 },
+        scores: { read: 100, write: 80, listen: 75, speak: null, total: 85 },
       });
+      // Después de enviar no se escucha.
+      expect((await oir()).body).toEqual({ error: 'invalid', detalle: 'cerrado' });
       expect(enviado.body.level).toBe('A2');
       // Doble envío (otra pestaña): devuelve el mismo estado sin recalificar.
       expect((await llamar({ op: 'enviar', attempt_id: intento.id })).body.result).toEqual(
@@ -301,10 +363,10 @@ describe.skipIf(!url || !anonKey || !serviceKey)(
       expect(otraVez.body.error).toBe('attempt_used');
       expect(Date.parse(otraVez.body.reopens_at as string)).toBeGreaterThan(Date.now());
 
-      // Ninguna respuesta lleva la clave ni ids de preguntas u opciones.
+      // Ninguna respuesta lleva la clave, ids de preguntas u opciones, ni la frase o la ruta de la escucha.
       const todo = JSON.stringify(respuestas);
       expect(todo).not.toMatch(
-        /correct|option_order|item_id|item_key|juguete-|lease|"answer":"|criteria|comment|grader/,
+        /correct|option_order|item_id|item_key|juguete-|lease|"answer":"|criteria|comment|grader|transcript|audio_path|dogs at home/,
       );
     });
 

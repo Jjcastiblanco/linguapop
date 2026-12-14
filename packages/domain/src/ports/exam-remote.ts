@@ -8,7 +8,8 @@ export type ExamScores = Record<ExamSkill, number | null> & { total: number };
 
 /**
  * Una pregunta como la entrega el servidor: sin clave ni ids de opciones; `answer` es la posición elegida. Las
- * tareas de escritura no tienen opciones: `text` es el texto guardado (o `null` si aún no hay).
+ * tareas de escritura no tienen opciones: `text` es el texto guardado (o `null` si aún no hay). Las de escucha no
+ * traen la frase ni su audio: `plays` dice cuántas veces se oyó (0–2) y el audio se pide con `listen`.
  */
 export type ExamQuestion = {
   slot: number;
@@ -18,7 +19,12 @@ export type ExamQuestion = {
   options: string[];
   answer: number | null;
   text: string | null;
+  /** Solo en escucha: reproducciones ya contadas por el servidor (la primera y una repetición). */
+  plays?: number;
 };
+
+/** Lo que devuelve `listen`: la URL firmada (de vida corta) del audio y las reproducciones contadas. */
+export type ExamListen = { url: string; plays: number };
 
 export type ExamAttemptStatus =
   'abierto' | 'enviado' | 'vencido' | 'calificando' | 'calificado' | 'pendiente_ia';
@@ -52,7 +58,7 @@ export type ExamStatus = {
 /**
  * Por qué falló una operación: sin sesión, interruptor apagado, sin el rol que pide la operación (calibrar), intento
  * en curso, intento del día usado, sin derecho a presentar (C2 aprobado, sin banco o sin calibrar), entrada
- * rechazada, servidor caído o sin red.
+ * rechazada (también una escucha ya oída dos veces: `invalid` con `detail: 'listen_used'`), servidor caído o sin red.
  */
 export type ExamFailure =
   | 'signed-out'
@@ -94,6 +100,12 @@ export interface ExamRemote {
   answer(attemptId: string, slot: number, choice: number): Promise<void>;
   /** Guarda el texto de una tarea de escritura (hasta 1.000 caracteres); solo confirma. */
   answerText(attemptId: string, slot: number, text: string): Promise<void>;
+  /**
+   * Pide el audio de un slot de escucha: el servidor cuenta la reproducción (a lo sumo 2) y devuelve su URL firmada.
+   * `retry` tras un fallo (sin respuesta o el audio no sonó): dentro de 30 s del último conteo no cuenta otra vez.
+   * La tercera vez falla con `invalid` y `detail: 'listen_used'`.
+   */
+  listen(attemptId: string, slot: number, retry?: boolean): Promise<ExamListen>;
   /** Envía el intento y devuelve el estado ya calificado (o pendiente, si la IA falló). */
   submit(attemptId: string): Promise<ExamStatus>;
 }

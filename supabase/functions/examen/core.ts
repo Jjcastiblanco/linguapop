@@ -1,9 +1,9 @@
-// Lógica de la función `examen` (épica examen de nivel, historias 2 y 5; AD-38, AD-39, AD-41..AD-43, AD-45), sin
+// Lógica de la función `examen` (épica examen de nivel, historias 2, 3 y 5; AD-38, AD-39, AD-41..AD-43, AD-45), sin
 // Deno ni Supabase: la base y la IA llegan inyectadas y las pruebas corren con Vitest. Las transiciones del
 // intento las hacen las funciones SQL `exam_*` bajo el candado de la persona; aquí se valida la entrada, se
 // comprueba el interruptor, se califica la escritura con la IA y la nota con la regla de `_shared`, y se arma la
-// respuesta. Ninguna respuesta lleva la clave, ids de preguntas u opciones ni el detalle de la IA: el estado se
-// copia campo por campo.
+// respuesta. Ninguna respuesta lleva la clave, ids de preguntas u opciones, la frase de la escucha, la ruta de su
+// audio ni el detalle de la IA: el estado se copia campo por campo y `escuchar` solo devuelve la URL firmada.
 import {
   CALIBRATION_SIZE,
   GRADE_MAX_TOKENS,
@@ -38,7 +38,14 @@ export function bodyLimit(body: unknown): number {
 
 export const FLAG_KEY = 'curriculo_nuevo';
 
-export const OPERATIONS = ['estado', 'empezar', 'responder', 'enviar', 'calibrar'] as const;
+export const OPERATIONS = [
+  'estado',
+  'empezar',
+  'responder',
+  'escuchar',
+  'enviar',
+  'calibrar',
+] as const;
 export type Operation = (typeof OPERATIONS)[number];
 
 /**
@@ -46,6 +53,12 @@ export type Operation = (typeof OPERATIONS)[number];
  * (20 s + reintento) queda por debajo del arriendo de 120 s (`exam_claim`) y de los 150 s de Edge Functions.
  */
 export const GRADING_BUDGET_MS = 70_000;
+
+/** Vida de la URL firmada del audio de una escucha, en segundos. */
+export const LISTEN_URL_SECONDS = 180;
+
+/** Nombre del objeto del audio de una escucha en `examen-audio`: hash opaco. */
+const AUDIO_PATH = /^[0-9a-f]{64}\.mp3$/;
 
 type Row = Record<string, unknown>;
 
@@ -60,6 +73,11 @@ export type ExamDb = {
   answer(userId: string, attemptId: string, slot: number, choice: number): Promise<Row>;
   answerText(userId: string, attemptId: string, slot: number, text: string): Promise<Row>;
   submit(userId: string, attemptId: string): Promise<Row>;
+  /**
+   * Cuenta una reproducción de un slot de escucha (`exam_listen`) y devuelve `{ path, plays }`, o
+   * `{ error, detalle? }`. Con `retry`, dentro de los 30 s del último conteo devuelve la ruta sin contar.
+   */
+  listen(userId: string, attemptId: string, slot: number, retry: boolean): Promise<Row>;
   claim(attemptId: string): Promise<Row>;
   gradeAnswer(
     attemptId: string,
@@ -100,11 +118,21 @@ export type ExamDb = {
 /** El proveedor de IA del examen (`EXAM_MODEL`) y el nombre de su modelo; sin claves, `provider` es null. */
 export type ExamAi = { provider: AiProvider | null; model: string };
 
+/** El bucket privado del audio del examen, con el cliente de servicio. */
+export type ExamAudio = {
+  /**
+   * URL firmada de lectura de `path` por `expiresIn` segundos, relativa al proyecto
+   * (`/storage/v1/object/sign/…?token=…`); falla si no se pudo firmar.
+   */
+  sign(path: string, expiresIn: number): Promise<string>;
+};
+
 export type ExamDeps = {
   /** La persona de la sesión, o `null` sin sesión, con un JWT inválido, con el rol anónimo o anónima. */
   getUser(): Promise<{ id: string } | null>;
   db: ExamDb;
   ai: ExamAi;
+  audio: ExamAudio;
   /** Reloj en ms (para las pruebas del tope de tiempo). */
   now?: () => number;
 };
@@ -133,6 +161,7 @@ type Input =
   | { op: 'estado' | 'empezar' }
   | { op: 'responder'; attemptId: string; slot: number; choice: number }
   | { op: 'responder'; attemptId: string; slot: number; text: string }
+  | { op: 'escuchar'; attemptId: string; slot: number; retry: boolean }
   | { op: 'enviar'; attemptId: string }
   | ({ op: 'calibrar' } & Calibrate);
 
@@ -180,9 +209,14 @@ function validate(body: unknown): Input | null {
   const attemptId = b.attempt_id;
   if (typeof attemptId !== 'string' || !UUID.test(attemptId)) return null;
   if (op === 'enviar') return { op, attemptId };
-  if (op !== 'responder') return null;
+  if (op !== 'responder' && op !== 'escuchar') return null;
   const { slot, opcion, texto } = b;
   if (typeof slot !== 'number' || !Number.isInteger(slot) || slot < 1 || slot > 100) return null;
+  if (op === 'escuchar') {
+    const { reintento } = b;
+    if (reintento !== undefined && typeof reintento !== 'boolean') return null;
+    return { op, attemptId, slot, retry: reintento === true };
+  }
   if (texto !== undefined) {
     if (opcion !== undefined || typeof texto !== 'string' || chars(texto) > MAX_ANSWER_CHARS)
       return null;
@@ -278,6 +312,8 @@ export function publicStatus(row: Row): Record<string, unknown> {
             options: Array.isArray(q.options) ? q.options.map((o) => str(o) ?? '') : [],
             answer: int(q.answer),
             text: str(q.text),
+            // Escucha: solo cuántas veces se oyó; la URL sale únicamente de `escuchar`.
+            ...(q.skill === 'listen' ? { plays: int(q.plays) ?? 0 } : {}),
           })),
         }
       : null,
@@ -533,7 +569,9 @@ async function calibrate(
 /**
  * Una operación del examen. Orden: sesión (401), entrada (400), y luego `calibrar` (rol publicador, 403
  * `forbidden`) o el interruptor (403) y la operación. Toda pantalla se arma con `estado`; `empezar` y `enviar`
- * devuelven el estado nuevo, `responder` solo confirma.
+ * devuelven el estado nuevo, `responder` solo confirma y `escuchar` devuelve `{ url, plays }`: la URL firmada
+ * (relativa al proyecto, 180 s) del audio de un slot de escucha. La tercera vez responde 400 `invalid` con
+ * `detalle: 'listen_used'`.
  */
 export async function handleExam(body: unknown, deps: ExamDeps): Promise<ExamResponse> {
   const user = await deps.getUser().catch(() => null);
@@ -564,6 +602,21 @@ export async function handleExam(body: unknown, deps: ExamDeps): Promise<ExamRes
             : await db.answer(user.id, input.attemptId, input.slot, input.choice);
         if (typeof r.error === 'string') return failure(r);
         return { status: 200, body: { ok: true } };
+      }
+      case 'escuchar': {
+        // Primero cuenta (o reconoce un reintento en la gracia) y solo entonces firma.
+        const r = await db.listen(user.id, input.attemptId, input.slot, input.retry);
+        if (typeof r.error === 'string') return failure(r);
+        const path = str(r.path);
+        const plays = int(r.plays);
+        if (!path || !AUDIO_PATH.test(path) || plays === null) {
+          return { status: 503, body: { error: 'unavailable' } };
+        }
+        const url = await deps.audio.sign(path, LISTEN_URL_SECONDS);
+        if (!url.startsWith('/storage/v1/object/sign/examen-audio/')) {
+          return { status: 503, body: { error: 'unavailable' } };
+        }
+        return { status: 200, body: { url, plays } };
       }
       case 'enviar': {
         const r = await db.submit(user.id, input.attemptId);

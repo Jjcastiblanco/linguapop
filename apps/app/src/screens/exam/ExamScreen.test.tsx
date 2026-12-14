@@ -40,6 +40,19 @@ const tareas = (): ExamQuestion[] =>
     text: null,
   }));
 
+/** Ocho preguntas de escucha después de la lectura (historia 3): sin frase ni audio, solo `plays`. */
+const escuchas = (): ExamQuestion[] =>
+  Array.from({ length: 8 }, (_, i) => ({
+    slot: i + 9,
+    skill: 'listen',
+    passage: null,
+    question: `What does Ana want? (${i + 1})`,
+    options: ['coffee', 'tea', 'water', 'milk'],
+    answer: null,
+    text: null,
+    plays: 0,
+  }));
+
 const base: ExamStatus = {
   level: 'A1',
   canStart: true,
@@ -55,7 +68,10 @@ const base: ExamStatus = {
  * Examen en memoria: empezar fija 8 preguntas (y 2 tareas de escritura con `escritura`); enviar aprueba si acierta 6
  * o más (la opción 1). Un texto con «FALLA» deja el intento pendiente de la IA.
  */
-function examenFingido(inicial: Partial<ExamStatus> | ExamError = {}, { escritura = false } = {}) {
+function examenFingido(
+  inicial: Partial<ExamStatus> | ExamError = {},
+  { escritura = false, escucha = false } = {},
+) {
   let estado: ExamStatus = inicial instanceof ExamError ? base : { ...base, ...inicial };
   if (escritura) {
     estado = {
@@ -63,6 +79,22 @@ function examenFingido(inicial: Partial<ExamStatus> | ExamError = {}, { escritur
       sections: [...estado.sections, { skill: 'write', count: 2, minutes: 25 }],
     };
   }
+  if (escucha) {
+    estado = {
+      ...estado,
+      sections: [...estado.sections, { skill: 'listen', count: 8, minutes: 20 }],
+    };
+  }
+  /** Cambia las reproducciones de un slot en el estado (lo que `estado` devolvería al recargar). */
+  const ponerPlays = (slot: number, plays: number) => {
+    estado = {
+      ...estado,
+      attempt: estado.attempt && {
+        ...estado.attempt,
+        questions: estado.attempt.questions.map((q) => (q.slot === slot ? { ...q, plays } : q)),
+      },
+    };
+  };
   const respuestas = new Map<number, number>();
   const textos = new Map<number, string>();
   const exam: ExamRemote & { [k: string]: unknown } = {
@@ -80,7 +112,11 @@ function examenFingido(inicial: Partial<ExamStatus> | ExamError = {}, { escritur
           id: INTENTO,
           status: 'abierto',
           level: 'A1',
-          questions: escritura ? [...preguntas(), ...tareas()] : preguntas(),
+          questions: [
+            ...preguntas(),
+            ...(escucha ? escuchas() : []),
+            ...(escritura ? tareas() : []),
+          ],
         },
       };
       return estado;
@@ -108,6 +144,15 @@ function examenFingido(inicial: Partial<ExamStatus> | ExamError = {}, { escritur
       };
     }),
     textos,
+    ponerPlays,
+    // Como `exam_listen`: cuenta hasta 2; un reintento tras una reproducción no cuenta (la gracia de 30 s).
+    listen: vi.fn(async (_id: string, slot: number, retry = false) => {
+      const n = estado.attempt?.questions.find((q) => q.slot === slot)?.plays ?? 0;
+      if (retry && n > 0) return { url: `https://audio.test/${slot}.mp3?token=t`, plays: n };
+      if (n >= 2) throw new ExamError('invalid', { detail: 'listen_used' });
+      ponerPlays(slot, n + 1);
+      return { url: `https://audio.test/${slot}.mp3?token=t`, plays: n + 1 };
+    }),
     submit: vi.fn(async () => {
       if ([...textos.values()].some((x) => x.includes('FALLA'))) {
         estado = {
@@ -136,7 +181,20 @@ function examenFingido(inicial: Partial<ExamStatus> | ExamError = {}, { escritur
   return exam;
 }
 
-async function abrir(ruta: string, exam: ExamRemote, { online = true } = {}) {
+/** Reproductor del audio fingido: suena al instante (o según `play`). */
+function audioFingido() {
+  return {
+    unlock: vi.fn(),
+    play: vi.fn(async (_url: string, _rate: number): Promise<'ended' | 'stopped'> => 'ended'),
+    stop: vi.fn(),
+  };
+}
+
+async function abrir(
+  ruta: string,
+  exam: ExamRemote,
+  { online = true, examAudio = audioFingido() } = {},
+) {
   const packStore = createMemoryPackStore();
   await packStore.put('A1', { version: 1, content: A1 });
   const services = await crearServicios({
@@ -146,6 +204,7 @@ async function abrir(ruta: string, exam: ExamRemote, { online = true } = {}) {
     levelPackRemote: paquetesFingidos({ A1: { version: 1, content: A1 } }).remoto,
     packStore,
     exam,
+    examAudio,
   });
   if (!online) services.connectivity.setState({ online: false });
   const requestSync = vi.fn();
@@ -455,5 +514,150 @@ describe('examen con escritura (historia 5)', () => {
     const puerta = await screen.findByTestId('exam-gate');
     expect(await within(puerta).findByText('Estamos calificando tu escritura.')).toBeTruthy();
     expect(within(puerta).getByRole('button', { name: 'Examen de A1' })).toBeEnabled();
+  });
+});
+
+describe('examen con escucha (historia 3)', () => {
+  /** Empieza un intento con lectura y escucha, con la lectura ya respondida: abre en la primera escucha. */
+  async function enLaEscucha(audio = audioFingido()) {
+    const exam = examenFingido({}, { escucha: true });
+    await exam.start();
+    for (let slot = 1; slot <= 8; slot++) await exam.answer(INTENTO, slot, 1);
+    const abierto = await abrir('/mundo/A1/examen', exam, { examAudio: audio });
+    expect(await screen.findByTestId('exam-progress')).toHaveTextContent(
+      'Sección 2 de 2: Escucha · Pregunta 1 de 8',
+    );
+    return { exam, audio, ...abierto };
+  }
+
+  it('las reglas cuentan las preguntas de escucha', async () => {
+    await abrir('/mundo/A1', examenFingido({}, { escucha: true }));
+    const puerta = await screen.findByTestId('exam-gate');
+    await userEvent.click(await within(puerta).findByRole('button', { name: 'Examen de A1' }));
+    expect((await screen.findByTestId('exam-rules')).textContent).toContain('Escucha: 8 preguntas');
+  });
+
+  it('«Escuchar» suena, queda «Repetir (1 vez)» y luego se deshabilita; las opciones siguen', async () => {
+    const { exam, audio } = await enLaEscucha();
+    const pantalla = screen.getByTestId('exam-screen');
+    expect(pantalla.textContent).not.toMatch(/subtítulo|transcrip|\p{Extended_Pictographic}/iu);
+    expect(pantalla.textContent).not.toMatch(/\bCC\b/);
+    await userEvent.click(screen.getByRole('button', { name: 'Escuchar' }));
+    expect(audio.unlock).toHaveBeenCalledBefore(exam.listen as ReturnType<typeof vi.fn>);
+    expect(exam.listen).toHaveBeenCalledWith(INTENTO, 9, false);
+    expect(audio.play).toHaveBeenCalledWith('https://audio.test/9.mp3?token=t', 1);
+    await userEvent.click(await screen.findByRole('button', { name: 'Repetir (1 vez)' }));
+    expect(exam.listen).toHaveBeenCalledTimes(2);
+    expect(audio.play).toHaveBeenCalledTimes(2);
+    expect(
+      await screen.findByRole('button', { name: 'Ya lo escuchaste dos veces' }),
+    ).toBeDisabled();
+    const radios = within(screen.getByRole('radiogroup')).getAllByRole('radio');
+    await userEvent.click(radios[1]!);
+    expect(exam.answer).toHaveBeenLastCalledWith(INTENTO, 9, 1);
+  });
+
+  it('al recargar, estado restaura lo escuchado', async () => {
+    const exam = examenFingido({}, { escucha: true });
+    await exam.start();
+    for (let slot = 1; slot <= 8; slot++) await exam.answer(INTENTO, slot, 1);
+    (exam.ponerPlays as (slot: number, plays: number) => void)(9, 1);
+    (exam.ponerPlays as (slot: number, plays: number) => void)(10, 2);
+    await abrir('/mundo/A1/examen', exam);
+    expect(await screen.findByRole('button', { name: 'Repetir (1 vez)' })).toBeEnabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
+    expect(screen.getByRole('button', { name: 'Ya lo escuchaste dos veces' })).toBeDisabled();
+  });
+
+  it('con la petición en curso el botón queda deshabilitado', async () => {
+    const { exam } = await enLaEscucha();
+    const original = exam.listen;
+    let responder: () => void = () => undefined;
+    exam.listen = vi.fn(async (id: string, slot: number, retry?: boolean) => {
+      await new Promise<void>((r) => (responder = r));
+      return original(id, slot, retry);
+    });
+    const boton = screen.getByRole('button', { name: 'Escuchar' });
+    await userEvent.click(boton);
+    expect(boton).toBeDisabled();
+    await userEvent.click(boton);
+    expect(exam.listen).toHaveBeenCalledTimes(1);
+    await act(async () => responder());
+    expect(await screen.findByRole('button', { name: 'Repetir (1 vez)' })).toBeEnabled();
+  });
+
+  it('sin conexión no gasta: «Necesitas conexión para esto» y el siguiente toque es un reintento', async () => {
+    const { exam } = await enLaEscucha();
+    const original = exam.listen;
+    exam.listen = vi.fn(async () => {
+      throw new ExamError('network');
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'Escuchar' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Necesitas conexión para esto');
+    exam.listen = vi.fn(original);
+    await userEvent.click(screen.getByRole('button', { name: 'Escuchar' }));
+    expect(exam.listen).toHaveBeenCalledWith(INTENTO, 9, true);
+    expect(await screen.findByRole('button', { name: 'Repetir (1 vez)' })).toBeEnabled();
+  });
+
+  it('si el audio no suena, lo dice, se puede reintentar sin gastar y responder igual', async () => {
+    const audio = audioFingido();
+    audio.play.mockRejectedValueOnce(new Error('decode'));
+    const { exam } = await enLaEscucha(audio);
+    await userEvent.click(screen.getByRole('button', { name: 'Escuchar' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo reproducir el audio');
+    // Contó 1 en el servidor, pero el botón ofrece volver a escuchar como reintento.
+    await userEvent.click(screen.getByRole('button', { name: 'Escuchar' }));
+    expect(exam.listen).toHaveBeenLastCalledWith(INTENTO, 9, true);
+    expect(await screen.findByRole('button', { name: 'Repetir (1 vez)' })).toBeEnabled();
+    expect(screen.queryByRole('alert')).toBeNull();
+    await userEvent.click(within(screen.getByRole('radiogroup')).getAllByRole('radio')[0]!);
+    expect(exam.answer).toHaveBeenLastCalledWith(INTENTO, 9, 0);
+  });
+
+  it('cortado al cambiar de pregunta no cuenta como oído: al volver se pide como reintento', async () => {
+    const audio = audioFingido();
+    audio.play.mockResolvedValueOnce('stopped');
+    const { exam } = await enLaEscucha(audio);
+    await userEvent.click(screen.getByRole('button', { name: 'Escuchar' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Escuchar' }));
+    expect(exam.listen).toHaveBeenLastCalledWith(INTENTO, 9, true);
+  });
+
+  it('con el intento ya cerrado (enviado en otra pestaña) vuelve a leer el estado y muestra el resultado', async () => {
+    const { exam } = await enLaEscucha();
+    const llamadas = (exam.status as ReturnType<typeof vi.fn>).mock.calls.length;
+    exam.listen = vi.fn(async () => {
+      await exam.submit(INTENTO);
+      throw new ExamError('invalid', { detail: 'cerrado' });
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'Escuchar' }));
+    expect(await screen.findByTestId('exam-result')).toBeTruthy();
+    expect((exam.status as ReturnType<typeof vi.fn>).mock.calls.length).toBe(llamadas + 1);
+    expect(screen.queryByText('No se pudo reproducir el audio')).toBeNull();
+  });
+
+  it('la tercera vez el servidor responde listen_used y el botón se deshabilita', async () => {
+    const { exam } = await enLaEscucha();
+    exam.listen = vi.fn(async () => {
+      throw new ExamError('invalid', { detail: 'listen_used' });
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'Escuchar' }));
+    expect(
+      await screen.findByRole('button', { name: 'Ya lo escuchaste dos veces' }),
+    ).toBeDisabled();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('el audio se corta al cambiar de pregunta y al salir', async () => {
+    const { audio, router } = await enLaEscucha();
+    audio.stop.mockClear();
+    await userEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
+    expect(audio.stop).toHaveBeenCalled();
+    audio.stop.mockClear();
+    await userEvent.click(screen.getByRole('button', { name: 'Salir del examen' }));
+    await act(async () => undefined);
+    expect(router.state.location.pathname).not.toBe('/mundo/A1/examen');
+    expect(audio.stop).toHaveBeenCalled();
   });
 });

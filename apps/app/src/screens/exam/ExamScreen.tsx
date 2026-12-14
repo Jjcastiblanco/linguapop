@@ -20,7 +20,8 @@ const isLevel = (x: string | undefined): x is Level =>
 
 /**
  * Examen de nivel a pantalla completa (`/mundo/:level/examen`), sin barras, vidas, chip ni emojis (AD-51). Todo
- * sale de `estado` (AD-38): con un intento abierto muestra una pregunta o tarea de escritura por pantalla; con el
+ * sale de `estado` (AD-38): con un intento abierto muestra una pregunta (de lectura o de escucha, que se oye y se
+ * repite una vez, sin subtítulos) o tarea de escritura por pantalla; con el
  * resultado de hoy, «¡APROBASTE!» o «Esta vez no» (`ExamResult`); con la escritura pendiente de la IA, un aviso y la
  * vuelta al mapa. Salir del resultado pide una sincronización para traer el nivel aprobado.
  */
@@ -92,6 +93,7 @@ export function ExamScreen() {
         status={status}
         exitTo={world}
         onSubmitted={(next) => setState({ kind: 'ready', status: next, celebrate: true })}
+        onStale={() => void load()}
       />
     );
   }
@@ -158,10 +160,16 @@ function Quiz({
   status,
   exitTo,
   onSubmitted,
+  onStale,
 }: {
   status: ExamStatus;
   exitTo: string;
   onSubmitted: (next: ExamStatus) => void;
+  /**
+   * El intento ya no está como se ve (cerrado, vencido o enviado en otra pestaña) o la sesión o el interruptor
+   * cambiaron: vuelve a leer `estado`, que muestra el resultado o sale.
+   */
+  onStale: () => void;
 }) {
   const { composition } = useServices();
   const attempt = status.attempt!;
@@ -176,6 +184,12 @@ function Quiz({
     ),
   );
   const [saveError, setSaveError] = useState(false);
+  // Escucha: reproducciones contadas por el servidor (restauradas desde `estado`), la pregunta cuyo audio se pide o
+  // suena, el error de la pantalla y los slots cuyo último intento falló (el siguiente se pide como reintento).
+  const [plays, setPlays] = useState<number[]>(() => questions.map((x) => x.plays ?? 0));
+  const [listening, setListening] = useState<number | null>(null);
+  const [listenError, setListenError] = useState<'network' | 'play' | null>(null);
+  const [retrySlots, setRetrySlots] = useState<ReadonlySet<number>>(() => new Set());
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState(false);
   const q = questions[index]!;
@@ -225,7 +239,77 @@ function Quiz({
 
   const go = (next: number) => {
     saveText(index);
+    setListenError(null);
     setIndex(next);
+  };
+
+  // El audio se corta al cambiar de pregunta y al salir del examen.
+  const player = composition.examAudio;
+  useEffect(() => () => player.stop(), [index, player]);
+  const shown = useRef(index);
+  useEffect(() => {
+    shown.current = index;
+  }, [index]);
+  const inFlight = useRef(false);
+
+  const markRetry = (slot: number, on: boolean) =>
+    setRetrySlots((all) => {
+      const next = new Set(all);
+      if (on) next.add(slot);
+      else next.delete(slot);
+      return next;
+    });
+
+  /**
+   * Toca «Escuchar»: el audio se prepara en el mismo toque, el servidor cuenta la reproducción y firma la URL, y
+   * entonces suena. Sin respuesta o si no suena, el siguiente toque es un reintento (dentro de 30 s no cuenta).
+   */
+  const listen = async (question: ExamQuestion, i: number) => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    player.unlock();
+    setListening(i);
+    setListenError(null);
+    let url: string;
+    try {
+      const r = await composition.exam.listen(
+        attempt.id,
+        question.slot,
+        retrySlots.has(question.slot),
+      );
+      setPlays((all) => all.map((x, k) => (k === i ? r.plays : x)));
+      url = r.url;
+    } catch (e) {
+      const reason = e instanceof ExamError ? e.reason : 'unavailable';
+      inFlight.current = false;
+      setListening(null);
+      if (reason === 'invalid' && e instanceof ExamError && e.detail === 'listen_used') {
+        setPlays((all) => all.map((x, k) => (k === i ? 2 : x)));
+        markRetry(question.slot, false);
+      } else if (reason === 'network' || reason === 'unavailable') {
+        markRetry(question.slot, true);
+        setListenError(reason === 'network' ? 'network' : 'play');
+      } else {
+        onStale();
+      }
+      return;
+    }
+    // Ya cambió de pregunta: no suena aquí; volver a esta pide un reintento.
+    if (shown.current !== i) {
+      markRetry(question.slot, true);
+      inFlight.current = false;
+      setListening(null);
+      return;
+    }
+    try {
+      // Solo cuenta como oído si terminó; cortado (cambio de pregunta, salir) queda para reintentar.
+      markRetry(question.slot, (await player.play(url, 1)) !== 'ended');
+    } catch {
+      markRetry(question.slot, true);
+      setListenError('play');
+    }
+    inFlight.current = false;
+    setListening(null);
   };
 
   const submit = async () => {
@@ -254,6 +338,9 @@ function Quiz({
   );
   const ofSkill = questions.filter((x) => x.skill === q.skill);
   const text = texts[index] ?? '';
+  const heard = plays[index] ?? 0;
+  const canRetry = retrySlots.has(q.slot);
+  const listenUsed = heard >= 2 && !canRetry;
 
   return (
     <Shell
@@ -273,6 +360,30 @@ function Quiz({
         })}
       </p>
       {q.passage && <p className={styles.passage}>{q.passage}</p>}
+      {q.skill === 'listen' && (
+        <div className={styles.listen} data-testid="exam-listen">
+          <button
+            type="button"
+            className={styles.primary}
+            disabled={listening !== null || listenUsed}
+            aria-busy={listening === index}
+            onClick={() => void listen(q, index)}
+          >
+            {t(
+              listenUsed
+                ? 'exam.listen.used'
+                : heard === 1 && !canRetry
+                  ? 'exam.listen.repeat'
+                  : 'exam.listen.play',
+            )}
+          </button>
+          {listenError && (
+            <p className={styles.error} role="alert">
+              {t(listenError === 'network' ? 'exam.offline' : 'exam.listen.error')}
+            </p>
+          )}
+        </div>
+      )}
       <h1 className={styles.question}>{q.question}</h1>
       {q.skill === 'write' ? (
         <div className={styles.writing}>

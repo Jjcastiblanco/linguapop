@@ -7,6 +7,8 @@ delete from public.exam_attempts;
 delete from public.exam_item_keys;
 delete from public.exam_items;
 delete from public.exam_calibration;
+-- Sin escucha: la prueba escucha la cubre.
+update public.exam_settings set listen_count = 0;
 
 insert into auth.users (id, instance_id, aud, role, email)
 values

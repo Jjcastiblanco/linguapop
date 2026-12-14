@@ -674,6 +674,678 @@
       "answer": "a"
     },
     {
+      "id": "juguete-a1-listen-01",
+      "version": 2,
+      "level": "A1",
+      "skill": "listen",
+      "kind": "examen",
+      "transcript": "I have 2 dogs at home.",
+      "question": "How many dogs does the boy have? (1)",
+      "options": [
+        {
+          "id": "a",
+          "text": "12 dogs"
+        },
+        {
+          "id": "b",
+          "text": "2 dogs"
+        },
+        {
+          "id": "c",
+          "text": "32 dogs"
+        },
+        {
+          "id": "d",
+          "text": "52 dogs"
+        }
+      ],
+      "answer": "b"
+    },
+    {
+      "id": "juguete-a1-listen-02",
+      "version": 2,
+      "level": "A1",
+      "skill": "listen",
+      "kind": "examen",
+      "transcript": "I have 3 dogs at home.",
+      "question": "How many dogs does the boy have? (2)",
+      "options": [
+        {
+          "id": "a",
+          "text": "13 dogs"
+        },
+        {
+          "id": "b",
+          "text": "3 dogs"
+        },
+        {
+          "id": "c",
+          "text": "33 dogs"
+        },
+        {
+          "id": "d",
+          "text": "53 dogs"
+        }
+      ],
+      "answer": "b"
+    },
+    {
+      "id": "juguete-a1-listen-03",
+      "version": 2,
+      "level": "A1",
+      "skill": "listen",
+      "kind": "examen",
+      "transcript": "I have 4 dogs at home.",
+      "question": "How many dogs does the boy have? (3)",
+      "options": [
+        {
+          "id": "a",
+          "text": "14 dogs"
+        },
+        {
+          "id": "b",
+          "text": "4 dogs"
+        },
+        {
+          "id": "c",
+          "text": "34 dogs"
+        },
+        {
+          "id": "d",
+          "text": "54 dogs"
+        }
+      ],
+      "answer": "b"
+    },
+    {
+      "id": "juguete-a1-listen-04",
+      "version": 2,
+      "level": "A1",
+      "skill": "listen",
+      "kind": "examen",
+      "transcript": "I have 5 dogs at home.",
+      "question": "How many dogs does the boy have? (4)",
+      "options": [
+        {
+          "id": "a",
+          "text": "15 dogs"
+        },
+        {
+          "id": "b",
+          "text": "5 dogs"
+        },
+        {
+          "id": "c",
+          "text": "35 dogs"
+        },
+        {
+          "id": "d",
+          "text": "55 dogs"
+        }
+      ],
+      "answer": "b"
+    },
+    {
+      "id": "juguete-a1-listen-05",
+      "version": 2,
+      "level": "A1",
+      "skill": "listen",
+      "kind": "examen",
+      "transcript": "I have 6 dogs at home.",
+      "question": "How many dogs does the boy have? (5)",
+      "options": [
+        {
+          "id": "a",
+          "text": "16 dogs"
+        },
+        {
+          "id": "b",
+          "text": "6 dogs"
+        },
+        {
+          "id": "c",
+          "text": "36 dogs"
+        },
+        {
+          "id": "d",
+          "text": "56 dogs"
+        }
+      ],
+      "answer": "b"
+    },
+    {
+      "id": "juguete-a1-listen-06",
+      "version": 2,
+      "level": "A1",
+      "skill": "listen",
+      "kind": "examen",
+      "transcript": "I have 7 dogs at home.",
+      "question": "How many dogs does the boy have? (6)",
+      "options": [
+        {
+          "id": "a",
+          "text": "17 dogs"
+        },
+        {
+          "id": "b",
+          "text": "7 dogs"
+        },
+        {
+          "id": "c",
+          "text": "37 dogs"
+        },
+        {
+          "id": "d",
+          "text": "57 dogs"
+        }
+      ],
+      "answer": "b"
+    },
+    {
+      "id": "juguete-a1-listen-07",
+      "version": 2,
+      "level": "A1",
+      "skill": "listen",
+      "kind": "examen",
+      "transcript": "I have 8 dogs at home.",
+      "question": "How many dogs does the boy have? (7)",
+      "options": [
+        {
+          "id": "a",
+          "text": "18 dogs"
+        },
+        {
+          "id": "b",
+          "text": "8 dogs"
+        },
+        {
+          "id": "c",
+          "text": "38 dogs"
+        },
+        {
+          "id": "d",
+          "text": "58 dogs"
+        }
+      ],
+      "answer": "b"
+    },
+    {
+      "id": "juguete-a1-listen-08",
+      "version": 2,
+      "level": "A1",
+      "skill": "listen",
+      "kind": "examen",
+      "transcript": "I have 9 dogs at home.",
+      "question": "How many dogs does the boy have? (8)",
+      "options": [
+        {
+          "id": "a",
+          "text": "19 dogs"
+        },
+        {
+          "id": "b",
+          "text": "9 dogs"
+        },
+        {
+          "id": "c",
+          "text": "39 dogs"
+        },
+        {
+          "id": "d",
+          "text": "59 dogs"
+        }
+      ],
+      "answer": "b"
+    },
+    {
+      "id": "juguete-a1-listen-09",
+      "version": 2,
+      "level": "A1",
+      "skill": "listen",
+      "kind": "examen",
+      "transcript": "I have 10 dogs at home.",
+      "question": "How many dogs does the boy have? (9)",
+      "options": [
+        {
+          "id": "a",
+          "text": "20 dogs"
+        },
+        {
+          "id": "b",
+          "text": "10 dogs"
+        },
+        {
+          "id": "c",
+          "text": "40 dogs"
+        },
+        {
+          "id": "d",
+          "text": "60 dogs"
+        }
+      ],
+      "answer": "b"
+    },
+    {
+      "id": "juguete-a1-listen-10",
+      "version": 2,
+      "level": "A1",
+      "skill": "listen",
+      "kind": "examen",
+      "transcript": "I have 11 dogs at home.",
+      "question": "How many dogs does the boy have? (10)",
+      "options": [
+        {
+          "id": "a",
+          "text": "21 dogs"
+        },
+        {
+          "id": "b",
+          "text": "11 dogs"
+        },
+        {
+          "id": "c",
+          "text": "41 dogs"
+        },
+        {
+          "id": "d",
+          "text": "61 dogs"
+        }
+      ],
+      "answer": "b"
+    },
+    {
+      "id": "juguete-a1-listen-11",
+      "version": 2,
+      "level": "A1",
+      "skill": "listen",
+      "kind": "examen",
+      "transcript": "I have 12 dogs at home.",
+      "question": "How many dogs does the boy have? (11)",
+      "options": [
+        {
+          "id": "a",
+          "text": "22 dogs"
+        },
+        {
+          "id": "b",
+          "text": "12 dogs"
+        },
+        {
+          "id": "c",
+          "text": "42 dogs"
+        },
+        {
+          "id": "d",
+          "text": "62 dogs"
+        }
+      ],
+      "answer": "b"
+    },
+    {
+      "id": "juguete-a1-listen-12",
+      "version": 2,
+      "level": "A1",
+      "skill": "listen",
+      "kind": "examen",
+      "transcript": "I have 13 dogs at home.",
+      "question": "How many dogs does the boy have? (12)",
+      "options": [
+        {
+          "id": "a",
+          "text": "23 dogs"
+        },
+        {
+          "id": "b",
+          "text": "13 dogs"
+        },
+        {
+          "id": "c",
+          "text": "43 dogs"
+        },
+        {
+          "id": "d",
+          "text": "63 dogs"
+        }
+      ],
+      "answer": "b"
+    },
+    {
+      "id": "juguete-a1-listen-13",
+      "version": 2,
+      "level": "A1",
+      "skill": "listen",
+      "kind": "examen",
+      "transcript": "I have 14 dogs at home.",
+      "question": "How many dogs does the boy have? (13)",
+      "options": [
+        {
+          "id": "a",
+          "text": "24 dogs"
+        },
+        {
+          "id": "b",
+          "text": "14 dogs"
+        },
+        {
+          "id": "c",
+          "text": "44 dogs"
+        },
+        {
+          "id": "d",
+          "text": "64 dogs"
+        }
+      ],
+      "answer": "b"
+    },
+    {
+      "id": "juguete-a1-listen-14",
+      "version": 2,
+      "level": "A1",
+      "skill": "listen",
+      "kind": "examen",
+      "transcript": "I have 15 dogs at home.",
+      "question": "How many dogs does the boy have? (14)",
+      "options": [
+        {
+          "id": "a",
+          "text": "25 dogs"
+        },
+        {
+          "id": "b",
+          "text": "15 dogs"
+        },
+        {
+          "id": "c",
+          "text": "45 dogs"
+        },
+        {
+          "id": "d",
+          "text": "65 dogs"
+        }
+      ],
+      "answer": "b"
+    },
+    {
+      "id": "juguete-a1-listen-15",
+      "version": 2,
+      "level": "A1",
+      "skill": "listen",
+      "kind": "examen",
+      "transcript": "I have 16 dogs at home.",
+      "question": "How many dogs does the boy have? (15)",
+      "options": [
+        {
+          "id": "a",
+          "text": "26 dogs"
+        },
+        {
+          "id": "b",
+          "text": "16 dogs"
+        },
+        {
+          "id": "c",
+          "text": "46 dogs"
+        },
+        {
+          "id": "d",
+          "text": "66 dogs"
+        }
+      ],
+      "answer": "b"
+    },
+    {
+      "id": "juguete-a1-listen-16",
+      "version": 2,
+      "level": "A1",
+      "skill": "listen",
+      "kind": "examen",
+      "transcript": "I have 17 dogs at home.",
+      "question": "How many dogs does the boy have? (16)",
+      "options": [
+        {
+          "id": "a",
+          "text": "27 dogs"
+        },
+        {
+          "id": "b",
+          "text": "17 dogs"
+        },
+        {
+          "id": "c",
+          "text": "47 dogs"
+        },
+        {
+          "id": "d",
+          "text": "67 dogs"
+        }
+      ],
+      "answer": "b"
+    },
+    {
+      "id": "juguete-a1-listen-17",
+      "version": 2,
+      "level": "A1",
+      "skill": "listen",
+      "kind": "examen",
+      "transcript": "I have 18 dogs at home.",
+      "question": "How many dogs does the boy have? (17)",
+      "options": [
+        {
+          "id": "a",
+          "text": "28 dogs"
+        },
+        {
+          "id": "b",
+          "text": "18 dogs"
+        },
+        {
+          "id": "c",
+          "text": "48 dogs"
+        },
+        {
+          "id": "d",
+          "text": "68 dogs"
+        }
+      ],
+      "answer": "b"
+    },
+    {
+      "id": "juguete-a1-listen-18",
+      "version": 2,
+      "level": "A1",
+      "skill": "listen",
+      "kind": "examen",
+      "transcript": "I have 19 dogs at home.",
+      "question": "How many dogs does the boy have? (18)",
+      "options": [
+        {
+          "id": "a",
+          "text": "29 dogs"
+        },
+        {
+          "id": "b",
+          "text": "19 dogs"
+        },
+        {
+          "id": "c",
+          "text": "49 dogs"
+        },
+        {
+          "id": "d",
+          "text": "69 dogs"
+        }
+      ],
+      "answer": "b"
+    },
+    {
+      "id": "juguete-a1-listen-19",
+      "version": 2,
+      "level": "A1",
+      "skill": "listen",
+      "kind": "examen",
+      "transcript": "I have 20 dogs at home.",
+      "question": "How many dogs does the boy have? (19)",
+      "options": [
+        {
+          "id": "a",
+          "text": "30 dogs"
+        },
+        {
+          "id": "b",
+          "text": "20 dogs"
+        },
+        {
+          "id": "c",
+          "text": "50 dogs"
+        },
+        {
+          "id": "d",
+          "text": "70 dogs"
+        }
+      ],
+      "answer": "b"
+    },
+    {
+      "id": "juguete-a1-listen-20",
+      "version": 2,
+      "level": "A1",
+      "skill": "listen",
+      "kind": "examen",
+      "transcript": "I have 21 dogs at home.",
+      "question": "How many dogs does the boy have? (20)",
+      "options": [
+        {
+          "id": "a",
+          "text": "31 dogs"
+        },
+        {
+          "id": "b",
+          "text": "21 dogs"
+        },
+        {
+          "id": "c",
+          "text": "51 dogs"
+        },
+        {
+          "id": "d",
+          "text": "71 dogs"
+        }
+      ],
+      "answer": "b"
+    },
+    {
+      "id": "juguete-a1-listen-21",
+      "version": 2,
+      "level": "A1",
+      "skill": "listen",
+      "kind": "examen",
+      "transcript": "I have 22 dogs at home.",
+      "question": "How many dogs does the boy have? (21)",
+      "options": [
+        {
+          "id": "a",
+          "text": "32 dogs"
+        },
+        {
+          "id": "b",
+          "text": "22 dogs"
+        },
+        {
+          "id": "c",
+          "text": "52 dogs"
+        },
+        {
+          "id": "d",
+          "text": "72 dogs"
+        }
+      ],
+      "answer": "b"
+    },
+    {
+      "id": "juguete-a1-listen-22",
+      "version": 2,
+      "level": "A1",
+      "skill": "listen",
+      "kind": "examen",
+      "transcript": "I have 23 dogs at home.",
+      "question": "How many dogs does the boy have? (22)",
+      "options": [
+        {
+          "id": "a",
+          "text": "33 dogs"
+        },
+        {
+          "id": "b",
+          "text": "23 dogs"
+        },
+        {
+          "id": "c",
+          "text": "53 dogs"
+        },
+        {
+          "id": "d",
+          "text": "73 dogs"
+        }
+      ],
+      "answer": "b"
+    },
+    {
+      "id": "juguete-a1-listen-23",
+      "version": 2,
+      "level": "A1",
+      "skill": "listen",
+      "kind": "examen",
+      "transcript": "I have 24 dogs at home.",
+      "question": "How many dogs does the boy have? (23)",
+      "options": [
+        {
+          "id": "a",
+          "text": "34 dogs"
+        },
+        {
+          "id": "b",
+          "text": "24 dogs"
+        },
+        {
+          "id": "c",
+          "text": "54 dogs"
+        },
+        {
+          "id": "d",
+          "text": "74 dogs"
+        }
+      ],
+      "answer": "b"
+    },
+    {
+      "id": "juguete-a1-listen-24",
+      "version": 2,
+      "level": "A1",
+      "skill": "listen",
+      "kind": "examen",
+      "transcript": "I have 25 dogs at home.",
+      "question": "How many dogs does the boy have? (24)",
+      "options": [
+        {
+          "id": "a",
+          "text": "35 dogs"
+        },
+        {
+          "id": "b",
+          "text": "25 dogs"
+        },
+        {
+          "id": "c",
+          "text": "55 dogs"
+        },
+        {
+          "id": "d",
+          "text": "75 dogs"
+        }
+      ],
+      "answer": "b"
+    },
+    {
       "id": "juguete-a1-write-01",
       "version": 1,
       "level": "A1",

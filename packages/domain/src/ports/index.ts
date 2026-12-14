@@ -15,6 +15,7 @@ export type { ClientVersionRemote } from './client-version';
 export type {
   ExamAttemptStatus,
   ExamFailure,
+  ExamListen,
   ExamQuestion,
   ExamRemote,
   ExamScores,

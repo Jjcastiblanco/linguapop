@@ -31,6 +31,7 @@ import { createCachedContent } from './adapters/cached-content';
 import { createIndexedDbPackStore } from './adapters/indexeddb-pack-store';
 import { createSupabaseServices, type NativeGoogle } from './adapters/supabase';
 import { unavailableExam } from './adapters/supabase-exam';
+import { browserExamAudio, type ExamAudioPlayer } from './adapters/exam-audio';
 
 /** Todo lo que la app necesita del exterior, ya conectado. Se crea una sola vez al arrancar. */
 export type Composition = {
@@ -78,6 +79,8 @@ export type Composition = {
   packStore: PackStore;
   /** Examen de nivel por la función `examen` (AD-38); sin Supabase configurado no hay examen. */
   exam: ExamRemote;
+  /** Reproductor del audio de la escucha del examen (URL firmada que entrega `exam.listen`). */
+  examAudio: ExamAudioPlayer;
   /** Ofrecer «Seguir hablando con Nova» al terminar un tema (`VITE_NOVA_IA=on`, hoy solo en staging). */
   novaIa: boolean;
   /** Estructura del contenido que el pliegue de eventos necesita. */
@@ -113,6 +116,7 @@ export type CompositionOverrides = Partial<
     | 'openUpdate'
     | 'levelPackRemote'
     | 'exam'
+    | 'examAudio'
     | 'packStore'
     | 'novaIa'
     | 'store'
@@ -190,6 +194,7 @@ export function createComposition(overrides: CompositionOverrides = {}): Composi
     levelPackRemote: overrides.levelPackRemote ?? supabase!.levelPackRemote,
     packStore: overrides.packStore ?? createIndexedDbPackStore(),
     exam: overrides.exam ?? supabase?.exam ?? unavailableExam,
+    examAudio: overrides.examAudio ?? browserExamAudio(),
     novaIa: overrides.novaIa ?? import.meta.env.VITE_NOVA_IA === 'on',
     progressContext: { units, achievements: course.achievements },
     timeZone: overrides.timeZone ?? deviceTimeZone(),
