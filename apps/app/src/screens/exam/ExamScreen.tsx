@@ -4,9 +4,11 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router';
 import { useCurriculumFlag, useOnline, useServices } from '../../composition/context';
 import { t } from '../../i18n';
+import { Modal } from '../../ui/Modal';
 import styles from './Exam.module.css';
 import { ExamResult } from './ExamResult';
-import { skillName } from './ExamGate';
+import { isTaskSkill, skillName } from './ExamGate';
+import { useExamVoice, type SlotVoice } from './useExamVoice';
 
 type ScreenState =
   | { kind: 'loading' }
@@ -21,9 +23,9 @@ const isLevel = (x: string | undefined): x is Level =>
 /**
  * Examen de nivel a pantalla completa (`/mundo/:level/examen`), sin barras, vidas, chip ni emojis (AD-51). Todo
  * sale de `estado` (AD-38): con un intento abierto muestra una pregunta (de lectura o de escucha, que se oye y se
- * repite una vez, sin subtítulos) o tarea de escritura por pantalla; con el
- * resultado de hoy, «¡APROBASTE!» o «Esta vez no» (`ExamResult`); con la escritura pendiente de la IA, un aviso y la
- * vuelta al mapa. Salir del resultado pide una sincronización para traer el nivel aprobado.
+ * repite una vez, sin subtítulos) o tarea (de escritura, o de habla, que se graba) por
+ * pantalla; con el resultado de hoy, «¡APROBASTE!» o «Esta vez no» (`ExamResult`); con la escritura o el habla
+ * pendientes de la IA, un aviso y la vuelta al mapa. Salir del resultado pide una sincronización para traer el nivel aprobado.
  */
 export function ExamScreen() {
   const param = useParams().level;
@@ -44,8 +46,18 @@ export function ExamScreen() {
     }
   }, [composition]);
 
+  // Con las preguntas en pantalla, perder la conexión no las quita ni las recarga al volver: se perdería el texto o
+  // la grabación que aún no subió.
+  const quizOpen =
+    state.kind === 'ready' &&
+    state.status.attempt?.status === 'abierto' &&
+    state.status.attempt.questions.length > 0;
+  const keepQuiz = useRef(false);
   useEffect(() => {
-    if (online) void load();
+    keepQuiz.current = quizOpen;
+  }, [quizOpen]);
+  useEffect(() => {
+    if (online && !keepQuiz.current) void load();
   }, [online, load]);
 
   if (!isLevel(param) || !enabled || state.kind === 'leave')
@@ -53,7 +65,7 @@ export function ExamScreen() {
   const level = param;
   const world = `/mundo/${level}`;
 
-  if (!online) {
+  if (!online && !quizOpen) {
     return (
       <Shell exitTo={world}>
         <p className={styles.notice} role="status">
@@ -92,6 +104,7 @@ export function ExamScreen() {
         key={status.attempt.id}
         status={status}
         exitTo={world}
+        online={online}
         onSubmitted={(next) => setState({ kind: 'ready', status: next, celebrate: true })}
         onStale={() => void load()}
       />
@@ -153,17 +166,32 @@ function Shell({
 /** Palabras de un texto (para el contador de la escritura). */
 const wordCount = (text: string) => text.split(/\s+/).filter(Boolean).length;
 
+/** Segundos como `0:07`. */
+const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+
+/** Lo que dura como máximo una grabación, en segundos (la corta la grabadora). */
+const MAX_VOICE_SECONDS = 60;
+
+/** ¿Falta responder esta pregunta? (dónde se retoma al abrir) */
+function unanswered(q: ExamQuestion): boolean {
+  if (q.skill === 'write') return !q.text?.trim();
+  if (q.skill === 'speak') return !q.takes;
+  return q.answer === null;
+}
+
 /** Largo máximo de una respuesta escrita (el servidor lo vuelve a comprobar). */
 const MAX_TEXT = 1000;
 
 function Quiz({
   status,
   exitTo,
+  online,
   onSubmitted,
   onStale,
 }: {
   status: ExamStatus;
   exitTo: string;
+  online: boolean;
   onSubmitted: (next: ExamStatus) => void;
   /**
    * El intento ya no está como se ve (cerrado, vencido o enviado en otra pestaña) o la sesión o el interruptor
@@ -177,12 +205,7 @@ function Quiz({
   const [answers, setAnswers] = useState<(number | null)[]>(() => questions.map((q) => q.answer));
   // Escritura: el texto de cada tarea, restaurado desde `estado`.
   const [texts, setTexts] = useState<string[]>(() => questions.map((q) => q.text ?? ''));
-  const [index, setIndex] = useState(() =>
-    Math.max(
-      0,
-      questions.findIndex((q) => (q.skill === 'write' ? !q.text?.trim() : q.answer === null)),
-    ),
-  );
+  const [index, setIndex] = useState(() => Math.max(0, questions.findIndex(unanswered)));
   const [saveError, setSaveError] = useState(false);
   // Escucha: reproducciones contadas por el servidor (restauradas desde `estado`), la pregunta cuyo audio se pide o
   // suena, el error de la pantalla y los slots cuyo último intento falló (el siguiente se pide como reintento).
@@ -192,6 +215,10 @@ function Quiz({
   const [retrySlots, setRetrySlots] = useState<ReadonlySet<number>>(() => new Set());
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState(false);
+  // Habla: grabar y subir; `lost`, las tareas cuya grabación no llegó y hay que confirmar antes de enviar.
+  const voice = useExamVoice(attempt.id, questions, onStale);
+  const [lost, setLost] = useState<number[]>([]);
+  const [exiting, setExiting] = useState(false);
   const q = questions[index]!;
   const last = index === questions.length - 1;
 
@@ -239,6 +266,7 @@ function Quiz({
 
   const go = (next: number) => {
     saveText(index);
+    void voice.stop();
     setListenError(null);
     setIndex(next);
   };
@@ -312,8 +340,10 @@ function Quiz({
     setListening(null);
   };
 
-  const submit = async () => {
+  /** `anyway`: ya aceptó enviar aunque una grabación no haya subido. */
+  const submit = async (anyway = false) => {
     setSubmitting(true);
+    setLost([]);
     setSubmitError(false);
     setSaveError(false);
     // Todas las tareas con texto sin guardar (también una que falló antes), no solo la de esta pantalla.
@@ -323,6 +353,13 @@ function Quiz({
       // Con un texto sin guardar no se envía: el servidor calificaría otra cosa.
       if (questions.some((x, i) => x.skill === 'write' && texts[i] !== savedTexts.current[i])) {
         throw new Error('texto sin guardar');
+      }
+      const settled = await voice.settle();
+      if (settled.stale) return; // `onStale` ya vuelve a leer el estado
+      if (settled.lost.length > 0 && !anyway) {
+        setLost(settled.lost);
+        setSubmitting(false);
+        return;
       }
       onSubmitted(await composition.exam.submit(attempt.id));
     } catch {
@@ -337,6 +374,11 @@ function Quiz({
     sections.findIndex((s) => s.skill === q.skill),
   );
   const ofSkill = questions.filter((x) => x.skill === q.skill);
+  const spoken = questions.filter((x) => x.skill === 'speak');
+  // La tarea en pantalla ya muestra su propia subida.
+  const uploadingElsewhere = [...voice.voices].some(
+    ([slot, v]) => slot !== q.slot && v.phase === 'uploading',
+  );
   const text = texts[index] ?? '';
   const heard = plays[index] ?? 0;
   const canRetry = retrySlots.has(q.slot);
@@ -346,12 +388,26 @@ function Quiz({
     <Shell
       exitTo={exitTo}
       beforeExit={() => {
+        // Salir descarta lo que se esté grabando y suelta el micrófono. Lo que ya se está subiendo se espera: al
+        // volver a abrir antes de que llegue, la tarea saldría sin grabar y la grabación nueva se perdería.
+        voice.discard();
+        setExiting(true);
         saveText(index);
-        return saves.current;
+        return Promise.all([saves.current, voice.uploaded()]).then(() => undefined);
       }}
     >
+      {!online && (
+        <p className={styles.notice} role="status">
+          {t('exam.offline')}
+        </p>
+      )}
+      {exiting && uploadingElsewhere && (
+        <p className={styles.notice} role="status">
+          {t('exam.speak.uploading')}
+        </p>
+      )}
       <p className={styles.progress} data-testid="exam-progress">
-        {t(q.skill === 'write' ? 'exam.section.task' : 'exam.section', {
+        {t(isTaskSkill(q.skill) ? 'exam.section.task' : 'exam.section', {
           i: sectionIndex + 1,
           n: Math.max(1, sections.length),
           skill: skillName(q.skill),
@@ -407,6 +463,15 @@ function Quiz({
             {t('exam.write.words', { n: wordCount(text) })}
           </p>
         </div>
+      ) : q.skill === 'speak' ? (
+        <SpeakTask
+          voice={voice.voices.get(q.slot)!}
+          seconds={voice.seconds}
+          disabled={submitting || exiting}
+          onRecord={() => void voice.record(q.slot)}
+          onStop={() => void voice.stop()}
+          onRetry={() => void voice.retry(q.slot)}
+        />
       ) : (
         <div className={styles.choices} role="radiogroup" aria-label={t('exam.options')}>
           {q.options.map((option, choice) => (
@@ -446,7 +511,7 @@ function Quiz({
           <button
             type="button"
             className={styles.primary}
-            disabled={submitting}
+            disabled={submitting || exiting}
             onClick={() => void submit()}
           >
             {submitting ? t('exam.submitting') : t('exam.submit')}
@@ -457,11 +522,100 @@ function Quiz({
           </button>
         )}
       </div>
+      {lost.length > 0 && (
+        <Modal title={t('exam.lost.title')} onClose={() => setLost([])}>
+          <ul className={styles.rules} data-testid="exam-lost">
+            {lost.map((slot) => (
+              <li key={slot}>
+                {t(voice.voices.get(slot)?.takes ? 'exam.lost.first' : 'exam.lost.zero', {
+                  x: spoken.findIndex((x) => x.slot === slot) + 1,
+                })}
+              </li>
+            ))}
+          </ul>
+          <button type="button" className={styles.primary} onClick={() => setLost([])}>
+            {t('exam.lost.back')}
+          </button>
+          <button type="button" className={styles.ghost} onClick={() => void submit(true)}>
+            {t('exam.lost.send')}
+          </button>
+        </Modal>
+      )}
     </Shell>
   );
 }
 
-/** La IA no pudo calificar la escritura: el intento queda pendiente y se califica en otra visita (AD-45). */
+/** Una tarea de habla: grabar con el tiempo a la vista, detener, regrabar una vez y reintentar la subida. */
+function SpeakTask({
+  voice,
+  seconds,
+  disabled,
+  onRecord,
+  onStop,
+  onRetry,
+}: {
+  voice: SlotVoice;
+  seconds: number;
+  disabled: boolean;
+  onRecord: () => void;
+  onStop: () => void;
+  onRetry: () => void;
+}) {
+  const { phase, takes, problem } = voice;
+  const idle = phase === 'idle';
+  return (
+    <div className={styles.speak} data-testid="exam-speak">
+      {phase === 'recording' && (
+        <p className={styles.timer} role="timer">
+          {t('exam.speak.recording', {
+            now: clock(Math.min(seconds, MAX_VOICE_SECONDS)),
+            max: clock(MAX_VOICE_SECONDS),
+          })}
+        </p>
+      )}
+      <p className={styles.notice} role="status">
+        {phase === 'uploading'
+          ? t('exam.speak.uploading')
+          : idle && takes > 0
+            ? t('exam.speak.done')
+            : ''}
+      </p>
+      {idle && takes === 0 && <p className={styles.gateNote}>{t('exam.speak.hint')}</p>}
+      {(problem || phase === 'failed') && (
+        <p className={styles.error} role="alert">
+          {t(
+            phase === 'failed'
+              ? 'exam.speak.uploadError'
+              : problem === 'cut'
+                ? 'exam.speak.cut'
+                : `exam.mic.${problem!}`,
+          )}
+        </p>
+      )}
+      {phase === 'recording' ? (
+        <button type="button" className={styles.primary} onClick={onStop}>
+          {t('exam.speak.stop')}
+        </button>
+      ) : phase === 'failed' ? (
+        <button type="button" className={styles.primary} disabled={disabled} onClick={onRetry}>
+          {t('exam.speak.retry')}
+        </button>
+      ) : takes < 2 && phase !== 'uploading' ? (
+        <button
+          type="button"
+          className={takes === 0 ? styles.primary : styles.ghost}
+          disabled={disabled || phase === 'starting'}
+          aria-busy={phase === 'starting'}
+          onClick={onRecord}
+        >
+          {t(takes === 0 ? 'exam.speak.record' : 'exam.speak.rerecord')}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+/** La IA no pudo calificar la escritura o el habla: el intento queda pendiente y se califica en otra visita (AD-45). */
 function PendingAi() {
   const navigate = useNavigate();
   return (

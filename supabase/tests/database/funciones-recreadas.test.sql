@@ -4,9 +4,9 @@
 -- migración (nombrada en la descripción). Al recrear una de estas funciones, conservar todas las marcas o
 -- cambiar la aserción a conciencia. El comportamiento lo prueban tope-de-xp, tope-de-eventos, freno-global,
 -- cohortes, liga-mas-barata, retencion, eventos-del-servidor, reiniciar-progreso, examen-de-nivel, ai-usage,
--- escritura-con-ia y escucha.
+-- escritura-con-ia, escucha y habla.
 begin;
-select plan(33);
+select plan(38);
 
 -- Por firma exacta (como retencion.test.sql): si cambia la firma, falla en vez de leer otra sobrecarga.
 create function pg_temp.cuerpo(p_funcion regprocedure) returns text
@@ -123,6 +123,23 @@ select ok(pg_temp.cuerpo('public.exam_load_bank(jsonb)') ~ $re$bucket_id = 'exam
     and pg_temp.cuerpo('public.exam_load_bank(jsonb)') ~ 'kb\.transcript'
     and pg_temp.cuerpo('public.exam_load_bank(jsonb)') ~ 'no lleva opciones ni clave',
   '20261217 escucha: la carga verifica el audio, cruza la escucha por la frase y conserva la escritura de 20261216');
+
+-- Recreadas en 20261226 (habla) ---------------------------------------------------------------------------------
+select ok(pg_temp.cuerpo('public.exam_eligibility(uuid, text, jsonb)') ~ $re$status not in \('calificado', 'anulado'\)$re$
+    and pg_temp.cuerpo('public.exam_status(uuid, text, jsonb)') ~ $re$status not in \('calificado', 'anulado'\)$re$,
+  '20261226 habla: un intento anulado no es un intento en curso');
+select ok(pg_temp.cuerpo('public.exam_status(uuid, text, jsonb)') ~ $re$'annulled'$re$,
+  '20261226 habla: estado informa del intento anulado');
+select ok(pg_temp.cuerpo('public.exam_questions(uuid)') ~ $re$'takes', public\.exam_voice_takes$re$,
+  '20261226 habla: las preguntas traen las tomas subidas');
+select ok(pg_temp.cuerpo('public.exam_claim(uuid)') ~ 'set voice_path = public\.exam_voice_path'
+    and pg_temp.cuerpo('public.exam_claim(uuid)') ~ $re$interval '120 seconds'$re$
+    and pg_temp.cuerpo('public.exam_claim(uuid)') ~ $re$an\.skill in \('read', 'listen'\) and k\.item_id$re$
+    and pg_temp.cuerpo('public.exam_claim(uuid)') ~ $re$status = 'pendiente_ia' and retry_at <= now\(\)$re$,
+  '20261226 habla: reclamar fija la toma y conserva el arriendo, la clave y el reintento de 20261216');
+select ok(pg_temp.cuerpo('public.exam_ai_room(uuid)') ~ 'v_row\.ai_extra_day = v_today'
+    and pg_temp.cuerpo('public.exam_ai_room(uuid)') ~ $re$public\.ai_take\(v_user, 'examen'$re$,
+  '20261226 habla: el cupo toma otro aparte a lo sumo una vez por día');
 
 select * from finish();
 rollback;

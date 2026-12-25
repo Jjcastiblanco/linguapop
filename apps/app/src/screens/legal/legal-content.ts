@@ -12,7 +12,7 @@
 export const LEGAL_CONTACT_EMAIL = 'llinguapop@gmail.com';
 
 /** Fecha de la última actualización de los dos documentos. */
-export const LEGAL_UPDATED = '1 de diciembre de 2026';
+export const LEGAL_UPDATED = '25 de diciembre de 2026';
 
 export type LegalSection = { heading: string; paragraphs: string[] };
 export type LegalDocument = { title: string; intro: string; sections: LegalSection[] };
@@ -37,7 +37,9 @@ export const privacyPolicy: LegalDocument = {
         'Con cuenta: tu correo electrónico y tu contraseña (guardada cifrada, nunca en texto plano). Si entras con Google, recibimos de Google tu correo y los datos básicos de tu perfil (nombre e imagen).',
         'Si creas cuenta también guardamos: el nombre que eliges mostrar (opcional), tu progreso de aprendizaje (lecciones completadas, respuestas, puntos de experiencia, compras con gemas virtuales) y tu participación en las ligas semanales.',
         'Datos técnicos: al usar la app, nuestros proveedores reciben datos de conexión como la dirección IP y el tipo de navegador, necesarios para servir la app, proteger el registro contra robots y mantener la seguridad.',
-        'Micrófono: solo se usa cuando un ejercicio te pide hablar. Si tu navegador tiene reconocimiento de voz propio (por ejemplo Chrome), el audio lo procesa el proveedor del navegador según sus condiciones; si usas el modelo de voz descargable, el audio se procesa en tu dispositivo y no sale de él. No guardamos grabaciones.',
+        'Micrófono en los ejercicios: solo se usa cuando un ejercicio te pide hablar. Si tu navegador tiene reconocimiento de voz propio (por ejemplo Chrome), el audio lo procesa el proveedor del navegador según sus condiciones; si usas el modelo de voz descargable, el audio se procesa en tu dispositivo y no sale de él. No guardamos grabaciones de los ejercicios.',
+        'Micrófono en el examen de nivel: en la parte de habla grabamos tu voz (hasta 60 segundos por tarea) y la subimos a nuestro servidor para calificarla. Un sistema de inteligencia artificial la pasa a texto y califica ese texto; no evaluamos tu pronunciación ni usamos tu voz para identificarte. La grabación se borra cuando se califica y nunca se guarda más de 48 horas.',
+        'Examen de nivel: guardamos tus respuestas, lo que escribes, la transcripción de lo que dices, las notas y los comentarios de la calificación.',
         'No tratamos datos sensibles, no mostramos publicidad, no usamos herramientas de analítica de terceros y no vendemos tus datos.',
       ],
     },
@@ -57,13 +59,13 @@ export const privacyPolicy: LegalDocument = {
       heading: '5. Quién más ve tus datos',
       paragraphs: [
         'En las ligas, los demás participantes de tu grupo ven el nombre que elegiste mostrar y tus puntos de la semana. Nunca ven tu correo.',
-        'Para funcionar usamos proveedores que tratan datos por cuenta nuestra (encargados): Supabase (base de datos y cuentas), Cloudflare (alojamiento de la web y verificación contra robots con Turnstile) y Google (inicio de sesión con Google). Sus servidores pueden estar fuera de Colombia, lo que implica una transmisión internacional de datos a países con medidas de protección adecuadas o bajo las garantías contractuales de esos proveedores.',
+        'Para funcionar usamos proveedores que tratan datos por cuenta nuestra (encargados): Supabase (base de datos y cuentas), Cloudflare (alojamiento de la web, verificación contra robots con Turnstile e inteligencia artificial: procesa los textos que escribes a Nova y en el examen, y tu voz del examen para transcribirla y calificarla) y Google (inicio de sesión con Google). Sus servidores pueden estar fuera de Colombia, lo que implica una transmisión internacional de datos a países con medidas de protección adecuadas o bajo las garantías contractuales de esos proveedores.',
       ],
     },
     {
       heading: '6. Cuánto tiempo los guardamos',
       paragraphs: [
-        'Mientras tengas tu cuenta. Puedes borrarla cuando quieras desde Perfil → Borrar cuenta: se eliminan tu cuenta, tu perfil, tu progreso y tu participación en las ligas. Algunos registros técnicos se borran solos: los mensajes en tiempo real a los 7 días y los eventos rechazados a los 30 días.',
+        'Mientras tengas tu cuenta. Puedes borrarla cuando quieras desde Perfil → Borrar cuenta: se eliminan tu cuenta, tu perfil, tu progreso, tus exámenes y tu participación en las ligas; si quedaba una grabación tuya sin calificar, se borra en las horas siguientes. La voz del examen se guarda solo hasta calificarla, máximo 48 horas; la transcripción y la nota se conservan mientras tengas tu cuenta. Algunos registros técnicos se borran solos: los mensajes en tiempo real a los 7 días y los eventos rechazados a los 30 días.',
       ],
     },
     {

@@ -1392,6 +1392,54 @@
       "skill": "write",
       "kind": "examen",
       "question": "Write about your favourite toy (6)."
+    },
+    {
+      "id": "juguete-a1-speak-01",
+      "version": 1,
+      "level": "A1",
+      "skill": "speak",
+      "kind": "examen",
+      "question": "Talk about your favourite toy (1)."
+    },
+    {
+      "id": "juguete-a1-speak-02",
+      "version": 1,
+      "level": "A1",
+      "skill": "speak",
+      "kind": "examen",
+      "question": "Talk about your favourite toy (2)."
+    },
+    {
+      "id": "juguete-a1-speak-03",
+      "version": 1,
+      "level": "A1",
+      "skill": "speak",
+      "kind": "examen",
+      "question": "Talk about your favourite toy (3)."
+    },
+    {
+      "id": "juguete-a1-speak-04",
+      "version": 1,
+      "level": "A1",
+      "skill": "speak",
+      "kind": "examen",
+      "question": "Talk about your favourite toy (4)."
+    },
+    {
+      "id": "juguete-a1-speak-05",
+      "version": 1,
+      "level": "A1",
+      "skill": "speak",
+      "kind": "examen",
+      "question": "Talk about your favourite toy (5)."
+    },
+    {
+      "id": "juguete-a1-speak-06",
+      "version": 1,
+      "level": "A1",
+      "skill": "speak",
+      "kind": "examen",
+      "question": "Talk about your favourite toy (6)."
     }
   ]
 }

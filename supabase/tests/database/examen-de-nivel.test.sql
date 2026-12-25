@@ -9,7 +9,7 @@ delete from public.exam_item_keys;
 delete from public.exam_items;
 -- Esta prueba es la del tracer de lectura: sin escritura ni escucha (las pruebas escritura-con-ia y escucha las
 -- cubren).
-update public.exam_settings set write_count = 0, listen_count = 0;
+update public.exam_settings set write_count = 0, listen_count = 0, speak_count = 0;
 
 insert into auth.users (id, instance_id, aud, role, email)
 values
@@ -59,8 +59,8 @@ select is((select count(*)::integer from pg_proc p join pg_namespace n on n.oid 
       and p.proname <> 'exam_load_bank' and not has_function_privilege('service_role', p.oid, 'execute')),
   0, 'service_role ejecuta las demás');
 select is((select count(*)::integer from pg_class c join pg_namespace n on n.oid = c.relnamespace
-    where n.nspname = 'public' and c.relkind = 'r' and c.relname like 'exam\_%' and c.relrowsecurity), 6,
-  'las seis tablas del examen (con exam_calibration) tienen RLS');
+    where n.nspname = 'public' and c.relkind = 'r' and c.relname like 'exam\_%' and c.relrowsecurity), 7,
+  'las siete tablas del examen (con exam_calibration y exam_voice_cleanup) tienen RLS');
 select is((select count(*)::integer from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind = 'r' and c.relname like 'exam\_%'
       and (has_table_privilege('anon', c.oid, 'select') or has_table_privilege('authenticated', c.oid, 'select')

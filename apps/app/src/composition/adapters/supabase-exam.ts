@@ -9,6 +9,7 @@ import {
   type ExamScores,
   type ExamSkill,
   type ExamStatus,
+  type ExamVoiceClip,
 } from '@linguapop/domain';
 
 type InvokeError = { name?: string; context?: unknown };
@@ -31,6 +32,7 @@ export const unavailableExam: ExamRemote = {
   answer: () => Promise.reject(new ExamError('unavailable')),
   answerText: () => Promise.reject(new ExamError('unavailable')),
   listen: () => Promise.reject(new ExamError('unavailable')),
+  uploadVoice: () => Promise.reject(new ExamError('unavailable')),
   submit: () => Promise.reject(new ExamError('unavailable')),
 };
 
@@ -113,6 +115,7 @@ function parseQuestion(raw: unknown): ExamQuestion | null {
     answer: int(q.answer),
     text: str(q.text),
     ...(q.skill === 'listen' ? { plays: int(q.plays) ?? 0 } : {}),
+    ...(q.skill === 'speak' ? { takes: int(q.takes) ?? 0 } : {}),
   };
 }
 
@@ -126,6 +129,19 @@ export function parseListen(data: unknown, supabaseUrl: string): ExamListen {
   const plays = int(d?.plays);
   if (!path || !SIGNED_PATH.test(path) || plays === null) throw new ExamError('unavailable');
   return { url: `${supabaseUrl.replace(/\/+$/, '')}${path}`, plays };
+}
+
+/** Ruta firmada que devuelve `url_voz`: relativa al proyecto, del bucket de la voz. */
+const VOICE_PATH = /^\/storage\/v1\/object\/upload\/sign\/examen-voz\/[^?#]+\?token=[^#\s]+$/;
+/** Tope de una subida (una grabación pesa unos 240 kB): pasado ese tiempo se ofrece reintentar. */
+export const UPLOAD_TIMEOUT_MS = 45_000;
+
+/** ¿Rechazó Storage la subida porque el archivo ya estaba? (según la versión: 409, o 400 con `statusCode: "409"`) */
+async function alreadyUploaded(res: Response): Promise<boolean> {
+  if (res.status === 409) return true;
+  if (res.status !== 400) return false;
+  const body = obj(await res.json().catch(() => null));
+  return body?.error === 'Duplicate' || String(body?.statusCode) === '409';
 }
 
 function parseScores(raw: unknown): ExamScores | null {
@@ -147,6 +163,7 @@ export function parseStatus(data: unknown): ExamStatus {
   if (!d || !isLevel(d.level)) throw new ExamError('unavailable');
   const a = obj(d.attempt);
   const r = obj(d.result);
+  const n = obj(d.annulled);
   const blocked = d.blocked;
   const attempt =
     a &&
@@ -182,6 +199,10 @@ export function parseStatus(data: unknown): ExamStatus {
     reopensAt: str(d.reopens_at),
     attempt,
     result,
+    annulled:
+      n && typeof n.attempt_id === 'string' && isLevel(n.level)
+        ? { attemptId: n.attempt_id, level: n.level }
+        : null,
     sections: (Array.isArray(d.sections) ? d.sections : []).flatMap((raw) => {
       const s = obj(raw);
       const count = int(s?.count);
@@ -202,6 +223,13 @@ export function parseStatus(data: unknown): ExamStatus {
 export function createSupabaseExam(
   client: ExamFunctionsClientLike,
   supabaseUrl: string,
+  {
+    fetch: send = (url, init) => fetch(url, init),
+    uploadTimeoutMs = UPLOAD_TIMEOUT_MS,
+  }: {
+    fetch?: (url: string, init: RequestInit) => Promise<Response>;
+    uploadTimeoutMs?: number;
+  } = {},
 ): ExamRemote {
   async function call(body: Record<string, unknown>): Promise<unknown> {
     let result: { data: unknown; error: InvokeError | null };
@@ -213,6 +241,30 @@ export function createSupabaseExam(
     if (result.error) throw await failureFrom(result.error);
     return result.data;
   }
+
+  /** Sube el audio con la URL firmada: cuerpo crudo y tipo sin `codecs`, que el bucket no acepta. */
+  async function put(path: string, clip: ExamVoiceClip): Promise<void> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), uploadTimeoutMs);
+    try {
+      let res: Response;
+      try {
+        res = await send(`${supabaseUrl.replace(/\/+$/, '')}${path}`, {
+          method: 'PUT',
+          headers: { 'content-type': clip.type.split(';')[0]!.trim() },
+          body: await clip.arrayBuffer(),
+          signal: controller.signal,
+        });
+      } catch {
+        throw new ExamError('network');
+      }
+      // Ya estaba: una subida anterior llegó y se perdió la respuesta.
+      if (!res.ok && !(await alreadyUploaded(res))) throw new ExamError('unavailable');
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   return {
     available: () => true,
     status: async () => parseStatus(await call({ op: 'estado' })),
@@ -233,6 +285,30 @@ export function createSupabaseExam(
         }),
         supabaseUrl,
       ),
+    async uploadVoice(attemptId, slot, clip, rerecord) {
+      let data: Raw | null;
+      try {
+        data = obj(
+          await call({
+            op: 'url_voz',
+            attempt_id: attemptId,
+            slot,
+            ...(rerecord ? { regrabar: true } : {}),
+          }),
+        );
+      } catch (e) {
+        // Las dos ya están: la regrabación había llegado y se perdió la respuesta.
+        if (e instanceof ExamError && e.detail === 'takes_used') return { takes: 2 };
+        throw e;
+      }
+      const takes = int(data?.takes);
+      if (takes === null) throw new ExamError('unavailable');
+      if (data?.subida === true) return { takes };
+      const path = str(data?.url);
+      if (!path || !VOICE_PATH.test(path)) throw new ExamError('unavailable');
+      await put(path, clip);
+      return { takes: takes + 1 };
+    },
     submit: async (attemptId) => parseStatus(await call({ op: 'enviar', attempt_id: attemptId })),
   };
 }

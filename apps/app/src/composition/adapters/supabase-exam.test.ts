@@ -121,6 +121,7 @@ describe('adaptador del examen', () => {
         ],
       },
       result: null,
+      annulled: null,
       sections: [{ skill: 'read', count: 8, minutes: 20 }],
     });
   });
@@ -283,5 +284,106 @@ describe('escucha (historia 3)', () => {
       expect(() => parseListen({ url, plays: 1 }, SUPABASE), url).toThrow(ExamError);
     }
     expect(() => parseListen({ url: FIRMADA }, SUPABASE)).toThrow(ExamError);
+  });
+});
+
+describe('uploadVoice: subir la voz de una tarea de habla', () => {
+  const RUTA = `/storage/v1/object/upload/sign/examen-voz/p/${INTENTO}/17-1`;
+  const URL_VOZ = `${RUTA}?token=firma.de.subida`;
+  const clip = new Blob(['voz'], { type: 'audio/webm;codecs=opus' });
+
+  function preparar(data: unknown, respuesta: () => Promise<Response>) {
+    const { cliente, invoke } = clienteFalso({ data, error: null });
+    const send = vi.fn((_url: string, _init: RequestInit) => respuesta());
+    const examen = createSupabaseExam(cliente, `${SUPABASE}/`, {
+      fetch: send,
+      uploadTimeoutMs: 20,
+    });
+    return { examen, invoke, send };
+  }
+  const ok = async () => new Response('{}', { status: 200 });
+
+  it('pide la URL y hace PUT del audio crudo, con el tipo sin codecs', async () => {
+    const { examen, invoke, send } = preparar({ url: URL_VOZ, takes: 0 }, ok);
+    expect(await examen.uploadVoice(INTENTO, 17, clip, false)).toEqual({ takes: 1 });
+    expect(invoke).toHaveBeenCalledWith('examen', {
+      body: { op: 'url_voz', attempt_id: INTENTO, slot: 17 },
+    });
+    const [url, init] = send.mock.calls[0]!;
+    expect(url).toBe(`${SUPABASE}${URL_VOZ}`);
+    expect(init).toMatchObject({ method: 'PUT', headers: { 'content-type': 'audio/webm' } });
+    expect((init.body as ArrayBuffer).byteLength).toBe(3);
+  });
+
+  it('regrabar lo pide y queda en 2', async () => {
+    const { examen, invoke } = preparar({ url: URL_VOZ, takes: 1 }, ok);
+    expect(await examen.uploadVoice(INTENTO, 17, clip, true)).toEqual({ takes: 2 });
+    expect(invoke.mock.calls[0]![1].body).toMatchObject({ regrabar: true });
+  });
+
+  it('ya subida (se perdió la respuesta): éxito sin volver a subir', async () => {
+    const { examen, send } = preparar({ subida: true, takes: 1 }, ok);
+    expect(await examen.uploadVoice(INTENTO, 17, clip, false)).toEqual({ takes: 1 });
+    expect(send).not.toHaveBeenCalled();
+    const usadas = clienteFalso({
+      data: null,
+      error: http(400, { error: 'invalid', detalle: 'takes_used' }),
+    });
+    expect(
+      await createSupabaseExam(usadas.cliente, SUPABASE).uploadVoice(INTENTO, 17, clip, true),
+    ).toEqual({ takes: 2 });
+  });
+
+  it.each([
+    [409, {}],
+    [400, { statusCode: '409', error: 'Duplicate', message: 'The resource already exists' }],
+  ])('conflicto en el PUT (%i) = éxito', async (status, cuerpo) => {
+    const { examen } = preparar(
+      { url: URL_VOZ, takes: 0 },
+      async () => new Response(JSON.stringify(cuerpo), { status }),
+    );
+    expect(await examen.uploadVoice(INTENTO, 17, clip, false)).toEqual({ takes: 1 });
+  });
+
+  it('Storage rechaza: unavailable; sin red o colgado: network', async () => {
+    const mal = preparar(
+      { url: URL_VOZ, takes: 0 },
+      async () => new Response('x', { status: 400 }),
+    );
+    expect((await fallo(mal.examen.uploadVoice(INTENTO, 17, clip, false))).reason).toBe(
+      'unavailable',
+    );
+    const { cliente } = clienteFalso({ data: { url: URL_VOZ, takes: 0 }, error: null });
+    const colgado = createSupabaseExam(cliente, SUPABASE, {
+      uploadTimeoutMs: 5,
+      fetch: (_url, init) =>
+        new Promise((_ok, mal) => init.signal!.addEventListener('abort', () => mal(new Error()))),
+    });
+    expect((await fallo(colgado.uploadVoice(INTENTO, 17, clip, false))).reason).toBe('network');
+  });
+
+  it.each([
+    'https://otro.test/x?token=t',
+    '/storage/v1/object/sign/examen-audio/a.mp3?token=t',
+    RUTA,
+    null,
+  ])('una URL que no es de subida al bucket de voz (%s) no se usa', async (url) => {
+    const { examen, send } = preparar({ url, takes: 0 }, ok);
+    expect((await fallo(examen.uploadVoice(INTENTO, 17, clip, false))).reason).toBe('unavailable');
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('el estado trae las tomas del habla y el intento anulado', () => {
+    const s = parseStatus({
+      ...estado,
+      attempt: {
+        ...estado.attempt,
+        questions: [{ slot: 17, skill: 'speak', question: 'Talk.', options: [], takes: 1 }],
+      },
+      annulled: { attempt_id: INTENTO, level: 'A1' },
+    });
+    expect(s.attempt!.questions[0]!.takes).toBe(1);
+    expect(s.annulled).toEqual({ attemptId: INTENTO, level: 'A1' });
+    expect(parseStatus(estado).annulled).toBeNull();
   });
 });

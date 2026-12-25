@@ -1,7 +1,8 @@
-// Función `examen` (épica examen de nivel, historias 2, 3 y 5; AD-38, AD-43): estado, empezar, responder, escuchar y
-// enviar el examen de nivel, y calibrar (solo publicadores). Exige una persona con sesión (la clave anónima sola recibe 401)
-// y llama a las funciones SQL `exam_*` con `service_role`. La escritura se califica con `EXAM_MODEL` por el módulo
-// común de IA. Nunca escribe preguntas, respuestas, textos ni claves en los registros.
+// Función `examen` (épica examen de nivel, historias 2, 3, 5 y 6; AD-38, AD-43, AD-44): estado, empezar, responder,
+// escuchar, url_voz y enviar el examen de nivel, y calibrar (solo publicadores). Exige una persona con sesión (la clave
+// anónima sola recibe 401), salvo `limpiar`, que llama la base cada hora y solo borra voz vencida. Usa las funciones SQL
+// `exam_*` con `service_role`. El habla se transcribe con Whisper y, como la escritura, se califica con `EXAM_MODEL` por
+// el módulo común de IA. Nunca escribe preguntas, respuestas, textos, transcripciones ni claves en los registros.
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 import { modelFromEnv, providerFromEnv, usageJson } from '../_shared/ia.ts';
 import {
@@ -13,6 +14,7 @@ import {
   type ExamAi,
   type ExamAudio,
   type ExamDb,
+  type ExamVoice,
 } from './core.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
@@ -77,6 +79,25 @@ const db: ExamDb = {
   submit: (userId, attemptId) => rpc('exam_submit', { p_user: userId, p_attempt: attemptId }),
   listen: (userId, attemptId, slot, retry) =>
     rpc('exam_listen', { p_user: userId, p_attempt: attemptId, p_slot: slot, p_retry: retry }),
+  voiceTake: (userId, attemptId, slot, rerecord) =>
+    rpc('exam_voice_take', {
+      p_user: userId,
+      p_attempt: attemptId,
+      p_slot: slot,
+      p_rerecord: rerecord,
+    }),
+  saveTranscript: (attemptId, slot, transcript, usage, lease) =>
+    rpc('exam_save_transcript', {
+      p_attempt: attemptId,
+      p_slot: slot,
+      p_transcript: transcript,
+      p_usage: usage,
+      p_lease: lease,
+    }),
+  voiceExpired: async () => {
+    const { paths } = await rpc('exam_voice_expired', {});
+    return Array.isArray(paths) ? paths.filter((p) => typeof p === 'string') : [];
+  },
   claim: (attemptId) => rpc('exam_claim', { p_attempt: attemptId }),
   gradeAnswer: (attemptId, slot, score, detail, usage, lease) =>
     rpc('exam_grade_answer', {
@@ -137,18 +158,41 @@ const db: ExamDb = {
 };
 
 /**
- * El audio de la escucha se firma con el cliente de servicio (el bucket no tiene lectura para estudiantes). La URL
- * vuelve relativa al proyecto: en local el cliente ve el host interno (`http://kong:8000`), así que la app le
- * antepone su propia dirección de Supabase.
+ * Una URL firmada, relativa al proyecto: en local el cliente ve el host interno (`http://kong:8000`), así que la app
+ * le antepone su propia dirección de Supabase.
  */
+function relative(signedUrl: string): string {
+  const url = new URL(signedUrl);
+  return `${url.pathname}${url.search}`;
+}
+
+/** El audio de la escucha se firma con el cliente de servicio: el bucket no tiene lectura para estudiantes. */
 const audio: ExamAudio = {
   async sign(path, expiresIn) {
     const { data, error } = await service.storage
       .from('examen-audio')
       .createSignedUrl(path, expiresIn);
     if (error || !data?.signedUrl) throw new Error('createSignedUrl');
-    const url = new URL(data.signedUrl);
-    return `${url.pathname}${url.search}`;
+    return relative(data.signedUrl);
+  },
+};
+
+/** La voz del examen: subir una vez (sin reemplazar), bajar y borrar, todo con el cliente de servicio. */
+const voiceBucket = service.storage.from('examen-voz');
+const voice: ExamVoice = {
+  async signUpload(path) {
+    const { data, error } = await voiceBucket.createSignedUploadUrl(path, { upsert: false });
+    if (error || !data?.signedUrl) throw new Error('createSignedUploadUrl');
+    return relative(data.signedUrl);
+  },
+  async download(path) {
+    const { data, error } = await voiceBucket.download(path);
+    if (error || !data) throw new Error('download');
+    return new Uint8Array(await data.arrayBuffer());
+  },
+  async remove(paths) {
+    const { error } = await voiceBucket.remove(paths);
+    if (error) throw new Error('remove');
   },
 };
 
@@ -170,6 +214,6 @@ Deno.serve(async (req) => {
     if (bytes > bodyLimit(body)) body = null;
   }
 
-  const result = await handleExam(body, { getUser: () => userFrom(req), db, ai, audio });
+  const result = await handleExam(body, { getUser: () => userFrom(req), db, ai, audio, voice });
   return json(result.status, result.body);
 });

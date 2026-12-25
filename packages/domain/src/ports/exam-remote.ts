@@ -21,6 +21,15 @@ export type ExamQuestion = {
   text: string | null;
   /** Solo en escucha: reproducciones ya contadas por el servidor (la primera y una repetición). */
   plays?: number;
+  /** Solo en habla: grabaciones ya subidas (0–2: la primera y una regrabación; vale la última). */
+  takes?: number;
+};
+
+/** Una grabación lista para subir (`Blob` del navegador). `type` puede traer `codecs`. */
+export type ExamVoiceClip = {
+  readonly type: string;
+  readonly size: number;
+  arrayBuffer(): Promise<ArrayBuffer>;
 };
 
 /** Lo que devuelve `listen`: la URL firmada (de vida corta) del audio y las reproducciones contadas. */
@@ -51,6 +60,10 @@ export type ExamStatus = {
   } | null;
   /** El último intento calificado hoy. */
   result: { attemptId: string; level: Level; passed: boolean; scores: ExamScores | null } | null;
+  /**
+   * El último intento, si se anuló porque su voz venció (48 h) sin poder calificarse; `null` desde que empieza otro.
+   */
+  annulled: { attemptId: string; level: Level } | null;
   /** Secciones del examen con su cantidad de preguntas y minutos. */
   sections: { skill: ExamSkill; count: number; minutes: number }[];
 };
@@ -106,6 +119,17 @@ export interface ExamRemote {
    * La tercera vez falla con `invalid` y `detail: 'listen_used'`.
    */
   listen(attemptId: string, slot: number, retry?: boolean): Promise<ExamListen>;
+  /**
+   * Sube la grabación de una tarea de habla y devuelve cuántas quedaron subidas. La ruta la fija el servidor.
+   * `rerecord` pide reemplazar la que ya está (una sola vez). Repetir la llamada con la misma grabación tras un fallo
+   * no gasta la regrabación, y si la anterior sí había llegado, cuenta como subida.
+   */
+  uploadVoice(
+    attemptId: string,
+    slot: number,
+    clip: ExamVoiceClip,
+    rerecord: boolean,
+  ): Promise<{ takes: number }>;
   /** Envía el intento y devuelve el estado ya calificado (o pendiente, si la IA falló). */
   submit(attemptId: string): Promise<ExamStatus>;
 }

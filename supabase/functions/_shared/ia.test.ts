@@ -8,6 +8,7 @@ import {
   FAKE_FAILURE_MARKER,
   FAKE_REPLY,
   FAKE_RUBRIC,
+  FAKE_SILENCE_MARKER,
   FAKE_TRANSCRIPT,
   FAKE_USAGE,
   NO_USAGE,
@@ -204,19 +205,52 @@ describe('Whisper', () => {
     });
   });
 
-  it('sin texto o al pasar el tope falla', async () => {
+  it('sin texto no es falla: transcribió y no se oyó nada', async () => {
     const vacio: AiProvider = {
       chat: async () => ({ content: '', usage: null }),
       transcribe: async () => ({ text: '', seconds: 3 }),
     };
-    expect((await transcribe(vacio, new Uint8Array(), { timeoutMs: 100 })).ok).toBe(false);
+    expect(await transcribe(vacio, new Uint8Array(), { timeoutMs: 100 })).toEqual({
+      ok: true,
+      text: '',
+      usage: { inputTokens: 0, outputTokens: 0, audioSeconds: 3 },
+    });
+  });
+
+  it('al pasar el tope falla cobrando lo estimado por el tamaño (hasta 60 s); con error, nada', async () => {
     const cuelga: AiProvider = {
       chat: async () => ({ content: '', usage: null }),
       transcribe: () => new Promise(() => undefined),
     };
-    expect(await transcribe(cuelga, new Uint8Array(), { timeoutMs: 10 })).toEqual({
+    for (const [bytes, segundos] of [
+      [0, 1],
+      [40_000, 10],
+      [1_000_000, 60],
+    ] as const) {
+      expect(await transcribe(cuelga, new Uint8Array(bytes), { timeoutMs: 10 })).toEqual({
+        ok: false,
+        usage: { inputTokens: 0, outputTokens: 0, audioSeconds: segundos },
+      });
+    }
+    const roto: AiProvider = {
+      ...cuelga,
+      transcribe: async () => {
+        throw new Error('500');
+      },
+    };
+    expect(await transcribe(roto, new Uint8Array(), { timeoutMs: 100 })).toEqual({
       ok: false,
       usage: NO_USAGE,
+    });
+  });
+
+  it('si el proveedor no dice la duración, la estima', async () => {
+    const p: AiProvider = {
+      chat: async () => ({ content: '', usage: null }),
+      transcribe: async () => ({ text: 'hi', seconds: 0 }),
+    };
+    expect(await transcribe(p, new Uint8Array(8_000), { timeoutMs: 100 })).toMatchObject({
+      usage: { audioSeconds: 2 },
     });
   });
 });
@@ -249,6 +283,16 @@ describe('proveedores', () => {
         signal,
       }),
     ).rejects.toThrow();
+  });
+
+  it('el falso entiende marcas en los bytes del audio: silencio y falla', async () => {
+    const signal = new AbortController().signal;
+    const bytes = (s: string) => new TextEncoder().encode(`webm ${s} audio`);
+    expect(await fakeProvider.transcribe(bytes(FAKE_SILENCE_MARKER), { signal })).toEqual({
+      text: '',
+      seconds: FAKE_AUDIO_SECONDS,
+    });
+    await expect(fakeProvider.transcribe(bytes(FAKE_FAILURE_MARKER), { signal })).rejects.toThrow();
   });
 
   it('el nombre del modelo sale del mismo entorno que el proveedor', () => {
@@ -359,6 +403,14 @@ describe('proveedores', () => {
     await expect(
       p.chat([], { maxTokens: 1, signal: new AbortController().signal }),
     ).rejects.toThrow();
+    await expect(
+      p.transcribe(new Uint8Array(), { signal: new AbortController().signal }),
+    ).rejects.toThrow();
+  });
+
+  it('una respuesta de Whisper sin texto es una falla, no un silencio', async () => {
+    const { f } = fetchFalso({ result: {} });
+    const p = workersAiProvider({ accountId: 'c', apiToken: 't', model: 'm', fetch: f });
     await expect(
       p.transcribe(new Uint8Array(), { signal: new AbortController().signal }),
     ).rejects.toThrow();

@@ -7,8 +7,8 @@ select plan(61);
 delete from public.exam_attempts;
 delete from public.exam_item_keys;
 delete from public.exam_items;
--- Lectura y escucha, sin escritura (la calibra la prueba escritura-con-ia).
-update public.exam_settings set write_count = 0;
+-- Lectura y escucha, sin escritura ni habla (las cubren las pruebas escritura-con-ia y habla).
+update public.exam_settings set write_count = 0, speak_count = 0;
 
 insert into auth.users (id, instance_id, aud, role, email)
 values

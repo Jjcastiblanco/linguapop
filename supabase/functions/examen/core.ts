@@ -1,23 +1,31 @@
-// Lógica de la función `examen` (épica examen de nivel, historias 2, 3 y 5; AD-38, AD-39, AD-41..AD-43, AD-45), sin
+// Lógica de la función `examen` (épica examen de nivel, historias 2, 3, 5 y 6; AD-38, AD-39, AD-41..AD-45), sin
 // Deno ni Supabase: la base y la IA llegan inyectadas y las pruebas corren con Vitest. Las transiciones del
 // intento las hacen las funciones SQL `exam_*` bajo el candado de la persona; aquí se valida la entrada, se
-// comprueba el interruptor, se califica la escritura con la IA y la nota con la regla de `_shared`, y se arma la
-// respuesta. Ninguna respuesta lleva la clave, ids de preguntas u opciones, la frase de la escucha, la ruta de su
-// audio ni el detalle de la IA: el estado se copia campo por campo y `escuchar` solo devuelve la URL firmada.
+// comprueba el interruptor, se transcribe el habla, se califican la escritura y el habla con la IA y la nota con la
+// regla de `_shared`, y se arma la respuesta. Ninguna respuesta lleva la clave, ids de preguntas u opciones, la frase
+// de la escucha, la transcripción del habla, la ruta de un audio ni el detalle de la IA: el estado se copia campo por
+// campo; `escuchar` y `url_voz` solo devuelven la URL firmada.
 import {
   CALIBRATION_SIZE,
   GRADE_MAX_TOKENS,
   MAX_ANSWER_CHARS,
-  PROMPT_VERSION,
-  PROPOSAL_REQUESTS,
+  PROMPT_VERSIONS,
   checklistScore,
-  gradeWriting,
+  gradeAnswer,
+  messagesFor,
+  proposalRequest,
   proposeAnswer,
   proposalMessages,
   withinBand,
-  writingMessages,
+  type AiSkill,
 } from '../_shared/calificar.ts';
-import { estimateInput, usageJson, type AiProvider, type Usage } from '../_shared/ia.ts';
+import {
+  estimateInput,
+  transcribe,
+  usageJson,
+  type AiProvider,
+  type Usage,
+} from '../_shared/ia.ts';
 import {
   SKILLS,
   computeScores,
@@ -43,19 +51,35 @@ export const OPERATIONS = [
   'empezar',
   'responder',
   'escuchar',
+  'url_voz',
   'enviar',
   'calibrar',
+  'limpiar',
 ] as const;
 export type Operation = (typeof OPERATIONS)[number];
 
 /**
- * Tope para empezar llamadas de calificación en una petición; lo que falte vuelve a `enviado`. Con la peor llamada
- * (20 s + reintento) queda por debajo del arriendo de 120 s (`exam_claim`) y de los 150 s de Edge Functions.
+ * Tope para empezar llamadas de IA en una petición; lo que falte vuelve a `enviado`. Se mira antes de transcribir
+ * (30 s, más la descarga) y otra vez antes de calificar (20 s + reintento): la peor queda por debajo del arriendo de 120 s (`exam_claim`) y de los 150 s de Edge Functions.
  */
 export const GRADING_BUDGET_MS = 70_000;
 
 /** Vida de la URL firmada del audio de una escucha, en segundos. */
 export const LISTEN_URL_SECONDS = 180;
+
+/** Tope de Whisper por respuesta (AD-45): 60 s de audio tardaron hasta 16,7 s en el spike 2.1. */
+export const TRANSCRIBE_TIMEOUT_MS = 30_000;
+/** Largo máximo de una transcripción guardada, en caracteres (como `exam_answers.transcript`). */
+export const MAX_TRANSCRIPT_CHARS = 2000;
+/** Topes cortos por petición a Storage: bajar el audio y borrarlo (también en `limpiar`). */
+export const VOICE_DOWNLOAD_MS = 10_000;
+export const VOICE_REMOVE_MS = 5_000;
+/** `limpiar`: rutas por petición a Storage y tope total, por debajo de los 60 s que espera `pg_net`. */
+const CLEAN_CHUNK = 50;
+export const CLEAN_BUDGET_MS = 45_000;
+
+/** Ruta de una toma de voz en `examen-voz`: `<persona>/<intento>/<slot>-<toma>`. */
+const VOICE_PATH = /^([0-9a-f-]{36}\/[0-9a-f-]{36}\/\d{1,3})-[12]$/;
 
 /** Nombre del objeto del audio de una escucha en `examen-audio`: hash opaco. */
 const AUDIO_PATH = /^[0-9a-f]{64}\.mp3$/;
@@ -63,7 +87,7 @@ const AUDIO_PATH = /^[0-9a-f]{64}\.mp3$/;
 type Row = Record<string, unknown>;
 
 /** La combinación con que se califica: modelo y versión del prompt por habilidad con IA. */
-export type Grader = { write: { model: string; version: string } };
+export type Grader = Record<AiSkill, { model: string; version: string }>;
 
 /** Las funciones SQL que usa la función, con `service_role`. Fallan (rechazan) si la base no responde. */
 export type ExamDb = {
@@ -78,7 +102,22 @@ export type ExamDb = {
    * `{ error, detalle? }`. Con `retry`, dentro de los 30 s del último conteo devuelve la ruta sin contar.
    */
   listen(userId: string, attemptId: string, slot: number, retry: boolean): Promise<Row>;
+  /**
+   * La toma que toca subir de un slot de habla (`exam_voice_take`): `{ path, takes }`, `{ subida: true, takes }` si
+   * ya hay una y no se pidió regrabar, o `{ error, detalle? }`.
+   */
+  voiceTake(userId: string, attemptId: string, slot: number, rerecord: boolean): Promise<Row>;
   claim(attemptId: string): Promise<Row>;
+  /** Guarda la transcripción de un slot de habla, una vez, y cobra Whisper (`exam_save_transcript`). */
+  saveTranscript(
+    attemptId: string,
+    slot: number,
+    transcript: string,
+    usage: Row,
+    lease: string,
+  ): Promise<Row>;
+  /** Rutas de voz que hay que borrar ya (`exam_voice_expired`); anula antes lo que no se pudo calificar. */
+  voiceExpired(): Promise<string[]>;
   gradeAnswer(
     attemptId: string,
     slot: number,
@@ -92,13 +131,13 @@ export type ExamDb = {
   aiRoom(attemptId: string): Promise<boolean>;
   finalize(attemptId: string, scores: Scores, passed: boolean, lease: string): Promise<Row>;
   isPublisher(userId: string): Promise<boolean>;
-  /** Tareas vigentes de escritura del examen de un nivel: `[{ id, question, passage? }]`. */
-  aiTasks(level: string, skill: 'write'): Promise<Row[]>;
+  /** Tareas vigentes de escritura o habla del examen de un nivel: `[{ id, question, passage? }]`. */
+  aiTasks(level: string, skill: AiSkill): Promise<Row[]>;
   calibrationRecord(row: {
     userId: string;
     run: string;
     level: string;
-    skill: 'write';
+    skill: AiSkill;
     model: string;
     version: string;
     slot: number;
@@ -127,12 +166,22 @@ export type ExamAudio = {
   sign(path: string, expiresIn: number): Promise<string>;
 };
 
+/** El bucket privado de la voz (`examen-voz`), con el cliente de servicio. Todo falla (rechaza) si Storage falla. */
+export type ExamVoice = {
+  /** URL firmada para subir una vez a `path`, relativa al proyecto (`/storage/v1/object/upload/sign/…?token=…`). */
+  signUpload(path: string): Promise<string>;
+  download(path: string): Promise<Uint8Array>;
+  /** Borra con la API de Storage (no por SQL: quedaría el archivo). Una ruta que no existe no es un error. */
+  remove(paths: string[]): Promise<void>;
+};
+
 export type ExamDeps = {
   /** La persona de la sesión, o `null` sin sesión, con un JWT inválido, con el rol anónimo o anónima. */
   getUser(): Promise<{ id: string } | null>;
   db: ExamDb;
   ai: ExamAi;
   audio: ExamAudio;
+  voice: ExamVoice;
   /** Reloj en ms (para las pruebas del tope de tiempo). */
   now?: () => number;
 };
@@ -145,9 +194,10 @@ const MARKS = /^[sn] [tan] [sn] [sn] [smn]$/;
 const ITEM_KEY = /^[a-z0-9][a-z0-9-]{0,79}$/;
 
 type Calibrate =
-  | { paso: 'proponer'; level: string; index: number }
+  | { paso: 'proponer'; skill: AiSkill; level: string; index: number }
   | {
       paso: 'calificar';
+      skill: AiSkill;
       run: string;
       level: string;
       index: number;
@@ -162,6 +212,7 @@ type Input =
   | { op: 'responder'; attemptId: string; slot: number; choice: number }
   | { op: 'responder'; attemptId: string; slot: number; text: string }
   | { op: 'escuchar'; attemptId: string; slot: number; retry: boolean }
+  | { op: 'url_voz'; attemptId: string; slot: number; rerecord: boolean }
   | { op: 'enviar'; attemptId: string }
   | ({ op: 'calibrar' } & Calibrate);
 
@@ -170,8 +221,8 @@ const isIndex = (x: unknown): x is number =>
   typeof x === 'number' && Number.isInteger(x) && x >= 1 && x <= CALIBRATION_SIZE;
 
 function validateCalibrate(b: Record<string, unknown>): Input | null {
-  // Solo escritura por ahora (la historia 6 agrega habla).
-  if (b.habilidad !== 'write') return null;
+  const skill = b.habilidad;
+  if (skill !== 'write' && skill !== 'speak') return null;
   if (b.paso === 'cerrar') {
     return typeof b.corrida === 'string' && UUID.test(b.corrida)
       ? { op: 'calibrar', paso: 'cerrar', run: b.corrida }
@@ -179,7 +230,7 @@ function validateCalibrate(b: Record<string, unknown>): Input | null {
   }
   if (typeof b.nivel !== 'string' || !LEVEL.test(b.nivel) || !isIndex(b.indice)) return null;
   if (b.paso === 'proponer')
-    return { op: 'calibrar', paso: 'proponer', level: b.nivel, index: b.indice };
+    return { op: 'calibrar', paso: 'proponer', skill, level: b.nivel, index: b.indice };
   if (b.paso !== 'calificar') return null;
   const { corrida, tarea_id, texto, marcas } = b;
   if (typeof corrida !== 'string' || !UUID.test(corrida)) return null;
@@ -190,6 +241,7 @@ function validateCalibrate(b: Record<string, unknown>): Input | null {
   return {
     op: 'calibrar',
     paso: 'calificar',
+    skill,
     run: corrida,
     level: b.nivel,
     index: b.indice,
@@ -209,13 +261,18 @@ function validate(body: unknown): Input | null {
   const attemptId = b.attempt_id;
   if (typeof attemptId !== 'string' || !UUID.test(attemptId)) return null;
   if (op === 'enviar') return { op, attemptId };
-  if (op !== 'responder' && op !== 'escuchar') return null;
+  if (op !== 'responder' && op !== 'escuchar' && op !== 'url_voz') return null;
   const { slot, opcion, texto } = b;
   if (typeof slot !== 'number' || !Number.isInteger(slot) || slot < 1 || slot > 100) return null;
   if (op === 'escuchar') {
     const { reintento } = b;
     if (reintento !== undefined && typeof reintento !== 'boolean') return null;
     return { op, attemptId, slot, retry: reintento === true };
+  }
+  if (op === 'url_voz') {
+    const { regrabar } = b;
+    if (regrabar !== undefined && typeof regrabar !== 'boolean') return null;
+    return { op, attemptId, slot, rerecord: regrabar === true };
   }
   if (texto !== undefined) {
     if (opcion !== undefined || typeof texto !== 'string' || chars(texto) > MAX_ANSWER_CHARS)
@@ -269,19 +326,27 @@ export function countsFrom(settings: unknown): Counts {
   };
 }
 
-/** La combinación actual: el modelo de `EXAM_MODEL` y la versión del prompt. Sin proveedor no hay. */
+/** La combinación actual: el modelo de `EXAM_MODEL` y la versión de cada prompt. Sin proveedor no hay. */
 export function currentGrader(ai: ExamAi): Grader | null {
-  return ai.provider ? { write: { model: ai.model, version: PROMPT_VERSION } } : null;
+  if (!ai.provider) return null;
+  const { model } = ai;
+  return {
+    write: { model, version: PROMPT_VERSIONS.write },
+    speak: { model, version: PROMPT_VERSIONS.speak },
+  };
 }
 
-/** ¿Es `stored` (la del intento) la misma combinación que `current` para la escritura? */
-export function sameGrader(stored: unknown, current: Grader | null): boolean {
-  const w = obj(obj(stored)?.write);
+/**
+ * ¿Es `stored` (la del intento) la misma combinación que `current` para esa habilidad? Solo mira la suya: un intento
+ * de antes del habla (`grader` solo con `write`) se sigue calificando.
+ */
+export function sameGrader(stored: unknown, current: Grader | null, skill: AiSkill): boolean {
+  const s = obj(obj(stored)?.[skill]);
   return (
     current !== null &&
-    w !== null &&
-    w.model === current.write.model &&
-    w.version === current.write.version
+    s !== null &&
+    s.model === current[skill].model &&
+    s.version === current[skill].version
   );
 }
 
@@ -289,6 +354,7 @@ export function sameGrader(stored: unknown, current: Grader | null): boolean {
 export function publicStatus(row: Row): Record<string, unknown> {
   const attempt = obj(row.attempt);
   const result = obj(row.result);
+  const annulled = obj(row.annulled);
   const questions = Array.isArray(attempt?.questions) ? (attempt.questions as Row[]) : [];
   const sections = Array.isArray(row.sections) ? (row.sections as Row[]) : [];
   const scores = obj(result?.scores);
@@ -314,6 +380,8 @@ export function publicStatus(row: Row): Record<string, unknown> {
             text: str(q.text),
             // Escucha: solo cuántas veces se oyó; la URL sale únicamente de `escuchar`.
             ...(q.skill === 'listen' ? { plays: int(q.plays) ?? 0 } : {}),
+            // Habla: solo cuántas tomas se subieron; ni ruta ni transcripción.
+            ...(q.skill === 'speak' ? { takes: int(q.takes) ?? 0 } : {}),
           })),
         }
       : null,
@@ -333,23 +401,57 @@ export function publicStatus(row: Row): Record<string, unknown> {
             : null,
         }
       : null,
+    // El último intento, si se anuló porque su audio venció sin calificarse.
+    annulled: annulled
+      ? { attempt_id: str(annulled.attempt_id), level: str(annulled.level) }
+      : null,
     sections: sections
       .filter((s) => isSkill(s.skill))
       .map((s) => ({ skill: s.skill, count: int(s.count), minutes: int(s.minutes) })),
   };
 }
 
-export type GradeOptions = { ai?: ExamAi; deadline?: number; now?: () => number };
+export type GradeOptions = {
+  ai?: ExamAi;
+  voice?: ExamVoice;
+  deadline?: number;
+  now?: () => number;
+};
 export type GradeOutcome = 'graded' | 'skipped' | 'pending' | 'released';
 
 const NO_AI: ExamAi = { provider: null, model: '' };
 
+/** Corre una operación de Storage con un tope de tiempo; `null` si falla o no alcanza. */
+async function capped<T>(ms: number, work: () => Promise<T>): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), ms);
+  });
+  try {
+    return await Promise.race([work(), timeout]);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Todas las tomas posibles del slot de una ruta: al calificarlo se borran las dos. */
+function takesOf(path: string): string[] {
+  const slot = VOICE_PATH.exec(path)?.[1];
+  return slot ? [`${slot}-1`, `${slot}-2`] : [];
+}
+
 /**
  * Califica un intento enviado o vencido (o con el arriendo vencido, o `pendiente_ia` con el plazo cumplido): toma
- * el arriendo, califica con la IA cada escritura sin nota (una vez, cobrada al aparte), calcula la nota con la
- * regla de `_shared` y la guarda con los eventos. Una escritura vacía vale 0 sin llamar a la IA. Falla de la IA,
+ * el arriendo, califica con la IA cada escritura y habla sin nota (una vez, cobrada al aparte), calcula la nota con
+ * la regla de `_shared` y la guarda con los eventos. Una respuesta vacía vale 0 sin llamar a la IA. Falla de la IA,
  * otra combinación que la del intento o el aparte agotado → `pendiente_ia` (AD-45); sin tiempo → vuelve a
  * `enviado`. Si otro tiene el arriendo, no hace nada.
+ *
+ * El habla primero se transcribe y se guarda (una transcripción guardada no se paga otra vez), y con la nota puesta
+ * se borra su audio; si el borrado falla, lo hace la limpieza de cada hora. Si Storage no entrega el audio, vuelve a
+ * `enviado` sin llamar a Whisper.
  */
 export async function grade(
   db: ExamDb,
@@ -357,6 +459,7 @@ export async function grade(
   options: GradeOptions = {},
 ): Promise<GradeOutcome> {
   const ai = options.ai ?? NO_AI;
+  const { voice } = options;
   const now = options.now ?? Date.now;
   const deadline = options.deadline ?? Number.POSITIVE_INFINITY;
 
@@ -373,6 +476,8 @@ export async function grade(
       text: str(a.text) ?? '',
       question: str(a.question) ?? '',
       passage: str(a.passage),
+      voice: str(a.voice),
+      transcript: str(a.transcript),
     }));
 
   const pending = async (usage: Usage | null): Promise<GradeOutcome> => {
@@ -380,25 +485,58 @@ export async function grade(
     return 'pending';
   };
 
+  const released = async (): Promise<GradeOutcome> => {
+    await db.release(attemptId, lease);
+    return 'released';
+  };
+  /** Lo que se mira antes de cada llamada de IA; devuelve cómo termina la calificación si no se puede llamar. */
+  const blocked = async (skill: AiSkill): Promise<GradeOutcome | null> => {
+    if (!sameGrader(claim.grader, currentGrader(ai), skill)) return pending(null);
+    if (now() >= deadline) return released();
+    if (!(await db.aiRoom(attemptId))) return pending(null);
+    return null;
+  };
+
   for (const s of slots) {
-    if (s.skill !== 'write' || s.score !== null) continue;
+    if ((s.skill !== 'write' && s.skill !== 'speak') || s.score !== null) continue;
+    const { skill } = s;
+    let text = s.text;
+    if (skill === 'speak') {
+      if (s.transcript === null) {
+        const stop = await blocked(skill);
+        if (stop) return stop;
+        const path = s.voice;
+        const audio = path
+          ? await capped(VOICE_DOWNLOAD_MS, async () => voice?.download(path))
+          : null;
+        if (!audio) return released();
+        const heard = await transcribe(ai.provider!, audio, { timeoutMs: TRANSCRIBE_TIMEOUT_MS });
+        if (!heard.ok) return pending(heard.usage);
+        s.transcript = [...heard.text].slice(0, MAX_TRANSCRIPT_CHARS).join('');
+        const kept = await db.saveTranscript(
+          attemptId,
+          s.slot,
+          s.transcript,
+          usageJson(heard.usage),
+          lease,
+        );
+        if (kept.ok !== true) return 'skipped';
+      }
+      text = s.transcript;
+    }
     let score: number;
     let detail: Row;
     let usage: Row | null = null;
-    if (s.text.trim() === '') {
+    if (text.trim() === '') {
       score = 0;
       detail = { empty: true };
     } else {
-      if (!ai.provider || !sameGrader(claim.grader, currentGrader(ai))) return pending(null);
-      if (now() >= deadline) {
-        await db.release(attemptId, lease);
-        return 'released';
-      }
-      if (!(await db.aiRoom(attemptId))) return pending(null);
-      const r = await gradeWriting(ai.provider, ai.model, {
+      const stop = await blocked(skill);
+      if (stop) return stop;
+      const r = await gradeAnswer(ai.provider!, ai.model, skill, {
         level,
         task: s.question,
-        text: s.text,
+        text,
         passage: s.passage,
       });
       if (!r.ok) return pending(r.usage);
@@ -409,6 +547,10 @@ export async function grade(
     const saved = await db.gradeAnswer(attemptId, s.slot, score, detail, usage, lease);
     if (saved.ok !== true) return 'skipped';
     s.score = score;
+    if (s.voice) {
+      const paths = takesOf(s.voice);
+      await capped(VOICE_REMOVE_MS, async () => voice?.remove(paths));
+    }
   }
 
   const counts = countsFrom(claim.settings);
@@ -419,7 +561,7 @@ export async function grade(
 
 /** Califica lo pendiente de la persona (con un tope de tiempo) y devuelve el estado ya al día. */
 async function settledStatus(deps: ExamDeps, userId: string): Promise<Row> {
-  const { db, ai } = deps;
+  const { db, ai, voice } = deps;
   const grader = currentGrader(ai);
   const now = deps.now ?? Date.now;
   let row = await db.status(userId, grader);
@@ -428,7 +570,7 @@ async function settledStatus(deps: ExamDeps, userId: string): Promise<Row> {
     : [];
   if (pending.length > 0) {
     const deadline = now() + GRADING_BUDGET_MS;
-    for (const id of pending) await grade(db, id, { ai, deadline, now });
+    for (const id of pending) await grade(db, id, { ai, voice, deadline, now });
     row = await db.status(userId, grader);
   }
   return row;
@@ -447,7 +589,7 @@ const AI_UNAVAILABLE: ExamResponse = { status: 503, body: { error: 'ai_unavailab
 
 /**
  * `calibrar` (AD-43), solo para publicadores, de a una respuesta por petición:
- * - `proponer`: la IA escribe la respuesta `indice` (1–10) para la tarea de escritura del banco que le toca.
+ * - `proponer`: la IA escribe la respuesta `indice` (1–10), escrita o hablada, para la tarea del banco que le toca.
  * - `calificar`: la IA califica una respuesta con la combinación actual; se guarda con la nota de la lista de
  *   chequeo (`marcas`) en la corrida.
  * - `cerrar`: con las 10 guardadas, la corrida queda como la vigente y dice si quedó calibrada.
@@ -479,13 +621,14 @@ async function calibrate(
     };
   }
 
-  const tasks = (await db.aiTasks(input.level, 'write')).filter(
+  const tasks = (await db.aiTasks(input.level, input.skill)).filter(
     (t) => typeof t.id === 'string' && typeof t.question === 'string',
   );
   if (tasks.length === 0)
     return { status: 422, body: { error: 'not_eligible', detalle: 'sin_banco' } };
   if (!ai.provider) return AI_UNAVAILABLE;
   const provider = ai.provider;
+  const { skill } = input;
 
   /** Aparta, llama y ajusta a lo real (aunque falle). */
   async function withHold<T extends { usage: Usage }>(
@@ -501,12 +644,13 @@ async function calibrate(
 
   if (input.paso === 'proponer') {
     const task = tasks[(input.index - 1) % tasks.length]!;
-    const request = PROPOSAL_REQUESTS[input.index - 1]!;
+    const request = proposalRequest(skill, input.index);
     const question = task.question as string;
     const passage = str(task.passage);
     const r = await withHold(
-      calibrationEstimate(proposalMessages(input.level, question, request, passage)),
-      () => proposeAnswer(provider, { level: input.level, task: question, request, passage }),
+      calibrationEstimate(proposalMessages(input.level, question, request, passage, skill)),
+      () =>
+        proposeAnswer(provider, { level: input.level, task: question, request, passage, skill }),
     );
     if (r === 'quota') return { status: 429, body: { error: 'quota' } };
     if (!r.ok) return AI_UNAVAILABLE;
@@ -527,15 +671,9 @@ async function calibrate(
   const reference = checklistScore(input.marks)!;
   const question = task.question as string;
   const passage = str(task.passage);
-  const r = await withHold(
-    calibrationEstimate(writingMessages(input.level, question, input.text, passage)),
-    () =>
-      gradeWriting(provider, ai.model, {
-        level: input.level,
-        task: question,
-        text: input.text,
-        passage,
-      }),
+  const answer = { level: input.level, task: question, text: input.text, passage };
+  const r = await withHold(calibrationEstimate(messagesFor(skill, answer)), () =>
+    gradeAnswer(provider, ai.model, skill, answer),
   );
   if (r === 'quota') return { status: 429, body: { error: 'quota' } };
   if (!r.ok) return AI_UNAVAILABLE;
@@ -543,9 +681,9 @@ async function calibrate(
     userId,
     run: input.run,
     level: input.level,
-    skill: 'write',
+    skill,
     model: ai.model,
-    version: PROMPT_VERSION,
+    version: PROMPT_VERSIONS[skill],
     slot: input.index,
     itemKey: input.itemKey,
     answer: input.text,
@@ -567,13 +705,46 @@ async function calibrate(
 }
 
 /**
- * Una operación del examen. Orden: sesión (401), entrada (400), y luego `calibrar` (rol publicador, 403
+ * `limpiar` (AD-44): borra la voz vencida o de cuentas borradas. La llama la base cada hora, sin sesión: no recibe ni
+ * devuelve datos de personas y solo borra lo que `exam_voice_expired` dice que ya venció, así que repetirla no hace
+ * daño. Borra por grupos y, si un grupo falla, de a una, con un tope corto por petición: un fallo o una petición
+ * colgada no impide borrar las demás; lo que quede sale en la próxima corrida.
+ */
+async function clean(deps: ExamDeps): Promise<ExamResponse> {
+  const { db, voice } = deps;
+  const now = deps.now ?? Date.now;
+  const deadline = now() + CLEAN_BUDGET_MS;
+  const paths = await db.voiceExpired();
+  const remove = async (group: string[]) =>
+    now() < deadline &&
+    (await capped(Math.min(VOICE_REMOVE_MS, deadline - now()), async () => {
+      await voice.remove(group);
+      return true;
+    })) === true;
+  let borrados = 0;
+  for (let i = 0; i < paths.length; i += CLEAN_CHUNK) {
+    const group = paths.slice(i, i + CLEAN_CHUNK);
+    if (await remove(group)) {
+      borrados += group.length;
+      continue;
+    }
+    for (const path of group) if (await remove([path])) borrados += 1;
+  }
+  return { status: 200, body: { ok: true, borrados, fallidos: paths.length - borrados } };
+}
+
+/**
+ * Una operación del examen. `limpiar` no lleva sesión. Las demás, en orden: sesión (401), entrada (400), y luego `calibrar` (rol publicador, 403
  * `forbidden`) o el interruptor (403) y la operación. Toda pantalla se arma con `estado`; `empezar` y `enviar`
  * devuelven el estado nuevo, `responder` solo confirma y `escuchar` devuelve `{ url, plays }`: la URL firmada
  * (relativa al proyecto, 180 s) del audio de un slot de escucha. La tercera vez responde 400 `invalid` con
- * `detalle: 'listen_used'`.
+ * `detalle: 'listen_used'`. `url_voz` devuelve `{ url, takes }`, la URL firmada para subir la toma que
+ * toca, o `{ subida: true, takes }` si ya hay una y no se pidió regrabar; la tercera es `detalle: 'takes_used'`.
  */
 export async function handleExam(body: unknown, deps: ExamDeps): Promise<ExamResponse> {
+  if (obj(body)?.op === 'limpiar') {
+    return clean(deps).catch(() => ({ status: 503, body: { error: 'unavailable' } }));
+  }
   const user = await deps.getUser().catch(() => null);
   if (!user) return { status: 401, body: { error: 'unauthorized' } };
 
@@ -617,6 +788,19 @@ export async function handleExam(body: unknown, deps: ExamDeps): Promise<ExamRes
           return { status: 503, body: { error: 'unavailable' } };
         }
         return { status: 200, body: { url, plays } };
+      }
+      case 'url_voz': {
+        const r = await db.voiceTake(user.id, input.attemptId, input.slot, input.rerecord);
+        if (typeof r.error === 'string') return failure(r);
+        const takes = int(r.takes) ?? 0;
+        if (r.subida === true) return { status: 200, body: { subida: true, takes } };
+        const path = str(r.path);
+        if (!path || !VOICE_PATH.test(path)) return { status: 503, body: { error: 'unavailable' } };
+        const url = await deps.voice.signUpload(path);
+        if (!url.startsWith(`/storage/v1/object/upload/sign/examen-voz/${path}?`)) {
+          return { status: 503, body: { error: 'unavailable' } };
+        }
+        return { status: 200, body: { url, takes } };
       }
       case 'enviar': {
         const r = await db.submit(user.id, input.attemptId);
