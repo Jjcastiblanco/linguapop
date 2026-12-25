@@ -1,8 +1,9 @@
-// Calibra la calificación con IA de la escritura del examen (épica examen de nivel, historia 5; AD-43).
+// Calibra la calificación con IA de la escritura y del habla del examen (épica examen de nivel, historias 5 y 6; AD-43).
 //
-//   pnpm examen:calibrar proponer --nivel A1 --habilidad write
+//   pnpm examen:calibrar proponer --nivel A1 --habilidad write|speak
 //       La IA (por la función `examen`) escribe 10 respuestas de referencia —buenas, regulares y malas— para las
-//       tareas de escritura del banco del nivel, una por petición, y las guarda en
+//       tareas de esa habilidad del banco del nivel (en habla, transcripciones; no se graba nada), una por petición, y
+//       las guarda en
 //       ~/linguapop-banco/calibracion-<nivel>-<habilidad>.json. Luego abre en 127.0.0.1 un formulario con la lista
 //       de chequeo en español; al pulsar «Guardar», las marcas quedan en ese archivo. Si se corta, retoma.
 //   pnpm examen:calibrar calificar --archivo <ruta>
@@ -50,7 +51,7 @@ const log = (linea) => console.log(linea);
 try {
   if (comando !== 'proponer' && comando !== 'calificar') {
     throw new Error(
-      'Uso: pnpm examen:calibrar proponer --nivel A1 --habilidad write | calificar --archivo <ruta>',
+      'Uso: pnpm examen:calibrar proponer --nivel A1 --habilidad write|speak | calificar --archivo <ruta>',
     );
   }
   const url = (process.env.SUPABASE_URL ?? '').replace(/\/$/, '');
@@ -89,7 +90,7 @@ try {
     );
     log(`Vigente: ${r.vigente ? 'sí' : 'no'}.`);
     if (!r.vigente) {
-      log('Con menos de 8 de 10: ajusta el prompt, sube PROMPT_VERSION y vuelve a calibrar.');
+      log('Con menos de 8 de 10: ajusta el prompt, sube su versión y vuelve a calibrar.');
       process.exitCode = 2;
     }
   }

@@ -1,5 +1,5 @@
-// Calibración de la escritura del examen (épica examen de nivel, historia 5; AD-43). Todo lo que toca la red o el
-// disco entra por parámetros, así se prueba sin base de datos. La IA la llama la función `examen` (operación
+// Calibración de la escritura y del habla del examen (épica examen de nivel, historias 5 y 6; AD-43). Todo lo que toca
+// la red o el disco entra por parámetros, así se prueba sin base de datos. La IA la llama la función `examen` (operación
 // `calibrar`, solo publicadores): aquí no hay claves de Cloudflare. Las respuestas de referencia y las tareas son
 // del banco real: viven en `~/linguapop-banco/`, nunca en el repositorio.
 import crypto from 'node:crypto';
@@ -9,8 +9,9 @@ import os from 'node:os';
 import path from 'node:path';
 
 export const NIVELES = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
-/** Habilidades con IA que se calibran por ahora (la historia 6 agrega habla). */
-export const HABILIDADES = ['write'];
+/** Habilidades con IA que se calibran, con su nombre en el formulario. En habla, los textos son transcripciones. */
+const NOMBRES = { write: 'escritura', speak: 'habla' };
+export const HABILIDADES = Object.keys(NOMBRES);
 export const TOTAL = 10;
 const MARCAS = /^[sn] [tan] [sn] [sn] [smn]$/;
 
@@ -72,7 +73,7 @@ export function validarNivelHabilidad(nivel, habilidad) {
   if (!NIVELES.includes(nivel)) throw new Error(`Nivel no válido: ${nivel ?? '(falta --nivel)'}.`);
   if (!HABILIDADES.includes(habilidad)) {
     throw new Error(
-      `Habilidad no válida: ${habilidad ?? '(falta --habilidad)'}; por ahora solo write.`,
+      `Habilidad no válida: ${habilidad ?? '(falta --habilidad)'}; usa write o speak.`,
     );
   }
 }
@@ -164,8 +165,8 @@ export function formularioHtml(datos, token) {
     .join('');
   return `<!DOCTYPE html><html lang="es"><meta charset="utf-8"><title>Calibración ${escapar(datos.nivel)}</title>
 <style>body{font-family:system-ui;max-width:820px;margin:2rem auto;padding:0 1rem}.c{border:1px solid #ccc;border-radius:10px;padding:1rem;margin:1rem 0}.t{color:#555}.tx{background:#f5f5f5;padding:.6rem;border-radius:6px;margin:.5rem 0;white-space:pre-wrap}.q{margin:.35rem 0}.q b{display:inline-block;width:23rem}label{margin-right:1rem}button{font-size:1.1rem;padding:.6rem 1.4rem}#st{margin-left:1rem}</style>
-<h1>Lista de chequeo · ${escapar(datos.nivel)} escritura</h1>
-<p>Para cada respuesta marca las 5 preguntas. No hace falta saber gramática. Al final pulsa <b>Guardar</b>.</p>
+<h1>Lista de chequeo · ${escapar(datos.nivel)} ${escapar(NOMBRES[datos.habilidad])}</h1>
+<p>${datos.habilidad === 'speak' ? 'Cada texto es la transcripción de lo que dijo una persona: no mires la ortografía ni la puntuación. ' : ''}Para cada respuesta marca las 5 preguntas. No hace falta saber gramática. Al final pulsa <b>Guardar</b>.</p>
 <form id="f">${tarjetas}</form>
 <p><button id="g" type="button">Guardar</button><span id="st"></span></p>
 <script>

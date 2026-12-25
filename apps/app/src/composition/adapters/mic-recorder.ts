@@ -3,7 +3,7 @@ import { createEndpointDetector, DEFAULT_MIN_SPEECH_MS, type EndpointOptions } f
 export type Utterance =
   | { kind: 'audio'; samples: Float32Array }
   | { kind: 'silence' }
-  | { kind: 'unavailable'; reason: 'not-allowed' | 'no-microphone' | 'error' };
+  | { kind: 'unavailable'; reason: MicProblem };
 
 export type RecordOptions = Pick<EndpointOptions, 'waitMs'> & {
   /** Límite (milisegundos) de lo que dura la grabación aunque la persona siga hablando. */
@@ -16,7 +16,11 @@ export type RecordOptions = Pick<EndpointOptions, 'waitMs'> & {
 export const TARGET_RATE = 16_000;
 const POLL_MS = 50;
 
-const reasonOf = (e: unknown): 'not-allowed' | 'no-microphone' | 'error' => {
+/** Por qué no se pudo usar el micrófono. */
+export type MicProblem = 'not-allowed' | 'no-microphone' | 'error';
+
+/** Traduce el error de `getUserMedia`. */
+export const reasonOf = (e: unknown): MicProblem => {
   const name = (e as { name?: string } | null)?.name;
   if (name === 'NotAllowedError' || name === 'SecurityError') return 'not-allowed';
   if (name === 'NotFoundError' || name === 'OverconstrainedError') return 'no-microphone';

@@ -230,3 +230,21 @@
 .listen .primary {
   margin-top: 0;
 }
+
+/* Habla: el estado y el tiempo de la grabación, y un solo botón a la vez. */
+.speak {
+  display: grid;
+  gap: 10px;
+  text-align: center;
+}
+
+.speak .ghost {
+  margin-top: 0;
+}
+
+.timer {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}

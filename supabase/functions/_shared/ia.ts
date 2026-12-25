@@ -74,16 +74,21 @@ export const addUsage = (a: Usage, b: Usage): Usage => ({
   audioSeconds: a.audioSeconds + b.audioSeconds,
 });
 
-/** Corre `work` con un tope de tiempo: al vencer aborta la petición y devuelve `null`. Un error también da `null`. */
+/**
+ * Corre `work` con un tope de tiempo: al vencer aborta la petición, avisa con `onTimeout` y devuelve `null`. Un
+ * error también da `null`.
+ */
 async function withTimeout<T>(
   timeoutMs: number,
   work: (signal: AbortSignal) => Promise<T>,
+  onTimeout?: () => void,
 ): Promise<T | null> {
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<null>((resolve) => {
     timer = setTimeout(() => {
       controller.abort();
+      onTimeout?.();
       resolve(null);
     }, timeoutMs);
   });
@@ -161,24 +166,37 @@ export async function chatJson(
 export type TranscribeResult =
   { ok: true; text: string; usage: Usage } | { ok: false; usage: Usage };
 
-/** Transcribe con Whisper; cobra por los segundos de audio. Falla con error, texto vacío o al pasar `timeoutMs`. */
+/** Bytes por segundo a los que graba la app (32 kbps), para estimar la duración de un audio. */
+const VOICE_BYTES_PER_SECOND = 4_000;
+/** Lo más que dura una grabación del examen, en segundos (AD-44). */
+export const MAX_VOICE_SECONDS = 60;
+
+/** Segundos estimados de un audio por su tamaño: entre 1 y 60. */
+export const estimateAudioSeconds = (audio: Uint8Array): number =>
+  Math.min(MAX_VOICE_SECONDS, Math.max(1, Math.ceil(audio.length / VOICE_BYTES_PER_SECOND)));
+
+/**
+ * Transcribe con Whisper; cobra por los segundos de audio. Un texto vacío no es una falla: no se oyó nada. Falla
+ * con error o al pasar `timeoutMs`; al agotar el tiempo cobra lo estimado, porque el proveedor puede haber
+ * trabajado igual. Si el proveedor no dice la duración, también se estima.
+ */
 export async function transcribe(
   provider: AiProvider,
   audio: Uint8Array,
   options: { timeoutMs: number },
 ): Promise<TranscribeResult> {
-  const r = await withTimeout(options.timeoutMs, (signal) =>
-    provider.transcribe(audio, { signal }),
+  const seconds = (audioSeconds: number): Usage => ({ ...NO_USAGE, audioSeconds });
+  let timedOut = false;
+  const r = await withTimeout(
+    options.timeoutMs,
+    (signal) => provider.transcribe(audio, { signal }),
+    () => (timedOut = true),
   );
-  if (!r) return { ok: false, usage: NO_USAGE };
-  const usage: Usage = {
-    inputTokens: 0,
-    outputTokens: 0,
-    audioSeconds: Number.isFinite(r.seconds) && r.seconds > 0 ? r.seconds : 0,
-  };
-  const text = typeof r.text === 'string' ? r.text.trim() : '';
-  if (text.length === 0) return { ok: false, usage };
-  return { ok: true, text, usage };
+  if (!r) return { ok: false, usage: timedOut ? seconds(estimateAudioSeconds(audio)) : NO_USAGE };
+  const usage = seconds(
+    Number.isFinite(r.seconds) && r.seconds > 0 ? r.seconds : estimateAudioSeconds(audio),
+  );
+  return { ok: true, text: r.text.trim(), usage };
 }
 
 // Proveedores ---------------------------------------------------------------------------------------------
@@ -194,15 +212,18 @@ export const FAKE_USAGE: Usage = Object.freeze({
 export const FAKE_TRANSCRIPT = 'Hello, my name is Ana and I live in Bogota.';
 export const FAKE_AUDIO_SECONDS = 20;
 
-/** Rúbrica fija del proveedor falso en modo JSON (nota 80 en la escritura del examen). */
+/** Rúbrica fija del proveedor falso en modo JSON (nota 80 en la escritura y en el habla del examen). */
 export const FAKE_RUBRIC = Object.freeze({
   task: 80,
   language: 80,
   organization: 80,
+  fluency: 80,
   comment: 'Respuesta de prueba.',
 });
 /** Un mensaje con este marcador hace fallar al proveedor falso (prueba de la falla de IA, AD-45). */
 export const FAKE_FAILURE_MARKER = '[[falla-ia]]';
+/** Un audio cuyos bytes traen este marcador se transcribe vacío (silencio); con el de falla, Whisper falla. */
+export const FAKE_SILENCE_MARKER = '[[vacio]]';
 
 export const fakeProvider: AiProvider = {
   chat: async (messages, { json }) => {
@@ -211,7 +232,14 @@ export const fakeProvider: AiProvider = {
     }
     return { content: json ? { ...FAKE_RUBRIC } : FAKE_REPLY, usage: FAKE_USAGE };
   },
-  transcribe: async () => ({ text: FAKE_TRANSCRIPT, seconds: FAKE_AUDIO_SECONDS }),
+  transcribe: async (audio) => {
+    const bytes = new TextDecoder().decode(audio);
+    if (bytes.includes(FAKE_FAILURE_MARKER)) throw new Error('proveedor falso: falla pedida');
+    return {
+      text: bytes.includes(FAKE_SILENCE_MARKER) ? '' : FAKE_TRANSCRIPT,
+      seconds: FAKE_AUDIO_SECONDS,
+    };
+  },
 };
 
 type OpenAiUsage = { prompt_tokens?: unknown; completion_tokens?: unknown };
@@ -274,8 +302,10 @@ export function workersAiProvider(config: {
       const data = (await res.json()) as {
         result?: { text?: unknown; transcription_info?: { duration?: unknown } };
       };
+      // Sin texto en la respuesta es una falla; un texto vacío es que no se oyó nada.
+      if (typeof data.result?.text !== 'string') throw new Error('whisper sin texto');
       return {
-        text: typeof data.result?.text === 'string' ? data.result.text : '',
+        text: data.result.text,
         seconds: count(data.result?.transcription_info?.duration) ?? 0,
       };
     },

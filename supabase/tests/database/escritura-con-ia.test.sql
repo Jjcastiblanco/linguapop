@@ -7,8 +7,8 @@ delete from public.exam_attempts;
 delete from public.exam_item_keys;
 delete from public.exam_items;
 delete from public.exam_calibration;
--- Sin escucha: la prueba escucha la cubre.
-update public.exam_settings set listen_count = 0;
+-- Sin escucha ni habla: las cubren las pruebas escucha y habla.
+update public.exam_settings set listen_count = 0, speak_count = 0;
 
 insert into auth.users (id, instance_id, aud, role, email)
 values
@@ -254,8 +254,10 @@ update public.exam_settings set review_percent = 0;
 select set_config('test.i2', public.exam_start('00000000-0000-4000-8000-00000000000b', 'examen', pg_temp.g()) ->> 'attempt_id', true);
 select public.exam_submit('00000000-0000-4000-8000-00000000000b', current_setting('test.i2')::uuid);
 select set_config('test.l4', public.exam_claim(current_setting('test.i2')::uuid) ->> 'lease', true);
+-- Sin reserva: con ella, la prueba habla comprueba que toma otro aparte.
+update public.exam_settings set ai_reserve = 0;
 update public.ai_usage set used = held where id = (select ai_hold_id from public.exam_attempts where id = current_setting('test.i2')::uuid);
-select ok(not public.exam_ai_room(current_setting('test.i2')::uuid), 'con el aparte gastado no queda cupo');
+select ok(not public.exam_ai_room(current_setting('test.i2')::uuid), 'con el aparte gastado y sin reserva no queda cupo');
 update public.exam_attempts set ai_hold_id = null where id = current_setting('test.i2')::uuid;
 select ok(not public.exam_ai_room(current_setting('test.i2')::uuid), 'sin aparte tampoco');
 select public.exam_grade_answer(current_setting('test.i2')::uuid, s, 0, '{"empty": true}', null, current_setting('test.l4')::uuid)

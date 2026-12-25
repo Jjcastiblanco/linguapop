@@ -40,6 +40,7 @@ const base: ExamStatus = {
   reopensAt: null,
   attempt: null,
   result: null,
+  annulled: null,
   sections: [{ skill: 'read', count: 8, minutes: 20 }],
 };
 
@@ -62,6 +63,7 @@ function examenFijo(estado: ExamStatus): ExamRemote {
     answer: vi.fn(async () => undefined),
     answerText: vi.fn(async () => undefined),
     listen: vi.fn(async () => ({ url: 'https://audio.test/1.mp3', plays: 1 })),
+    uploadVoice: vi.fn(async () => ({ takes: 1 })),
     submit: vi.fn(async () => estado),
   };
 }

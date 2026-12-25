@@ -3,7 +3,7 @@
 //   pnpm examen:cargar --archivo <ruta> [--audio-juguete]
 //
 // El archivo es { "items": [{ id, version, level, skill, kind, passage?, question, options: [{ id, text }],
-// answer }] } (las tareas de escritura, `skill: "write"`, van sin `options` ni `answer`; las de escucha,
+// answer }] } (las tareas de escritura y habla, `skill: "write"` o `"speak"`, van sin `options` ni `answer`; las de escucha,
 // `skill: "listen"`, llevan `transcript` con la frase hablada y no llevan `passage`) y debe estar fuera del
 // repositorio. Antes de cargar, genera con Kokoro (la voz del curso) el MP3 de cada frase de escucha, en memoria, y
 // lo sube al bucket privado `examen-audio` con un nombre opaco (historia 3). Con `--audio-juguete` (solo contra la

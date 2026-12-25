@@ -49,7 +49,8 @@ describe('herramienta de calibración (AD-43)', () => {
       '/home/x/linguapop-banco/calibracion-A1-write.json',
     );
     expect(() => cal.validarNivelHabilidad('Z9', 'write')).toThrow(/Nivel/);
-    expect(() => cal.validarNivelHabilidad('A1', 'speak')).toThrow(/solo write/);
+    expect(() => cal.validarNivelHabilidad('A1', 'listen')).toThrow(/write o speak/);
+    expect(() => cal.validarNivelHabilidad('A1', 'speak')).not.toThrow();
   });
 
   it('proponer pide 10, una por petición, guarda al recibir cada una y retoma lo que falta', async () => {
@@ -84,6 +85,21 @@ describe('herramienta de calibración (AD-43)', () => {
     expect(html).toContain('¿Habla del tema pedido?');
     expect(html).toContain('¿Se entiende todo sin esfuerzo?');
     expect(html).toContain("fetch('/marcas/tok'");
+  });
+
+  it('el formulario dice de qué habilidad es; en habla avisa que son transcripciones', async () => {
+    for (const [habilidad, titulo, avisa] of [
+      ['write', 'A1 escritura', false],
+      ['speak', 'A1 habla', true],
+    ] as const) {
+      const ruta = join(tmp(), 'cal.json');
+      const { api, invoke } = apiFalsa();
+      await cal.proponer({ api, nivel: 'A1', habilidad, ruta });
+      expect(invoke.mock.calls[0]![1]).toMatchObject({ habilidad });
+      const html = cal.formularioHtml(cal.leerCalibracion(ruta), 'tok');
+      expect(html).toContain(titulo);
+      expect(html.includes('transcripción')).toBe(avisa);
+    }
   });
 
   it('el servidor del formulario solo escucha en 127.0.0.1 y guarda las marcas con su token', async () => {

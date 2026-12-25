@@ -1,6 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
-import { PROMPT_VERSION } from '../_shared/calificar';
-import { FAKE_FAILURE_MARKER, FAKE_USAGE, fakeProvider, type AiProvider } from '../_shared/ia';
+import { PROMPT_VERSION, SPEAK_PROMPT_VERSION } from '../_shared/calificar';
+import {
+  FAKE_AUDIO_SECONDS,
+  FAKE_FAILURE_MARKER,
+  FAKE_SILENCE_MARKER,
+  FAKE_TRANSCRIPT,
+  FAKE_USAGE,
+  fakeProvider,
+  type AiProvider,
+} from '../_shared/ia';
 import {
   GRADING_BUDGET_MS,
   LISTEN_URL_SECONDS,
@@ -15,6 +23,7 @@ import {
   type ExamAudio,
   type ExamDb,
   type ExamDeps,
+  type ExamVoice,
 } from './core';
 
 const ANA = { id: '00000000-0000-4000-8000-00000000000a' };
@@ -67,6 +76,9 @@ function base(over: Partial<ExamDb> = {}) {
     answer: vi.fn(async () => ({ ok: true })),
     submit: vi.fn(async () => ({ status: 'enviado' })),
     listen: vi.fn(async () => ({ path: AUDIO, plays: 1 })),
+    voiceTake: vi.fn(async () => ({ path: TOMA, takes: 0 })),
+    saveTranscript: vi.fn(async () => ({ ok: true })),
+    voiceExpired: vi.fn(async () => []),
     claim: vi.fn(async () => ({
       lease: 'arriendo',
       level: 'A1',
@@ -108,7 +120,10 @@ function base(over: Partial<ExamDb> = {}) {
 }
 
 const FAKE_AI: ExamAi = { provider: fakeProvider, model: 'fake' };
-const GRADER = { write: { model: 'fake', version: PROMPT_VERSION } };
+const GRADER = {
+  write: { model: 'fake', version: PROMPT_VERSION },
+  speak: { model: 'fake', version: SPEAK_PROMPT_VERSION },
+};
 
 /** Nombre opaco del audio de una escucha y su URL firmada (relativa al proyecto). */
 const AUDIO = `${'ab'.repeat(32)}.mp3`;
@@ -118,16 +133,30 @@ const audioFalso = (): ExamAudio & { sign: ReturnType<typeof vi.fn> } => ({
   sign: vi.fn(async () => FIRMADA),
 });
 
+/** Ruta de una toma de voz (slot 11, toma 1) y su URL firmada de subida. */
+const SLOT_VOZ = `${ANA.id}/${INTENTO}/11`;
+const TOMA = `${SLOT_VOZ}-1`;
+const SUBIDA = `/storage/v1/object/upload/sign/examen-voz/${TOMA}?token=firma`;
+
+const vozFalsa = (audio = 'webm', over: Partial<ExamVoice> = {}) => ({
+  signUpload: vi.fn(async (path: string) => SUBIDA.replace(TOMA, path)),
+  download: vi.fn(async (_path: string) => new TextEncoder().encode(audio)),
+  remove: vi.fn(async (_paths: string[]) => undefined),
+  ...over,
+});
+
 const deps = (
   db: ExamDb,
   user: { id: string } | null = ANA,
   ai: ExamAi = FAKE_AI,
   audio: ExamAudio = audioFalso(),
+  voice: ExamVoice = vozFalsa(),
 ): ExamDeps => ({
   getUser: async () => user,
   db,
   ai,
   audio,
+  voice,
 });
 
 describe('función examen: entrada, sesión e interruptor', () => {
@@ -153,6 +182,9 @@ describe('función examen: entrada, sesión e interruptor', () => {
     { op: 'escuchar', attempt_id: INTENTO, slot: 0 },
     { op: 'escuchar', attempt_id: 'abc', slot: 9 },
     { op: 'escuchar', attempt_id: INTENTO, slot: 9, reintento: 'sí' },
+    { op: 'url_voz', attempt_id: INTENTO },
+    { op: 'url_voz', attempt_id: 'abc', slot: 11 },
+    { op: 'url_voz', attempt_id: INTENTO, slot: 11, regrabar: 1 },
   ])('entrada inválida %j: 400', async (body) => {
     expect((await handleExam(body, deps(base()))).status).toBe(400);
   });
@@ -210,6 +242,7 @@ describe('ninguna respuesta lleva la clave ni metadatos de opciones', () => {
         ],
       },
       result: null,
+      annulled: null,
       sections: [{ skill: 'read', count: 8, minutes: 20 }],
     });
   });
@@ -649,11 +682,15 @@ describe('calificar la escritura', () => {
   });
 
   it('la combinación: mismo modelo y versión', () => {
-    expect(sameGrader(GRADER, currentGrader(FAKE_AI))).toBe(true);
-    expect(sameGrader({ write: { model: 'fake', version: 'a1-v1' } }, currentGrader(FAKE_AI))).toBe(
-      false,
-    );
-    expect(sameGrader(null, currentGrader(FAKE_AI))).toBe(false);
+    const actual = currentGrader(FAKE_AI);
+    expect(actual).toEqual(GRADER);
+    expect(sameGrader(GRADER, actual, 'write')).toBe(true);
+    expect(sameGrader(GRADER, actual, 'speak')).toBe(true);
+    expect(sameGrader({ write: { model: 'fake', version: 'a1-v1' } }, actual, 'write')).toBe(false);
+    expect(sameGrader(null, actual, 'write')).toBe(false);
+    // Cada habilidad mira solo la suya: un intento de antes del habla sigue sirviendo para la escritura.
+    expect(sameGrader({ write: GRADER.write }, actual, 'write')).toBe(true);
+    expect(sameGrader({ write: GRADER.write }, actual, 'speak')).toBe(false);
     expect(currentGrader({ provider: null, model: 'fake' })).toBeNull();
   });
 
@@ -778,12 +815,34 @@ describe('calibrar', () => {
     { ...calificar, marcas: 's x n s s' },
     { ...calificar, texto: '' },
     { ...calificar, indice: 11 },
-    { ...calificar, habilidad: 'speak' },
+    { ...calificar, habilidad: 'listen' },
     { ...calificar, corrida: 'abc' },
     { op: 'calibrar', paso: 'cerrar', habilidad: 'write' },
     { op: 'calibrar', paso: 'otro', habilidad: 'write', nivel: 'A1', indice: 1 },
   ])('entrada inválida: 400', async (body) => {
     expect((await handleExam(body, deps(base()))).status).toBe(400);
+  });
+
+  it('habla: propone transcripciones y las califica con su prompt y su versión', async () => {
+    const chat = vi.fn(fakeProvider.chat);
+    const db = base();
+    const d = deps(db, ANA, { provider: { ...fakeProvider, chat }, model: 'fake' });
+    const propuesta = await handleExam({ ...proponer, habilidad: 'speak', indice: 10 }, d);
+    expect(propuesta.status).toBe(200);
+    expect(propuesta.body.pedido).not.toMatch(/spelling/);
+    expect(db.aiTasks).toHaveBeenCalledWith('A1', 'speak');
+    const r = await handleExam({ ...calificar, habilidad: 'speak' }, d);
+    expect(r.body).toMatchObject({ referencia: 85, nota_ia: 80, en_banda: true });
+    expect(db.calibrationRecord).toHaveBeenCalledWith(
+      expect.objectContaining({
+        skill: 'speak',
+        version: SPEAK_PROMPT_VERSION,
+        detail: expect.objectContaining({ criteria: { task: 80, language: 80, fluency: 80 } }),
+      }),
+    );
+    const sistemas = chat.mock.calls.map((c) => (c[0] as { content: string }[])[0]!.content);
+    expect(sistemas[0]).toContain('transcripts');
+    expect(sistemas[1]).toContain('fluency');
   });
 
   it('falla de la IA: 503 ai_unavailable, sin guardar; ajusta el aparte igual', async () => {
@@ -1038,5 +1097,391 @@ describe('escuchar (historia 3)', () => {
       true,
       'arriendo',
     );
+  });
+});
+
+// Habla (historia 6) --------------------------------------------------------------------------------------
+
+const CON_HABLA = {
+  ...LECTURA,
+  write: { count: 1, minutes: 25 },
+  speak: { count: 2, minutes: 15 },
+};
+const COBRO_WHISPER = { input_tokens: 0, output_tokens: 0, audio_seconds: FAKE_AUDIO_SECONDS };
+
+/** Arriendo con una lectura bien, una escritura ya calificada (80) y dos de habla (11 y 12). */
+const reclamoHabla = (
+  once: Record<string, unknown> = {},
+  doce: Record<string, unknown> = { score: 0 },
+  extra: Record<string, unknown> = {},
+) => ({
+  lease: 'arriendo',
+  level: 'A1',
+  settings: { ...CON_HABLA, read: { count: 1, minutes: 20 } },
+  grader: GRADER,
+  answers: [
+    { slot: 1, skill: 'read', score: 100 },
+    { slot: 10, skill: 'write', score: 80 },
+    { slot: 11, skill: 'speak', score: null, voice: TOMA, question: 'Talk.', ...once },
+    { slot: 12, skill: 'speak', score: null, voice: `${ANA.id}/${INTENTO}/12-2`, ...doce },
+  ],
+  ...extra,
+});
+
+const conReclamo = (reclamo: Record<string, unknown>, over: Partial<ExamDb> = {}) =>
+  base({ claim: vi.fn(async () => reclamo), ...over });
+
+describe('url_voz', () => {
+  const pedir = { op: 'url_voz', attempt_id: INTENTO, slot: 11 };
+
+  it('firma la subida de la toma que dice la base y solo devuelve la URL y las tomas', async () => {
+    const db = base();
+    const voz = vozFalsa();
+    const r = await handleExam(pedir, deps(db, ANA, FAKE_AI, audioFalso(), voz));
+    expect(r).toEqual({ status: 200, body: { url: SUBIDA, takes: 0 } });
+    expect(db.voiceTake).toHaveBeenCalledWith(ANA.id, INTENTO, 11, false);
+    expect(voz.signUpload).toHaveBeenCalledWith(TOMA);
+  });
+
+  it('regrabar pasa a la base como tal', async () => {
+    const db = base({ voiceTake: vi.fn(async () => ({ path: `${SLOT_VOZ}-2`, takes: 1 })) });
+    const r = await handleExam({ ...pedir, regrabar: true }, deps(db));
+    expect(db.voiceTake).toHaveBeenCalledWith(ANA.id, INTENTO, 11, true);
+    expect(r.body).toEqual({ url: SUBIDA.replace(TOMA, `${SLOT_VOZ}-2`), takes: 1 });
+  });
+
+  it.each([
+    [{ subida: true, takes: 1, path: TOMA }, 200, { subida: true, takes: 1 }],
+    [{ error: 'invalid', detalle: 'takes_used' }, 400, { error: 'invalid', detalle: 'takes_used' }],
+    [{ error: 'invalid', detalle: 'cerrado' }, 400, { error: 'invalid', detalle: 'cerrado' }],
+    [{ path: '../otra/ruta', takes: 0 }, 503, { error: 'unavailable' }],
+  ])('%j → %i sin firmar', async (row, status, body) => {
+    const voz = vozFalsa();
+    const db = base({ voiceTake: vi.fn(async () => row) });
+    expect(await handleExam(pedir, deps(db, ANA, FAKE_AI, audioFalso(), voz))).toEqual({
+      status,
+      body,
+    });
+    expect(voz.signUpload).not.toHaveBeenCalled();
+  });
+
+  it('sin sesión o sin interruptor, ninguna URL; si Storage falla o firma otra cosa, 503', async () => {
+    const db = base({ flagEnabled: vi.fn(async () => false) });
+    expect((await handleExam(pedir, deps(db, null))).status).toBe(401);
+    expect((await handleExam(pedir, deps(db))).status).toBe(403);
+    expect(db.voiceTake).not.toHaveBeenCalled();
+    for (const signUpload of [
+      vi.fn(async () => Promise.reject(new Error('storage'))),
+      vi.fn(async () => FIRMADA),
+    ]) {
+      const d = deps(base(), ANA, FAKE_AI, audioFalso(), vozFalsa('webm', { signUpload }));
+      expect(await handleExam(pedir, d)).toEqual({ status: 503, body: { error: 'unavailable' } });
+    }
+  });
+});
+
+describe('calificar el habla', () => {
+  it('transcribe, guarda la transcripción antes de calificar, pone la nota y borra las dos tomas', async () => {
+    const db = conReclamo(reclamoHabla());
+    const voz = vozFalsa();
+    expect(await grade(db, INTENTO, { ai: FAKE_AI, voice: voz })).toBe('graded');
+    expect(voz.download).toHaveBeenCalledWith(TOMA);
+    expect(db.saveTranscript).toHaveBeenCalledWith(
+      INTENTO,
+      11,
+      FAKE_TRANSCRIPT,
+      COBRO_WHISPER,
+      'arriendo',
+    );
+    expect(db.saveTranscript).toHaveBeenCalledBefore(db.gradeAnswer as ReturnType<typeof vi.fn>);
+    expect(db.gradeAnswer).toHaveBeenCalledTimes(1);
+    expect(db.gradeAnswer).toHaveBeenCalledWith(
+      INTENTO,
+      11,
+      80,
+      {
+        criteria: { task: 80, language: 80, fluency: 80 },
+        comment: 'Respuesta de prueba.',
+        model: 'fake',
+        version: SPEAK_PROMPT_VERSION,
+      },
+      {
+        input_tokens: FAKE_USAGE.inputTokens,
+        output_tokens: FAKE_USAGE.outputTokens,
+        audio_seconds: 0,
+      },
+      'arriendo',
+    );
+    expect(voz.remove).toHaveBeenCalledWith([`${SLOT_VOZ}-1`, `${SLOT_VOZ}-2`]);
+    expect(db.gradeAnswer).toHaveBeenCalledBefore(voz.remove);
+    // Lectura 100, escritura 80, habla (80 + 0) / 2 = 40: total 73.
+    expect(db.finalize).toHaveBeenCalledWith(
+      INTENTO,
+      { read: 100, write: 80, listen: null, speak: 40, total: 73 },
+      false,
+      'arriendo',
+    );
+  });
+
+  it('con la transcripción ya guardada no baja el audio ni vuelve a pagar Whisper', async () => {
+    const whisper = vi.fn(fakeProvider.transcribe);
+    const db = conReclamo(reclamoHabla({ transcript: 'My name is Ana.' }));
+    const voz = vozFalsa();
+    const ai: ExamAi = { provider: { ...fakeProvider, transcribe: whisper }, model: 'fake' };
+    expect(await grade(db, INTENTO, { ai, voice: voz })).toBe('graded');
+    expect(whisper).not.toHaveBeenCalled();
+    expect(voz.download).not.toHaveBeenCalled();
+    expect(db.saveTranscript).not.toHaveBeenCalled();
+    expect(voz.remove).toHaveBeenCalledTimes(1);
+  });
+
+  it("silencio: guarda '', cobra Whisper y pone 0 sin calificar", async () => {
+    const chat = vi.fn(fakeProvider.chat);
+    const db = conReclamo(reclamoHabla());
+    const voz = vozFalsa(FAKE_SILENCE_MARKER);
+    const ai: ExamAi = { provider: { ...fakeProvider, chat }, model: 'fake' };
+    expect(await grade(db, INTENTO, { ai, voice: voz })).toBe('graded');
+    expect(db.saveTranscript).toHaveBeenCalledWith(INTENTO, 11, '', COBRO_WHISPER, 'arriendo');
+    expect(chat).not.toHaveBeenCalled();
+    expect(db.gradeAnswer).toHaveBeenCalledWith(INTENTO, 11, 0, { empty: true }, null, 'arriendo');
+    expect(voz.remove).toHaveBeenCalledTimes(1);
+  });
+
+  it('una transcripción guardada vacía tampoco se vuelve a transcribir', async () => {
+    const db = conReclamo(reclamoHabla({ transcript: '' }));
+    const voz = vozFalsa();
+    expect(await grade(db, INTENTO, { ai: FAKE_AI, voice: voz })).toBe('graded');
+    expect(voz.download).not.toHaveBeenCalled();
+    expect(db.gradeAnswer).toHaveBeenCalledWith(INTENTO, 11, 0, { empty: true }, null, 'arriendo');
+  });
+
+  it('una transcripción larguísima se recorta a 2.000 caracteres', async () => {
+    const provider: AiProvider = {
+      ...fakeProvider,
+      transcribe: async () => ({ text: '😀'.repeat(2500), seconds: 60 }),
+    };
+    const db = conReclamo(reclamoHabla());
+    await grade(db, INTENTO, { ai: { provider, model: 'fake' }, voice: vozFalsa() });
+    const guardada = (db.saveTranscript as ReturnType<typeof vi.fn>).mock.calls[0]![2] as string;
+    expect([...guardada]).toHaveLength(2000);
+  });
+
+  it('Storage no entrega el audio: vuelve a enviado sin llamar a Whisper', async () => {
+    const whisper = vi.fn(fakeProvider.transcribe);
+    const ai: ExamAi = { provider: { ...fakeProvider, transcribe: whisper }, model: 'fake' };
+    const db = conReclamo(reclamoHabla());
+    const voz = vozFalsa('webm', {
+      download: vi.fn(async () => Promise.reject(new Error('storage'))),
+    });
+    expect(await grade(db, INTENTO, { ai, voice: voz })).toBe('released');
+    expect(whisper).not.toHaveBeenCalled();
+    expect(db.release).toHaveBeenCalledWith(INTENTO, 'arriendo');
+    expect(db.markPendingAi).not.toHaveBeenCalled();
+    expect(voz.remove).not.toHaveBeenCalled();
+  });
+
+  it('Whisper falla: pendiente_ia, sin nota y con el audio intacto', async () => {
+    const db = conReclamo(reclamoHabla());
+    const voz = vozFalsa(FAKE_FAILURE_MARKER);
+    expect(await grade(db, INTENTO, { ai: FAKE_AI, voice: voz })).toBe('pending');
+    expect(db.saveTranscript).not.toHaveBeenCalled();
+    expect(db.gradeAnswer).not.toHaveBeenCalled();
+    expect(voz.remove).not.toHaveBeenCalled();
+  });
+
+  it('falla la calificación: la transcripción queda guardada y el audio se conserva', async () => {
+    const chat = vi.fn(async () => Promise.reject(new Error('caído')));
+    const db = conReclamo(reclamoHabla());
+    const voz = vozFalsa();
+    const ai: ExamAi = { provider: { ...fakeProvider, chat }, model: 'fake' };
+    expect(await grade(db, INTENTO, { ai, voice: voz })).toBe('pending');
+    expect(db.saveTranscript).toHaveBeenCalledTimes(1);
+    expect(voz.remove).not.toHaveBeenCalled();
+  });
+
+  it('mira el tiempo antes de transcribir y otra vez antes de calificar', async () => {
+    const db = conReclamo(reclamoHabla());
+    const voz = vozFalsa();
+    expect(
+      await grade(db, INTENTO, { ai: FAKE_AI, voice: voz, deadline: 100, now: () => 100 }),
+    ).toBe('released');
+    expect(voz.download).not.toHaveBeenCalled();
+    let t = 0;
+    const otra = conReclamo(reclamoHabla(), {
+      saveTranscript: vi.fn(async () => {
+        t = 100;
+        return { ok: true };
+      }),
+    });
+    expect(
+      await grade(otra, INTENTO, { ai: FAKE_AI, voice: voz, deadline: 100, now: () => t }),
+    ).toBe('released');
+    expect(otra.saveTranscript).toHaveBeenCalledTimes(1);
+    expect(otra.gradeAnswer).not.toHaveBeenCalled();
+  });
+
+  it('mira el cupo antes de cada llamada', async () => {
+    const aiRoom = vi.fn().mockResolvedValueOnce(true).mockResolvedValue(false);
+    const db = conReclamo(reclamoHabla(), { aiRoom });
+    expect(await grade(db, INTENTO, { ai: FAKE_AI, voice: vozFalsa() })).toBe('pending');
+    expect(aiRoom).toHaveBeenCalledTimes(2);
+    expect(db.saveTranscript).toHaveBeenCalledTimes(1);
+    expect(db.gradeAnswer).not.toHaveBeenCalled();
+  });
+
+  it('si perdió el arriendo al guardar la transcripción (anulado), no sigue', async () => {
+    const db = conReclamo(reclamoHabla(), {
+      saveTranscript: vi.fn(async () => ({ error: 'lease' })),
+    });
+    expect(await grade(db, INTENTO, { ai: FAKE_AI, voice: vozFalsa() })).toBe('skipped');
+    expect(db.gradeAnswer).not.toHaveBeenCalled();
+    expect(db.finalize).not.toHaveBeenCalled();
+  });
+
+  it('si borrar falla, el intento se termina de calificar igual', async () => {
+    const db = conReclamo(reclamoHabla());
+    const voz = vozFalsa('webm', { remove: vi.fn(async () => Promise.reject(new Error('x'))) });
+    expect(await grade(db, INTENTO, { ai: FAKE_AI, voice: voz })).toBe('graded');
+  });
+
+  it('un intento de antes del habla (grader solo con write) se califica como antes', async () => {
+    const db = conReclamo(
+      reclamo(['My family is big.', 'Hi.'], { grader: { write: GRADER.write } }),
+    );
+    expect(await grade(db, INTENTO, { ai: FAKE_AI, voice: vozFalsa() })).toBe('graded');
+    expect(db.gradeAnswer).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('limpiar', () => {
+  it('no lleva sesión y borra lo que dice la base, sin devolver rutas', async () => {
+    const db = base({ voiceExpired: vi.fn(async () => [`${SLOT_VOZ}-1`, `${SLOT_VOZ}-2`]) });
+    const voz = vozFalsa();
+    const getUser = vi.fn(async () => null);
+    const r = await handleExam(
+      { op: 'limpiar' },
+      { ...deps(db, null, FAKE_AI, audioFalso(), voz), getUser },
+    );
+    expect(r).toEqual({ status: 200, body: { ok: true, borrados: 2, fallidos: 0 } });
+    expect(getUser).not.toHaveBeenCalled();
+    expect(voz.remove).toHaveBeenCalledWith([`${SLOT_VOZ}-1`, `${SLOT_VOZ}-2`]);
+  });
+
+  it('un fallo no impide borrar los demás', async () => {
+    const rutas = Array.from({ length: 60 }, (_, i) => `${ANA.id}/${INTENTO}/${i + 1}-1`);
+    const db = base({ voiceExpired: vi.fn(async () => rutas) });
+    const borradas: string[] = [];
+    const voz = vozFalsa('webm', {
+      remove: vi.fn(async (paths: string[]) => {
+        if (paths.includes(rutas[3]!)) throw new Error('storage');
+        borradas.push(...paths);
+      }),
+    });
+    const r = await handleExam({ op: 'limpiar' }, deps(db, null, FAKE_AI, audioFalso(), voz));
+    expect(r.body).toEqual({ ok: true, borrados: 59, fallidos: 1 });
+    expect(borradas.sort()).toEqual(rutas.filter((x) => x !== rutas[3]).sort());
+  });
+
+  it('una petición colgada no gasta toda la corrida: se borran las demás', async () => {
+    vi.useFakeTimers();
+    try {
+      const rutas = Array.from({ length: 60 }, (_, i) => `${ANA.id}/${INTENTO}/${i + 1}-1`);
+      const db = base({ voiceExpired: vi.fn(async () => rutas) });
+      const voz = vozFalsa('webm', {
+        remove: vi.fn((paths: string[]) =>
+          paths.includes(rutas[0]!)
+            ? new Promise<undefined>(() => undefined)
+            : Promise.resolve(undefined),
+        ),
+      });
+      const r = handleExam({ op: 'limpiar' }, deps(db, null, FAKE_AI, audioFalso(), voz));
+      await vi.runAllTimersAsync();
+      expect((await r).body).toEqual({ ok: true, borrados: 59, fallidos: 1 });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('sin tiempo deja el resto para la próxima corrida; con la base caída, 503', async () => {
+    let t = 0;
+    const db = base({ voiceExpired: vi.fn(async () => Array.from({ length: 120 }, () => TOMA)) });
+    const voz = vozFalsa('webm', {
+      remove: vi.fn(async () => {
+        t += 30_000;
+      }),
+    });
+    const d = { ...deps(db, null, FAKE_AI, audioFalso(), voz), now: () => t };
+    expect((await handleExam({ op: 'limpiar' }, d)).body).toEqual({
+      ok: true,
+      borrados: 100,
+      fallidos: 20,
+    });
+    const caida = base({ voiceExpired: vi.fn(async () => Promise.reject(new Error('caída'))) });
+    expect(await handleExam({ op: 'limpiar' }, deps(caida, null))).toEqual({
+      status: 503,
+      body: { error: 'unavailable' },
+    });
+  });
+});
+
+describe('la transcripción y la ruta de la voz nunca salen', () => {
+  it('en ninguna operación; la ruta solo dentro de la URL de url_voz', async () => {
+    const DICHO = 'I live in a secret town';
+    const habla = {
+      slot: 11,
+      skill: 'speak',
+      question: 'Talk about you.',
+      passage: null,
+      options: [],
+      answer: null,
+      text: null,
+      takes: 1,
+      voice: TOMA,
+      voice_path: TOMA,
+      transcript: DICHO,
+      detail: { criteria: {} },
+    };
+    const conSecretos = estadoConSecretos({
+      attempt: { ...estadoConSecretos().attempt, questions: [habla] },
+      annulled: { attempt_id: INTENTO, level: 'A1', voice_path: TOMA, transcript: DICHO },
+      pending: [INTENTO],
+    });
+    const db = base({
+      status: vi.fn(async () => conSecretos),
+      claim: vi.fn(async () => reclamoHabla({ transcript: DICHO })),
+      voiceExpired: vi.fn(async () => [TOMA]),
+      voiceTake: vi.fn(async () => ({ path: TOMA, takes: 0, transcript: DICHO })),
+    });
+    const estado = (await handleExam({ op: 'estado' }, deps(db))).body;
+    expect((estado.attempt as { questions: unknown[] }).questions).toEqual([
+      {
+        slot: 11,
+        skill: 'speak',
+        passage: null,
+        question: 'Talk about you.',
+        options: [],
+        answer: null,
+        text: null,
+        takes: 1,
+      },
+    ]);
+    expect(estado.annulled).toEqual({ attempt_id: INTENTO, level: 'A1' });
+    for (const body of [
+      { op: 'estado' },
+      { op: 'empezar' },
+      { op: 'responder', attempt_id: INTENTO, slot: 9, opcion: 0 },
+      { op: 'escuchar', attempt_id: INTENTO, slot: 9 },
+      { op: 'url_voz', attempt_id: INTENTO, slot: 11 },
+      { op: 'enviar', attempt_id: INTENTO },
+      { op: 'limpiar' },
+    ]) {
+      const r = await handleExam(body, deps(db));
+      expect(r.status, body.op).toBe(200);
+      const { url: _, ...resto } = r.body;
+      expect(JSON.stringify(resto), body.op).not.toMatch(
+        /secret town|transcript|voice|criteria|11-1/,
+      );
+      if (body.op !== 'url_voz') expect(JSON.stringify(r.body)).not.toContain(SLOT_VOZ);
+    }
   });
 });

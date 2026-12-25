@@ -38,6 +38,8 @@ describe('proyecto Android (AD-16, AD-18, AD-24)', () => {
   it('el manifest declara el micrófono y la visibilidad de los servicios de voz', () => {
     const manifest = leer('android/app/src/main/AndroidManifest.xml');
     expect(manifest).toContain('android.permission.RECORD_AUDIO');
+    // Sin este, Capacitor niega `getUserMedia` aunque la persona acepte el micrófono.
+    expect(manifest).toContain('android.permission.MODIFY_AUDIO_SETTINGS');
     expect(manifest).toMatch(
       /<queries>[\s\S]*android\.speech\.RecognitionService[\s\S]*<\/queries>/,
     );

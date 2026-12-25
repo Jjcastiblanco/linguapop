@@ -4,6 +4,7 @@ import { ExamError, type ExamQuestion, type ExamRemote, type ExamStatus } from '
 import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
+import type { ExamRecorder } from '../../composition/adapters/exam-recorder';
 import { createMemoryPackStore } from '../../composition/adapters/indexeddb-pack-store';
 import {
   crearServicios,
@@ -53,6 +54,19 @@ const escuchas = (): ExamQuestion[] =>
     plays: 0,
   }));
 
+/** Dos tareas de habla después de la lectura (historia 6): solo `takes`. */
+const hablas = (): ExamQuestion[] =>
+  [9, 10].map((slot) => ({
+    slot,
+    skill: 'speak',
+    passage: null,
+    question: `Talk about your day. (${slot})`,
+    options: [],
+    answer: null,
+    text: null,
+    takes: 0,
+  }));
+
 const base: ExamStatus = {
   level: 'A1',
   canStart: true,
@@ -61,6 +75,7 @@ const base: ExamStatus = {
   reopensAt: null,
   attempt: null,
   result: null,
+  annulled: null,
   sections: [{ skill: 'read', count: 8, minutes: 20 }],
 };
 
@@ -70,7 +85,7 @@ const base: ExamStatus = {
  */
 function examenFingido(
   inicial: Partial<ExamStatus> | ExamError = {},
-  { escritura = false, escucha = false } = {},
+  { escritura = false, escucha = false, habla = false } = {},
 ) {
   let estado: ExamStatus = inicial instanceof ExamError ? base : { ...base, ...inicial };
   if (escritura) {
@@ -83,6 +98,12 @@ function examenFingido(
     estado = {
       ...estado,
       sections: [...estado.sections, { skill: 'listen', count: 8, minutes: 20 }],
+    };
+  }
+  if (habla) {
+    estado = {
+      ...estado,
+      sections: [...estado.sections, { skill: 'speak', count: 2, minutes: 15 }],
     };
   }
   /** Cambia las reproducciones de un slot en el estado (lo que `estado` devolvería al recargar). */
@@ -116,6 +137,7 @@ function examenFingido(
             ...preguntas(),
             ...(escucha ? escuchas() : []),
             ...(escritura ? tareas() : []),
+            ...(habla ? hablas() : []),
           ],
         },
       };
@@ -152,6 +174,17 @@ function examenFingido(
       if (n >= 2) throw new ExamError('invalid', { detail: 'listen_used' });
       ponerPlays(slot, n + 1);
       return { url: `https://audio.test/${slot}.mp3?token=t`, plays: n + 1 };
+    }),
+    uploadVoice: vi.fn(async (_id: string, slot: number, _clip: unknown, rerecord: boolean) => {
+      const takes = rerecord ? 2 : 1;
+      estado = {
+        ...estado,
+        attempt: estado.attempt && {
+          ...estado.attempt,
+          questions: estado.attempt.questions.map((x) => (x.slot === slot ? { ...x, takes } : x)),
+        },
+      };
+      return { takes };
     }),
     submit: vi.fn(async () => {
       if ([...textos.values()].some((x) => x.includes('FALLA'))) {
@@ -190,10 +223,31 @@ function audioFingido() {
   };
 }
 
+/** Grabadora fingida: cada `start` abre una grabación que la prueba detiene (la app) o corta. */
+function grabadoraFingida() {
+  const abiertas: { cancel: ReturnType<typeof vi.fn>; cortar: () => void }[] = [];
+  const recorder = {
+    check: vi.fn<ExamRecorder['check']>(async () => null),
+    start: vi.fn<ExamRecorder['start']>(async () => {
+      let fin!: (b: Blob | null) => void;
+      const done = new Promise<Blob | null>((resolve) => (fin = resolve));
+      const cancel = vi.fn(() => fin(null));
+      const n = abiertas.push({ cancel, cortar: () => fin(null) });
+      const stop = () => fin(new Blob([`voz ${n}`], { type: 'audio/webm' }));
+      return { ok: true, recording: { done, stop, cancel } };
+    }),
+  };
+  return { ...recorder, abiertas };
+}
+
 async function abrir(
   ruta: string,
   exam: ExamRemote,
-  { online = true, examAudio = audioFingido() } = {},
+  {
+    online = true,
+    examAudio = audioFingido(),
+    examRecorder = grabadoraFingida() as ExamRecorder,
+  } = {},
 ) {
   const packStore = createMemoryPackStore();
   await packStore.put('A1', { version: 1, content: A1 });
@@ -205,6 +259,7 @@ async function abrir(
     packStore,
     exam,
     examAudio,
+    examRecorder,
   });
   if (!online) services.connectivity.setState({ online: false });
   const requestSync = vi.fn();
@@ -496,7 +551,9 @@ describe('examen con escritura (historia 5)', () => {
     await userEvent.type(await screen.findByRole('textbox', { name: 'Tu respuesta' }), 'FALLA');
     await userEvent.click(screen.getByRole('button', { name: 'Enviar' }));
     const aviso = await screen.findByTestId('exam-pending');
-    expect(aviso).toHaveTextContent('Estamos calificando tu escritura. Te avisamos al terminar.');
+    expect(aviso).toHaveTextContent(
+      'Estamos calificando tu escritura y tu habla. Te avisamos al terminar.',
+    );
     await userEvent.click(screen.getByRole('button', { name: 'Volver al mapa' }));
     expect(router.state.location.pathname).toBe('/aprender');
   });
@@ -512,7 +569,9 @@ describe('examen con escritura (historia 5)', () => {
       }),
     );
     const puerta = await screen.findByTestId('exam-gate');
-    expect(await within(puerta).findByText('Estamos calificando tu escritura.')).toBeTruthy();
+    expect(
+      await within(puerta).findByText('Estamos calificando tu escritura y tu habla.'),
+    ).toBeTruthy();
     expect(within(puerta).getByRole('button', { name: 'Examen de A1' })).toBeEnabled();
   });
 });
@@ -659,5 +718,325 @@ describe('examen con escucha (historia 3)', () => {
     await act(async () => undefined);
     expect(router.state.location.pathname).not.toBe('/mundo/A1/examen');
     expect(audio.stop).toHaveBeenCalled();
+  });
+});
+
+describe('examen con habla (historia 6)', () => {
+  const boton = (name: string) => screen.findByRole('button', { name });
+  const tocar = async (name: string) => userEvent.click(await boton(name));
+
+  /** Un intento abierto con la lectura respondida: abre en la primera tarea de habla. */
+  async function enHabla(preparar?: (exam: ReturnType<typeof examenFingido>) => void) {
+    const exam = examenFingido({}, { habla: true });
+    await exam.start();
+    for (let slot = 1; slot <= 8; slot++) await exam.answer(INTENTO, slot, 1);
+    preparar?.(exam);
+    const grabadora = grabadoraFingida();
+    const app = await abrir('/mundo/A1/examen', exam, { examRecorder: grabadora });
+    await screen.findByTestId('exam-speak');
+    return { exam, grabadora, subir: exam.uploadVoice as ReturnType<typeof vi.fn>, ...app };
+  }
+  const sinRed = async () => {
+    throw new ExamError('network');
+  };
+
+  describe('puerta', () => {
+    async function reglas(examRecorder: ExamRecorder, exam = examenFingido({}, { habla: true })) {
+      const app = await abrir('/mundo/A1', exam, { examRecorder });
+      const puerta = await screen.findByTestId('exam-gate');
+      await userEvent.click(await within(puerta).findByRole('button', { name: 'Examen de A1' }));
+      return { exam, ...app };
+    }
+
+    it('comprueba el micrófono antes de empezar; las reglas lo avisan', async () => {
+      const grabadora = grabadoraFingida();
+      const { exam } = await reglas(grabadora);
+      const texto = (await screen.findByTestId('exam-rules')).textContent;
+      expect(texto).toContain('Habla: 2 tareas');
+      expect(texto).toContain('necesitas el micrófono');
+      expect(grabadora.check).not.toHaveBeenCalled();
+      await tocar('Empezar');
+      expect(await screen.findByTestId('exam-progress')).toBeInTheDocument();
+      expect(grabadora.check).toHaveBeenCalledBefore(exam.start as ReturnType<typeof vi.fn>);
+    });
+
+    it('sin permiso no empieza, explica cómo darlo y se puede volver a intentar', async () => {
+      const grabadora = grabadoraFingida();
+      grabadora.check.mockResolvedValueOnce('not-allowed');
+      const { exam } = await reglas(grabadora);
+      await tocar('Empezar');
+      const aviso = await screen.findByRole('alert');
+      expect(aviso).toHaveTextContent('no tiene permiso para usar el micrófono');
+      expect(aviso).toHaveTextContent('no gastaste tu intento de hoy');
+      expect(exam.start).not.toHaveBeenCalled();
+      await tocar('Empezar');
+      expect(await screen.findByTestId('exam-progress')).toBeInTheDocument();
+    });
+
+    it('cerrar las reglas mientras pide el permiso no gasta el intento', async () => {
+      const grabadora = grabadoraFingida();
+      let responder!: (x: null) => void;
+      grabadora.check.mockReturnValueOnce(new Promise((resolve) => (responder = resolve)));
+      const { exam } = await reglas(grabadora);
+      await tocar('Empezar');
+      await tocar('Cerrar');
+      await act(async () => responder(null));
+      expect(exam.start).not.toHaveBeenCalled();
+    });
+
+    it('sin sección de habla no pide el micrófono', async () => {
+      const grabadora = grabadoraFingida();
+      await reglas(grabadora, examenFingido());
+      await tocar('Empezar');
+      expect(await screen.findByTestId('exam-progress')).toBeInTheDocument();
+      expect(grabadora.check).not.toHaveBeenCalled();
+    });
+
+    it('avisa del intento anulado de ese nivel mientras se pueda repetir', async () => {
+      const annulled = { attemptId: INTENTO, level: 'A1' as const };
+      await abrir('/mundo/A1', examenFingido({ annulled }));
+      expect(await screen.findByTestId('exam-gate')).toBeInTheDocument();
+      expect(
+        await screen.findByText('No pudimos calificar tu último examen de A1. Puedes repetirlo.'),
+      ).toBeInTheDocument();
+    });
+  });
+
+  it('graba, detiene, sube y permite regrabar una sola vez; nunca muestra la transcripción', async () => {
+    const { subir } = await enHabla();
+    expect(screen.getByTestId('exam-progress')).toHaveTextContent('Habla · Tarea 1 de 2');
+    await tocar('Grabar');
+    expect(await screen.findByRole('timer')).toHaveTextContent('Grabando 0:00 / 1:00');
+    expect(subir).not.toHaveBeenCalled();
+    await tocar('Detener');
+    expect(await screen.findByText('Grabado')).toBeInTheDocument();
+    expect(subir).toHaveBeenLastCalledWith(INTENTO, 9, expect.any(Blob), false);
+    await tocar('Regrabar (1 vez)');
+    await tocar('Detener');
+    expect(await screen.findByText('Grabado')).toBeInTheDocument();
+    expect(subir).toHaveBeenLastCalledWith(INTENTO, 9, expect.any(Blob), true);
+    expect(within(screen.getByTestId('exam-speak')).queryByRole('button')).toBeNull();
+  });
+
+  it('si la subida falla, conserva la misma grabación y ofrece reintentar', async () => {
+    const { subir, grabadora } = await enHabla();
+    subir.mockImplementationOnce(sinRed);
+    await tocar('Grabar');
+    await tocar('Detener');
+    expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo subir tu grabación');
+    await tocar('Reintentar subida');
+    expect(await screen.findByText('Grabado')).toBeInTheDocument();
+    expect(subir.mock.calls[1]).toEqual(subir.mock.calls[0]);
+    expect(grabadora.start).toHaveBeenCalledTimes(1);
+  });
+
+  it('perder la conexión no quita la pantalla ni la grabación', async () => {
+    const { subir, services, exam } = await enHabla();
+    subir.mockImplementationOnce(sinRed);
+    await tocar('Grabar');
+    act(() => services.connectivity.setState({ online: false }));
+    await tocar('Detener');
+    expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo subir');
+    act(() => services.connectivity.setState({ online: true }));
+    await tocar('Reintentar subida');
+    expect(await screen.findByText('Grabado')).toBeInTheDocument();
+    expect(exam.status).toHaveBeenCalledTimes(1);
+  });
+
+  it('«Siguiente» detiene y sube; al recargar abre en la primera tarea sin grabar', async () => {
+    const { subir, unmount, exam } = await enHabla();
+    await tocar('Grabar');
+    await screen.findByRole('timer');
+    await tocar('Siguiente');
+    await vi.waitFor(() => expect(subir).toHaveBeenCalledTimes(1));
+    expect(screen.getByTestId('exam-progress')).toHaveTextContent('Tarea 2 de 2');
+    expect(await boton('Grabar')).toBeInTheDocument();
+    unmount();
+    await abrir('/mundo/A1/examen', exam);
+    expect(await screen.findByTestId('exam-progress')).toHaveTextContent('Tarea 2 de 2');
+    await tocar('Anterior');
+    expect(await screen.findByText('Grabado')).toBeInTheDocument();
+    expect(await boton('Regrabar (1 vez)')).toBeInTheDocument();
+  });
+
+  it('✕ descarta la grabación y suelta el micrófono sin subir nada', async () => {
+    const { subir, grabadora } = await enHabla();
+    await tocar('Grabar');
+    await screen.findByRole('timer');
+    await tocar('Salir del examen');
+    await vi.waitFor(() => expect(screen.queryByTestId('exam-screen')).toBeNull());
+    expect(grabadora.abiertas[0]!.cancel).toHaveBeenCalled();
+    expect(subir).not.toHaveBeenCalled();
+  });
+
+  it('salir mientras se abre el micrófono lo suelta en cuanto abre', async () => {
+    const { grabadora } = await enHabla();
+    const cancel = vi.fn();
+    let abre!: (r: Awaited<ReturnType<ExamRecorder['start']>>) => void;
+    grabadora.start.mockReturnValueOnce(new Promise((resolve) => (abre = resolve)));
+    await tocar('Grabar');
+    await tocar('Salir del examen');
+    await act(async () =>
+      abre({
+        ok: true,
+        recording: { done: new Promise<Blob | null>(() => undefined), stop: vi.fn(), cancel },
+      }),
+    );
+    expect(cancel).toHaveBeenCalled();
+  });
+
+  it('si se corta a mitad o el micrófono no abre, avisa y se puede grabar otra vez', async () => {
+    const { subir, grabadora } = await enHabla();
+    await tocar('Grabar');
+    await screen.findByRole('timer');
+    act(() => grabadora.abiertas[0]!.cortar());
+    expect(await screen.findByRole('alert')).toHaveTextContent('La grabación se cortó');
+    expect(subir).not.toHaveBeenCalled();
+    grabadora.start.mockResolvedValueOnce({ ok: false, reason: 'not-allowed' });
+    await tocar('Grabar');
+    expect(await screen.findByRole('alert')).toHaveTextContent('no tiene permiso');
+    await tocar('Grabar');
+    await tocar('Detener');
+    expect(await screen.findByText('Grabado')).toBeInTheDocument();
+  });
+
+  it('«Enviar» detiene, sube y envía después', async () => {
+    const { subir, exam } = await enHabla();
+    await tocar('Siguiente');
+    await tocar('Grabar');
+    await screen.findByRole('timer');
+    await tocar('Enviar');
+    expect(await screen.findByTestId('exam-result')).toBeInTheDocument();
+    expect(subir).toHaveBeenCalledWith(INTENTO, 10, expect.any(Blob), false);
+    expect(subir).toHaveBeenCalledBefore(exam.submit as ReturnType<typeof vi.fn>);
+  });
+
+  it('con una grabación sin subir, «Enviar» reintenta y pide confirmar que esa tarea vale 0', async () => {
+    const { subir, exam } = await enHabla();
+    subir.mockImplementation(sinRed);
+    await tocar('Grabar');
+    await tocar('Detener');
+    await screen.findByRole('alert');
+    await tocar('Siguiente');
+    await tocar('Enviar');
+    expect(await screen.findByTestId('exam-lost')).toHaveTextContent(
+      'La grabación de la tarea 1 no se subió: si envías ahora, esa tarea vale 0.',
+    );
+    expect(subir).toHaveBeenCalledTimes(2);
+    expect(exam.submit).not.toHaveBeenCalled();
+    await tocar('Volver al examen');
+    expect(screen.queryByTestId('exam-lost')).toBeNull();
+    expect(exam.submit).not.toHaveBeenCalled();
+    await tocar('Enviar');
+    await tocar('Enviar así');
+    expect(await screen.findByTestId('exam-result')).toBeInTheDocument();
+    expect(exam.submit).toHaveBeenCalledTimes(1);
+  });
+
+  it('si lo que no subió es la regrabación, dice que cuenta la primera', async () => {
+    const { subir } = await enHabla();
+    await tocar('Grabar');
+    await tocar('Detener');
+    await screen.findByText('Grabado');
+    subir.mockImplementation(sinRed);
+    await tocar('Regrabar (1 vez)');
+    await tocar('Detener');
+    await screen.findByRole('alert');
+    await tocar('Siguiente');
+    await tocar('Enviar');
+    expect(await screen.findByTestId('exam-lost')).toHaveTextContent('cuenta la primera');
+  });
+
+  it('si se corta justo al enviar, también lo confirma', async () => {
+    const { grabadora, exam } = await enHabla();
+    await tocar('Siguiente');
+    let cortar!: () => void;
+    grabadora.start.mockReset().mockResolvedValueOnce({
+      ok: true,
+      recording: {
+        done: new Promise<Blob | null>((resolve) => (cortar = () => resolve(null))),
+        stop: () => cortar(),
+        cancel: vi.fn(),
+      },
+    });
+    await tocar('Grabar');
+    await screen.findByRole('timer');
+    await tocar('Enviar');
+    expect(await screen.findByTestId('exam-lost')).toHaveTextContent('tarea 2');
+    expect(exam.submit).not.toHaveBeenCalled();
+  });
+
+  it('una grabación cortada después de cambiar de pregunta también se confirma, hasta grabarla bien', async () => {
+    const { grabadora, exam } = await enHabla();
+    // Al detener por «Siguiente», el aparato no entrega nada: la grabación termina cortada ya en la otra pregunta.
+    let cortar!: () => void;
+    grabadora.start.mockResolvedValueOnce({
+      ok: true,
+      recording: {
+        done: new Promise<Blob | null>((resolve) => (cortar = () => resolve(null))),
+        stop: vi.fn(),
+        cancel: vi.fn(),
+      },
+    });
+    await tocar('Grabar');
+    await screen.findByRole('timer');
+    await tocar('Siguiente');
+    await act(async () => cortar());
+    await tocar('Enviar');
+    expect(await screen.findByTestId('exam-lost')).toHaveTextContent('tarea 1');
+    expect(exam.submit).not.toHaveBeenCalled();
+    await tocar('Volver al examen');
+    await tocar('Anterior');
+    await tocar('Grabar');
+    await tocar('Detener');
+    await screen.findByText('Grabado');
+    await tocar('Siguiente');
+    await tocar('Enviar');
+    expect(await screen.findByTestId('exam-result')).toBeInTheDocument();
+  });
+
+  it('«Enviar» mientras se abre el micrófono pide confirmar', async () => {
+    const { grabadora, exam } = await enHabla();
+    await tocar('Siguiente');
+    grabadora.start.mockReturnValueOnce(new Promise(() => undefined));
+    await tocar('Grabar');
+    await tocar('Enviar');
+    expect(await screen.findByTestId('exam-lost')).toHaveTextContent('tarea 2');
+    expect(exam.submit).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['llega', (fin: { ok: () => void; mal: () => void }) => fin.ok()],
+    ['falla', (fin: { ok: () => void; mal: () => void }) => fin.mal()],
+  ])('✕ espera la subida en curso, lo muestra y sale cuando %s', async (_nombre, terminar) => {
+    const { subir } = await enHabla();
+    let fin!: { ok: () => void; mal: () => void };
+    subir.mockReturnValueOnce(
+      new Promise((resolve, reject) => {
+        fin = { ok: () => resolve({ takes: 1 }), mal: () => reject(new ExamError('network')) };
+      }),
+    );
+    await tocar('Grabar');
+    await screen.findByRole('timer');
+    await tocar('Siguiente');
+    await vi.waitFor(() => expect(subir).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText('Subiendo…')).toBeNull();
+    await tocar('Salir del examen');
+    expect(await screen.findByText('Subiendo…')).toBeInTheDocument();
+    expect(await boton('Grabar')).toBeDisabled();
+    expect(screen.getByTestId('exam-screen')).toBeInTheDocument();
+    await act(async () => terminar(fin));
+    await vi.waitFor(() => expect(screen.queryByTestId('exam-screen')).toBeNull());
+  });
+
+  it('con el intento ya cerrado en otra pestaña vuelve a leer el estado', async () => {
+    const { subir, exam } = await enHabla();
+    subir.mockImplementationOnce(async () => {
+      await exam.submit(INTENTO);
+      throw new ExamError('invalid', { detail: 'cerrado' });
+    });
+    await tocar('Grabar');
+    await tocar('Detener');
+    expect(await screen.findByTestId('exam-result')).toBeInTheDocument();
   });
 });

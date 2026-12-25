@@ -39,6 +39,8 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Capacitor pide los dos juntos para darle el micrófono al WebView (`getUserMedia`, habla del examen). -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
 
     <!-- Visibilidad de paquetes (Android 11+): sin estas consultas la app no ve los servicios de
          reconocimiento y de síntesis de voz del teléfono. Es el único manifest que las declara (AD-18). -->

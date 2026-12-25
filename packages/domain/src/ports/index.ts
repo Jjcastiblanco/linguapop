@@ -21,6 +21,7 @@ export type {
   ExamScores,
   ExamSkill,
   ExamStatus,
+  ExamVoiceClip,
 } from './exam-remote';
 export { ExamError } from './exam-remote';
 export type { FeatureFlags } from './feature-flags';

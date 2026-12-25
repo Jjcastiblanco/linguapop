@@ -52,10 +52,11 @@ type Pregunta = {
   question: string;
   options: string[];
   plays?: number;
+  takes?: number;
 };
 
 describe.skipIf(!url || !anonKey || !serviceKey)(
-  'examen de lectura, escucha y escritura contra Supabase local',
+  'examen de lectura, escucha, escritura y habla contra Supabase local',
   () => {
     /** Una petición a la API local con la clave de servicio o la sesión de una persona. */
     async function api(
@@ -136,9 +137,13 @@ describe.skipIf(!url || !anonKey || !serviceKey)(
 
     /**
      * Carga el juguete (el publicador sube el MP3 de juguete de cada escucha, como `pnpm examen:cargar
-     * --audio-juguete`) y calibra la escritura A1 con el proveedor falso, como `pnpm examen:calibrar`.
+     * --audio-juguete`) y calibra la escritura y el habla A1 con el proveedor falso, como `pnpm examen:calibrar`.
      */
-    async function cargarYCalibrar() {
+    let preparado: Promise<Banco> | null = null;
+    /** Una sola vez por archivo: el banco y la calibración son de todos, y cada calibración gasta del aparte del día. */
+    const cargarYCalibrar = () => (preparado ??= prepararExamen());
+
+    async function prepararExamen() {
       const publicador = await cuenta({ publicador: true });
       const banco = leerBanco(JUGUETE) as Banco;
       const carga = await cargarBanco({
@@ -146,49 +151,66 @@ describe.skipIf(!url || !anonKey || !serviceKey)(
         banco,
         sintetizar: sintetizarJuguete(),
       });
-      expect(carga.nuevas + carga.sin_cambios).toBe(54);
+      expect(carga.nuevas + carga.sin_cambios).toBe(60);
 
-      const corrida = crypto.randomUUID();
-      for (let indice = 1; indice <= 10; indice++) {
-        const propuesta = await examen(publicador.token, {
+      for (const habilidad of ['write', 'speak']) {
+        const corrida = crypto.randomUUID();
+        for (let indice = 1; indice <= 10; indice++) {
+          const propuesta = await examen(publicador.token, {
+            op: 'calibrar',
+            paso: 'proponer',
+            nivel: 'A1',
+            habilidad,
+            indice,
+          });
+          expect(propuesta.status).toBe(200);
+          expect(propuesta.body.tarea_id).toMatch(new RegExp(`^juguete-a1-${habilidad}-`));
+          // Lista de chequeo de Jhon: tema sí, todos los datos, sin español, frases completas, se entiende (85).
+          const calificada = await examen(publicador.token, {
+            op: 'calibrar',
+            paso: 'calificar',
+            corrida,
+            nivel: 'A1',
+            habilidad,
+            indice,
+            tarea_id: propuesta.body.tarea_id,
+            texto: propuesta.body.texto,
+            marcas: 's t n s s',
+          });
+          expect(calificada).toEqual({
+            status: 200,
+            body: { indice, referencia: 85, nota_ia: 80, en_banda: true },
+          });
+        }
+        const cierre = await examen(publicador.token, {
           op: 'calibrar',
-          paso: 'proponer',
-          nivel: 'A1',
-          habilidad: 'write',
-          indice,
-        });
-        expect(propuesta.status).toBe(200);
-        expect(propuesta.body.tarea_id).toMatch(/^juguete-a1-write-/);
-        // Lista de chequeo de Jhon: tema sí, todos los datos, sin español, frases completas, se entiende (85).
-        const calificada = await examen(publicador.token, {
-          op: 'calibrar',
-          paso: 'calificar',
+          paso: 'cerrar',
           corrida,
-          nivel: 'A1',
-          habilidad: 'write',
-          indice,
-          tarea_id: propuesta.body.tarea_id,
-          texto: propuesta.body.texto,
-          marcas: 's t n s s',
+          habilidad,
         });
-        expect(calificada).toEqual({
-          status: 200,
-          body: { indice, referencia: 85, nota_ia: 80, en_banda: true },
+        expect(cierre.body).toMatchObject({
+          aciertos: 10,
+          total: 10,
+          calibrado: true,
+          vigente: true,
         });
       }
-      const cierre = await examen(publicador.token, {
-        op: 'calibrar',
-        paso: 'cerrar',
-        corrida,
-        habilidad: 'write',
-      });
-      expect(cierre.body).toMatchObject({
-        aciertos: 10,
-        total: 10,
-        calibrado: true,
-        vigente: true,
-      });
       return banco;
+    }
+
+    /** Sube como la app: `PUT` con el cuerpo crudo a la URL firmada, sin sesión ni clave. */
+    const subirVoz = (ruta: string, cuerpo: string, tipo = 'audio/webm') =>
+      fetch(`${url}${ruta}`, { method: 'PUT', headers: { 'content-type': tipo }, body: cuerpo });
+
+    /** Lo que hay en el bucket de voz de un intento (con la clave de servicio): `<slot>-<toma>`. */
+    async function tomas(persona: string, intento: string): Promise<string[]> {
+      const r = await api('/storage/v1/object/list/examen-voz', {
+        method: 'POST',
+        servicio: true,
+        body: JSON.stringify({ prefix: `${persona}/${intento}`, limit: 100 }),
+      });
+      expect(r.ok).toBe(true);
+      return (r.data as { name: string }[]).map((o) => o.name);
     }
 
     it('calibrar: una cuenta que no es publicadora recibe 403', async () => {
@@ -204,7 +226,7 @@ describe.skipIf(!url || !anonKey || !serviceKey)(
       ).toEqual({ status: 403, body: { error: 'forbidden' } });
     });
 
-    it('calibra, lee, escucha y escribe, envía y queda calificado; el segundo empezar da attempt_used', async () => {
+    it('calibra, lee, escucha, escribe y habla, envía y queda calificado; el segundo empezar da attempt_used', async () => {
       const banco = await cargarYCalibrar();
 
       const ana = await cuenta({ interruptor: true });
@@ -222,6 +244,7 @@ describe.skipIf(!url || !anonKey || !serviceKey)(
         { skill: 'read', count: 8, minutes: 20 },
         { skill: 'listen', count: 8, minutes: 20 },
         { skill: 'write', count: 2, minutes: 25 },
+        { skill: 'speak', count: 2, minutes: 15 },
       ]);
 
       const empezado = await llamar({ op: 'empezar' });
@@ -232,7 +255,7 @@ describe.skipIf(!url || !anonKey || !serviceKey)(
         questions: Pregunta[];
       };
       expect(intento.status).toBe('abierto');
-      expect(intento.questions).toHaveLength(18);
+      expect(intento.questions).toHaveLength(20);
       const escuchas = intento.questions.filter((q) => q.skill === 'listen');
       expect(escuchas.map((q) => q.plays)).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
 
@@ -279,8 +302,57 @@ describe.skipIf(!url || !anonKey || !serviceKey)(
       const recargado = (await llamar({ op: 'estado' })).body.attempt as { questions: Pregunta[] };
       expect(recargado.questions.find((q) => q.slot === primera.slot)!.plays).toBe(2);
 
+      // Habla: sube la primera toma, se pierde la respuesta, regraba una vez y la tercera se rechaza.
+      const [habla1, habla2] = intento.questions.filter((q) => q.skill === 'speak');
+      expect([habla1!.takes, habla2!.takes]).toEqual([0, 0]);
+      const pedirVoz = (slot: number, regrabar?: boolean) =>
+        llamar({
+          op: 'url_voz',
+          attempt_id: intento.id,
+          slot,
+          ...(regrabar ? { regrabar } : {}),
+        });
+      const toma1 = await pedirVoz(habla1!.slot);
+      expect(toma1).toMatchObject({ status: 200, body: { takes: 0 } });
+      expect(toma1.body.url).toContain(
+        `/storage/v1/object/upload/sign/examen-voz/${ana.id}/${intento.id}/${habla1!.slot}-1?token=`,
+      );
+      // Pedirla otra vez sin subir da la misma ruta: no gasta la regrabación.
+      expect((await pedirVoz(habla1!.slot, true)).body.url).toContain(`/${habla1!.slot}-1?token=`);
+      // El bucket solo acepta webm o mp4; la URL sirve una vez.
+      expect((await subirVoz(toma1.body.url as string, 'x', 'text/plain')).ok).toBe(false);
+      expect((await subirVoz(toma1.body.url as string, 'toma uno')).ok).toBe(true);
+      const repetida = await subirVoz(toma1.body.url as string, 'otra');
+      expect(repetida.ok).toBe(false);
+      expect(await repetida.text()).toMatch(/Duplicate|already exists/);
+      expect((await pedirVoz(habla1!.slot)).body).toEqual({ subida: true, takes: 1 });
+      const toma2 = await pedirVoz(habla1!.slot, true);
+      expect(toma2.body.url).toContain(`/${habla1!.slot}-2?token=`);
+      expect((await subirVoz(toma2.body.url as string, 'toma dos', 'audio/mp4')).ok).toBe(true);
+      expect(await pedirVoz(habla1!.slot, true)).toEqual({
+        status: 400,
+        body: { error: 'invalid', detalle: 'takes_used' },
+      });
+      const vozTardia = await pedirVoz(habla2!.slot);
+      expect((await subirVoz(vozTardia.body.url as string, 'segunda tarea')).ok).toBe(true);
+      const conVoz = (await llamar({ op: 'estado' })).body.attempt as { questions: Pregunta[] };
+      expect(conVoz.questions.filter((q) => q.skill === 'speak').map((q) => q.takes)).toEqual([
+        2, 1,
+      ]);
+      expect((await tomas(ana.id, intento.id)).sort()).toEqual(
+        [`${habla1!.slot}-1`, `${habla1!.slot}-2`, `${habla2!.slot}-1`].sort(),
+      );
+      // La voz no se lee ni con la sesión de su dueña, y un slot ajeno al habla no graba.
+      const leer = await fetch(
+        `${url}/storage/v1/object/authenticated/examen-voz/${ana.id}/${intento.id}/${habla1!.slot}-1`,
+        { headers: { apikey: anonKey!, authorization: `Bearer ${ana.token}` } },
+      );
+      expect(leer.ok).toBe(false);
+      expect((await pedirVoz(1)).status).toBe(400);
+
       // La prueba conoce la clave del juguete; la función no la manda nunca. En escucha acierta 6 de 8.
       for (const q of intento.questions) {
+        if (q.skill === 'speak') continue;
         if (q.skill === 'write') {
           expect(q.options).toEqual([]);
           const r = await llamar({
@@ -316,13 +388,16 @@ describe.skipIf(!url || !anonKey || !serviceKey)(
 
       const enviado = await llamar({ op: 'enviar', attempt_id: intento.id });
       expect(enviado.status).toBe(200);
-      // Lectura 100, escucha 75 (6 de 8) y escritura 80 (rúbrica del proveedor falso): total 85.
+      // Lectura 100, escucha 75 (6 de 8), escritura y habla 80 (rúbrica del proveedor falso): total 84.
       expect(enviado.body.result).toEqual({
         attempt_id: intento.id,
         level: 'A1',
         passed: true,
-        scores: { read: 100, write: 80, listen: 75, speak: null, total: 85 },
+        scores: { read: 100, write: 80, listen: 75, speak: 80, total: 84 },
       });
+      // Calificada, la voz ya no está; y después de enviar no hay URL.
+      expect(await tomas(ana.id, intento.id)).toEqual([]);
+      expect((await pedirVoz(habla1!.slot)).body).toEqual({ error: 'invalid', detalle: 'cerrado' });
       // Después de enviar no se escucha.
       expect((await oir()).body).toEqual({ error: 'invalid', detalle: 'cerrado' });
       expect(enviado.body.level).toBe('A2');
@@ -364,9 +439,10 @@ describe.skipIf(!url || !anonKey || !serviceKey)(
       expect(Date.parse(otraVez.body.reopens_at as string)).toBeGreaterThan(Date.now());
 
       // Ninguna respuesta lleva la clave, ids de preguntas u opciones, ni la frase o la ruta de la escucha.
-      const todo = JSON.stringify(respuestas);
+      // La ruta de la voz solo va dentro de la URL de `url_voz`.
+      const todo = JSON.stringify(respuestas.map((r) => ({ ...(r as object), url: undefined })));
       expect(todo).not.toMatch(
-        /correct|option_order|item_id|item_key|juguete-|lease|"answer":"|criteria|comment|grader|transcript|audio_path|dogs at home/,
+        /correct|option_order|item_id|item_key|juguete-|lease|"answer":"|criteria|comment|grader|transcript|audio_path|voice|I live in Bogota|dogs at home/,
       );
     });
 
@@ -394,6 +470,63 @@ describe.skipIf(!url || !anonKey || !serviceKey)(
         status: 409,
         body: { error: 'attempt_open' },
       });
+    });
+
+    it('habla: silencio vale 0; una falla de Whisper deja pendiente y conserva el audio', async () => {
+      await cargarYCalibrar();
+      const cata = await cuenta({ interruptor: true });
+      const intento = (await examen(cata.token, { op: 'empezar' })).body.attempt as {
+        id: string;
+        questions: Pregunta[];
+      };
+      const [uno, dos] = intento.questions.filter((q) => q.skill === 'speak');
+      for (const [q, audio] of [
+        [uno!, 'webm [[vacio]]'],
+        [dos!, 'webm [[falla-ia]]'],
+      ] as const) {
+        const r = await examen(cata.token, { op: 'url_voz', attempt_id: intento.id, slot: q.slot });
+        expect((await subirVoz(r.body.url as string, audio)).ok).toBe(true);
+      }
+      const enviado = await examen(cata.token, { op: 'enviar', attempt_id: intento.id });
+      expect(enviado.body.attempt).toMatchObject({ id: intento.id, status: 'pendiente_ia' });
+      // La primera ya tiene nota (0) y su audio se borró; la segunda espera con el suyo.
+      expect(await tomas(cata.id, intento.id)).toEqual([`${dos!.slot}-1`]);
+    });
+
+    it('limpiar corre sin sesión y borra la voz de una cuenta borrada', async () => {
+      await cargarYCalibrar();
+      const dora = await cuenta({ interruptor: true });
+      const intento = (await examen(dora.token, { op: 'empezar' })).body.attempt as {
+        id: string;
+        questions: Pregunta[];
+      };
+      const tarea = intento.questions.find((q) => q.skill === 'speak')!;
+      const r = await examen(dora.token, {
+        op: 'url_voz',
+        attempt_id: intento.id,
+        slot: tarea.slot,
+      });
+      expect((await subirVoz(r.body.url as string, 'hola')).ok).toBe(true);
+      // Reciente y con cuenta: la limpieza no la toca.
+      expect(await examen(null, { op: 'limpiar' })).toMatchObject({
+        status: 200,
+        body: { ok: true, fallidos: 0 },
+      });
+      expect(await tomas(dora.id, intento.id)).toEqual([`${tarea.slot}-1`]);
+      const borrada = await api('/rest/v1/rpc/delete_my_account', {
+        method: 'POST',
+        token: dora.token,
+        body: '{}',
+      });
+      expect(borrada.ok).toBe(true);
+      const limpieza = await examen(null, { op: 'limpiar' });
+      expect(limpieza.body).toEqual({
+        ok: true,
+        borrados: expect.any(Number) as number,
+        fallidos: 0,
+      });
+      expect(limpieza.body.borrados).toBeGreaterThanOrEqual(1);
+      expect(await tomas(dora.id, intento.id)).toEqual([]);
     });
 
     it('una sesión no llama a las funciones del examen por su cuenta', async () => {
