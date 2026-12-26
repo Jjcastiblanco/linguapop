@@ -463,8 +463,9 @@ async function curriculumAnswer(
     }),
   ]);
   const usage = addUsage(reply.usage, check.usage);
-  if (!reply.turn || !check.ok) return { turn: null, usage };
-  const ask = readCheck(check.value, input.userText);
+  if (!reply.turn) return { turn: null, usage };
+  // Si solo falla la revisión, la charla sigue y ese turno queda sin corregir.
+  const ask = check.ok ? readCheck(check.value, input.userText) : null;
   const turn: CurriculumTurn = ask
     ? { text: ask, step: 'ask' }
     : { text: reply.turn.text, step: 'none' };

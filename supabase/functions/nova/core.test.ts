@@ -543,7 +543,10 @@ describe('Nova según el nivel (currículo nuevo)', () => {
           Boolean(o.json) === json ? Promise.reject(new Error('x')) : bueno.chat(m, o),
       };
       const { d, base } = deps({ provider, level: 'A1' });
-      expect((await handleTurn(entrada(), d)).status).toBe(503);
+      const r = await handleTurn(entrada(), d);
+      // Sin la revisión la charla sigue sin corregir; sin la charla no hay respuesta.
+      if (json) expect(r).toMatchObject({ status: 200, body: { text: CHARLA, step: 'none' } });
+      else expect(r.status).toBe(503);
       expect(base.settle).toHaveBeenCalledWith(ANA.id, expect.anything(), FAKE_USAGE);
       for (const e of espias) {
         expect(e).not.toHaveBeenCalled();
@@ -636,12 +639,16 @@ describe('Nova según el nivel (currículo nuevo)', () => {
     ['sin explicación tras el intento', { ...EXPLICAR, note: '' }, true, DOS],
     ['sin respuesta tras el intento', { ...EXPLICAR, reply: ' ' }, true, DOS],
     ['de revisión sin la forma', { hint: 'x' }, false, TRES],
-  ])('dos respuestas %s: 503 cobrando lo usado', async (_n, mala, awaiting, uso) => {
-    const { d, base } = deps({ provider: modelo(mala).provider, level: 'A1' });
-    const r = await handleTurn(entrada({ awaiting, history: PEDIDO }), d);
-    expect(r).toEqual({ status: 503, body: { error: 'unavailable' } });
-    expect(base.settle).toHaveBeenCalledWith(ANA.id, 'aparte-1', uso);
-  });
+  ])(
+    'dos respuestas %s: 503 tras un intento, la charla si no, cobrando lo usado',
+    async (_n, mala, awaiting, uso) => {
+      const { d, base } = deps({ provider: modelo(mala).provider, level: 'A1' });
+      const r = await handleTurn(entrada({ awaiting, history: PEDIDO }), d);
+      if (awaiting) expect(r).toEqual({ status: 503, body: { error: 'unavailable' } });
+      else expect(r).toMatchObject({ status: 200, body: { text: CHARLA, step: 'none' } });
+      expect(base.settle).toHaveBeenCalledWith(ANA.id, 'aparte-1', uso);
+    },
+  );
 
   it('si no se puede leer el interruptor o el nivel: 503 sin apartar', async () => {
     const { d, base } = deps();
