@@ -141,6 +141,17 @@ export function toReinforce(
   return [...errors, ...voice];
 }
 
+/** El primer refuerzo de cada texto, sin mirar mayúsculas ni espacios de los extremos. */
+function distinctTexts(items: readonly ReinforceItem[]): ReinforceItem[] {
+  const seen = new Set<string>();
+  return items.filter((i) => {
+    const key = i.text.trim().toLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 /** Refuerzos que se arman como máximo tras reprobar el examen. */
 export const EXAM_REINFORCE_MAX = 3;
 
@@ -148,7 +159,8 @@ export const EXAM_REINFORCE_MAX = 3;
  * Los refuerzos tras reprobar el examen de un nivel, hasta `EXAM_REINFORCE_MAX`: la lista que se ve y la práctica que se
  * abre. Salen de las habilidades que faltaron, de la nota más baja a la más alta (si solo faltó el total, de la de nota
  * más baja). Primero sus errores pendientes, sin completar con otros; sin ninguno, sus ejercicios aún no aprendidos, en
- * el orden del nivel. Con `speak` en falso (sin micrófono) se omite el habla. Puro.
+ * el orden del nivel. Dos ejercicios con el mismo texto cuentan como uno: sale el primero. Con `speak` en falso (sin
+ * micrófono) se omite el habla. Puro.
  */
 export function examReinforce(
   units: readonly Unit[],
@@ -164,9 +176,13 @@ export function examReinforce(
   const errors = skills.flatMap((k) =>
     toReinforce(units, progress, k).filter((i) => i.reason === 'error'),
   );
-  if (errors.length > 0) return errors.slice(0, EXAM_REINFORCE_MAX);
-  return levelExercises(units)
+  if (errors.length > 0) return distinctTexts(errors).slice(0, EXAM_REINFORCE_MAX);
+  const fresh = levelExercises(units)
     .filter((i) => skills.includes(i.skill) && !isLearned(i, progress, new Set()))
-    .slice(0, EXAM_REINFORCE_MAX)
-    .map((i) => ({ exercise: i.exercise, text: reinforceText(i.exercise), reason: 'new' }));
+    .map((i): ReinforceItem => ({
+      exercise: i.exercise,
+      text: reinforceText(i.exercise),
+      reason: 'new',
+    }));
+  return distinctTexts(fresh).slice(0, EXAM_REINFORCE_MAX);
 }
