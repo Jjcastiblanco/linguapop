@@ -288,6 +288,18 @@ describe('validatePack', () => {
     ]);
   });
 
+  it('un consejo sin inglés se reporta con su ejercicio; los de un nivel inferior no', () => {
+    const [a1, a2] = packs();
+    const unidad = a1!.units[0]!;
+    const e = unidad.exercises.find((x) => x.tip)!;
+    delete e.tipEn;
+    const r = validatePack(a1);
+    expect(r.ok ? [] : r.problems.map((p) => [p.code, p.where])).toEqual([
+      ['missing-translation', `${unidad.id}.${e.id}`],
+    ]);
+    expect(validatePack(a2, { lowerPacks: [a1!] }).ok).toBe(true);
+  });
+
   it('con las claves de audio, lo que no tiene grabación se reporta', () => {
     const [a1] = buildTestLevelPacks();
     const claves = new Set(neededPackAudio(a1!).keys());

@@ -14,6 +14,13 @@
       "I am fine, thank you.",
       "What is your name?"
     ],
+    "linesEs": [
+      "¡Hola! Me llamo Ana.",
+      "Buenos días, Ana. Mucho gusto.",
+      "¿Cómo estás?",
+      "Estoy bien, gracias.",
+      "¿Cómo te llamas?"
+    ],
     "questions": [
       {
         "line": 0,
@@ -21,7 +28,8 @@
         "options": ["Sofía", "Ana", "Luis"],
         "answerIndex": 1,
         "en": {
-          "prompt": "What is the name of the person who speaks first?"
+          "prompt": "What is the name of the person who speaks first?",
+          "options": ["Sofía", "Ana", "Luis"]
         }
       },
       {
@@ -55,6 +63,7 @@
       "title": "A message from a friend"
     },
     "lines": ["Hello, my friend!", "Good night, thank you.", "I am sorry.", "See you tomorrow."],
+    "linesEs": ["¡Hola, amigo!", "Buenas noches, gracias.", "Lo siento.", "Nos vemos mañana."],
     "questions": [
       {
         "line": 3,
@@ -103,6 +112,13 @@
       "The soup is delicious.",
       "The bill, please."
     ],
+    "linesEs": [
+      "Una mesa para dos, por favor.",
+      "¿Me trae el menú?",
+      "Quisiera un poco de sopa.",
+      "La sopa está deliciosa.",
+      "La cuenta, por favor."
+    ],
     "questions": [
       {
         "line": 0,
@@ -145,6 +161,12 @@
       "title": "A note about food"
     },
     "lines": ["I am hungry.", "I want a coffee with milk.", "I do not eat meat.", "I like pizza."],
+    "linesEs": [
+      "Tengo hambre.",
+      "Quiero un café con leche.",
+      "No como carne.",
+      "Me gusta la pizza."
+    ],
     "questions": [
       {
         "line": 1,
@@ -192,6 +214,13 @@
       "My father is tall.",
       "I have two brothers.",
       "I love my family."
+    ],
+    "linesEs": [
+      "Esta es mi familia.",
+      "Mi madre es amable.",
+      "Mi padre es alto.",
+      "Tengo dos hermanos.",
+      "Amo a mi familia."
     ],
     "questions": [
       {
@@ -241,6 +270,13 @@
       "She has a daughter.",
       "My cousin is very funny."
     ],
+    "linesEs": [
+      "¿Cuántas personas hay en tu familia?",
+      "Mi familia es grande.",
+      "Mi abuela está aquí.",
+      "Ella tiene una hija.",
+      "Mi primo es muy divertido."
+    ],
     "questions": [
       {
         "line": 1,
@@ -289,6 +325,13 @@
       "A one-way ticket, please.",
       "Thank you!"
     ],
+    "linesEs": [
+      "¿Dónde está la estación de autobuses?",
+      "Gira a la izquierda en la esquina.",
+      "¿Cuánto cuesta el boleto?",
+      "Un boleto de ida, por favor.",
+      "¡Gracias!"
+    ],
     "questions": [
       {
         "line": 1,
@@ -335,6 +378,12 @@
       "My flight arrives at three.",
       "The train leaves at eight.",
       "We are going to the beach tomorrow."
+    ],
+    "linesEs": [
+      "Bienvenido al hotel.",
+      "Mi vuelo llega a las tres.",
+      "El tren sale a las ocho.",
+      "Mañana vamos a la playa."
     ],
     "questions": [
       {
@@ -384,6 +433,13 @@
       "I have a meeting at ten.",
       "My job is very difficult."
     ],
+    "linesEs": [
+      "Trabajo en una oficina.",
+      "Trabajo de nueve a cinco.",
+      "Mi jefe es amable.",
+      "Tengo una reunión a las diez.",
+      "Mi trabajo es muy difícil."
+    ],
     "questions": [
       {
         "line": 1,
@@ -431,6 +487,13 @@
       "I have an interview tomorrow.",
       "Can you help me, please?",
       "Thank you for your help."
+    ],
+    "linesEs": [
+      "Necesito un trabajo.",
+      "Estoy buscando un trabajo nuevo.",
+      "Tengo una entrevista mañana.",
+      "¿Me puedes ayudar, por favor?",
+      "Gracias por tu ayuda."
     ],
     "questions": [
       {

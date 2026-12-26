@@ -60,6 +60,7 @@ describe('catálogo en inglés (modo inmersión)', () => {
         'profile.level.a1',
         'profile.level.a2',
         'mascot.nova',
+        'meaning.open',
       ].sort(),
     );
   });

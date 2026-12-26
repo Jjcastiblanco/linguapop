@@ -60,6 +60,8 @@ export const en: Record<TextKey, string> = {
   'match.title': 'Match the pairs',
   'match.spanish': 'Spanish',
   'match.english': 'English',
+  // En español también con inmersión: lo busca quien no entiende el inglés.
+  'meaning.open': '¿Qué quiere decir?',
   'instruction.translate': 'Show the Spanish translation',
   'listen.title': 'What do you hear?',
   'listen.play': 'Listen',
@@ -77,6 +79,9 @@ export const en: Record<TextKey, string> = {
   'speak.listening': 'Listening…',
   'speak.silence': "I couldn't hear you. Try again.",
   'speak.heard': '“{text}”',
+  'speak.retry.title': 'Almost! Try again.',
+  'speak.retry.missing': "I didn't hear the word «{expected}».",
+  'speak.retry.unclear': "I didn't understand the sentence: say all of it, more slowly.",
   'speak.skip': 'Skip exercise',
   'speak.typed.placeholder': 'Type the sentence…',
   'recpack.offer':

@@ -174,12 +174,12 @@ describe('textos en inglés del modo inmersión', () => {
     expect(content.readings[0].questions[1].en).toEqual(seedReadings[0]!.questions[1]!.en);
   });
 
-  it('el contenido sin ellos sigue validando', () => {
+  it('al contenido sin ellos solo le faltan traducciones: su esquema sigue valiendo', () => {
     const viejo = sinIngles(buildContent(input(), null)) as Record<string, unknown>;
     expect(JSON.stringify(viejo)).not.toMatch(/"(promptEn|tipEn|textEn)"/);
-    expect(
-      validateContent({ course: viejo, readings: viejo.readings, pairs: viejo.pairs }).ok,
-    ).toBe(true);
+    const r = validateContent({ course: viejo, readings: viejo.readings, pairs: viejo.pairs });
+    const codes = new Set(r.ok ? [] : r.problems.map((p) => p.code));
+    expect(codes).toEqual(new Set(['missing-translation']));
   });
 
   it('el resumen lista los cambios de unidades, lecturas, diálogos y logros', () => {

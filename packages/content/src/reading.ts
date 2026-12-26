@@ -25,7 +25,7 @@ const ReadingQuestionSchema = z
     answerIndex: z.number().int().min(0),
     /**
      * La pregunta en inglés, para el modo inmersión; `options` va en el mismo orden que las
-     * españolas y se omite cuando son iguales (nombres propios).
+     * españolas. Es opcional para leer lo ya publicado; para publicar se pide siempre.
      */
     en: z.object({ prompt: Texto, options: z.array(Texto).optional() }).optional(),
   })
@@ -59,9 +59,18 @@ export const ReadingTextSchema = z
     /** El título en inglés, para el modo inmersión. */
     en: z.object({ title: Texto }).optional(),
     lines: z.array(Texto).min(3).max(6),
+    /** Las líneas en español, en el mismo orden, para «¿Qué quiere decir?» (aditivo). */
+    linesEs: z.array(Texto).optional(),
     questions: z.array(ReadingQuestionSchema).min(2).max(3),
   })
   .superRefine((text, ctx) => {
+    if (text.linesEs && text.linesEs.length !== text.lines.length) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'las líneas en español deben ser tantas como las inglesas',
+        path: ['linesEs'],
+      });
+    }
     text.questions.forEach((q, i) => {
       if (q.line >= text.lines.length) {
         ctx.addIssue({
@@ -101,11 +110,16 @@ export function readingExercises(text: ReadingText): Exercise[] {
       quote: text.lines[q.line]!,
       options: q.options.map((option, j) => {
         const textEn = q.en?.options?.[j];
-        return textEn ? { emoji: '📖', text: option, textEn } : { emoji: '📖', text: option };
+        // Un nombre propio es igual en los dos idiomas: no es un texto en inglés que traducir.
+        return textEn && textEn !== option
+          ? { emoji: '📖', text: option, textEn }
+          : { emoji: '📖', text: option };
       }),
       answerIndex: q.answerIndex,
     };
     if (q.en) exercise.promptEn = q.en.prompt;
+    const quoteEs = text.linesEs?.[q.line];
+    if (quoteEs) exercise.quoteEs = quoteEs;
     return exercise;
   });
 }

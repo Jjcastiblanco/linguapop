@@ -3,7 +3,9 @@ import {
   ReadingTextsSchema,
   RemoteAudioSchema,
   parseCourseTolerant,
+  seedReadings,
   validateContent,
+  withSpanishLines,
   type Course,
   type MinimalPair,
   type RemoteAudio,
@@ -139,7 +141,8 @@ export function createCachedContent({
     return {
       course: parsed.course,
       version,
-      ...(readings ? { readings } : {}),
+      // Lo publicado antes de tener traducción toma el español que trae la app.
+      ...(readings ? { readings: withSpanishLines(readings, seedReadings) } : {}),
       ...(pairs ? { pairs } : {}),
       ...(audio ? { audio } : {}),
     };
