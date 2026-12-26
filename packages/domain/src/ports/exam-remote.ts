@@ -3,6 +3,9 @@ import type { Level } from '@linguapop/content';
 /** Habilidades del examen de nivel (AD-42). */
 export type ExamSkill = 'read' | 'write' | 'listen' | 'speak';
 
+/** El examen de nivel o su simulacro: el mismo motor de intentos con otras preguntas (AD-38). */
+export type ExamMode = 'examen' | 'simulacro';
+
 /** Notas enteras 0–100 por habilidad (`null` si el intento no la evalúa) y total. */
 export type ExamScores = Record<ExamSkill, number | null> & { total: number };
 
@@ -58,8 +61,9 @@ export type ExamStatus = {
   level: Level;
   canStart: boolean;
   /**
-   * Por qué no puede empezar: C2 aprobado, sin banco o sin calibrar (`not_eligible`, con `detail`), intento en
-   * curso (también uno pendiente de calificar), o el intento de hoy ya se usó.
+   * Por qué no puede empezar: C2 aprobado, sin banco, sin calibrar o, en el examen, sin un simulacro aprobado
+   * (`not_eligible`, con `detail`: `c2`, `sin_banco`, `not_calibrated` o `sin_simulacro`), intento en curso (también uno
+   * pendiente de calificar), o el intento de hoy (en el simulacro, los del día) ya se usó.
    */
   blocked: 'not_eligible' | 'attempt_open' | 'attempt_used' | null;
   detail: string | null;
@@ -82,13 +86,19 @@ export type ExamStatus = {
    * El último intento, si se anuló porque su voz venció (48 h) sin poder calificarse; `null` desde que empieza otro.
    */
   annulled: { attemptId: string; level: Level } | null;
+  /**
+   * Simulacros empezados hoy (de cualquier nivel), los que caben por día y si ya aprobó uno de TU NIVEL (`level`);
+   * `null` si la función del servidor es anterior a los simulacros.
+   */
+  mocks: { used: number; limit: number; passed: boolean } | null;
   /** Secciones del examen con su cantidad de preguntas y minutos. */
   sections: { skill: ExamSkill; count: number; minutes: number }[];
 };
 
 /**
  * Por qué falló una operación: sin sesión, interruptor apagado, sin el rol que pide la operación (calibrar), intento
- * en curso, intento del día usado, sin derecho a presentar (C2 aprobado, sin banco o sin calibrar), entrada
+ * en curso, intento del día usado, sin derecho a presentar (C2 aprobado, sin banco, sin calibrar o sin simulacro
+ * aprobado), sin cupo de IA para empezar (`quota`; no gasta el intento), entrada
  * rechazada (`invalid`; su `detail` dice cuáles: `listen_used`, una escucha ya oída dos veces; `seccion_cerrada`, fuera
  * de la sección abierta; `cerrado`, el intento ya no está abierto; `faltan_secciones`, enviar antes de la última),
  * servidor caído o sin red.
@@ -100,6 +110,7 @@ export type ExamFailure =
   | 'attempt-open'
   | 'attempt-used'
   | 'not-eligible'
+  | 'quota'
   | 'invalid'
   | 'unavailable'
   | 'network';
@@ -122,13 +133,17 @@ export class ExamError extends Error {
   }
 }
 
-/** El examen de nivel a través del servidor (AD-38). Todo falla con `ExamError`. */
+/**
+ * El examen de nivel y su simulacro a través del servidor (AD-38). Todo falla con `ExamError`. `mode` dice de cuál es el
+ * estado que se pide o se empieza; sin él, el del examen. Una función anterior a los simulacros rechaza `simulacro` con
+ * `invalid`.
+ */
 export interface ExamRemote {
   /** Hay un servidor al que preguntar. */
   available(): boolean;
-  status(): Promise<ExamStatus>;
+  status(mode?: ExamMode): Promise<ExamStatus>;
   /** Empieza un intento y devuelve el estado con sus preguntas. */
-  start(): Promise<ExamStatus>;
+  start(mode?: ExamMode): Promise<ExamStatus>;
   /** Guarda la opción elegida (posición en `options`); solo confirma. */
   answer(attemptId: string, slot: number, choice: number): Promise<void>;
   /** Guarda el texto de una tarea de escritura (hasta 1.000 caracteres); solo confirma. */
@@ -151,12 +166,12 @@ export interface ExamRemote {
     rerecord: boolean,
   ): Promise<{ takes: number }>;
   /** Termina la sección actual y devuelve el estado nuevo. Repetirlo no cambia nada; no se vuelve a abrir. */
-  closeSection(attemptId: string, skill: ExamSkill): Promise<ExamStatus>;
+  closeSection(attemptId: string, skill: ExamSkill, mode?: ExamMode): Promise<ExamStatus>;
   /**
    * Empieza la sección que sigue y devuelve el estado con sus preguntas. El reloj arranca aquí; repetirlo no lo
    * reinicia.
    */
-  startSection(attemptId: string, skill: ExamSkill): Promise<ExamStatus>;
+  startSection(attemptId: string, skill: ExamSkill, mode?: ExamMode): Promise<ExamStatus>;
   /** Envía el intento y devuelve el estado ya calificado (o pendiente, si la IA falló). */
-  submit(attemptId: string): Promise<ExamStatus>;
+  submit(attemptId: string, mode?: ExamMode): Promise<ExamStatus>;
 }

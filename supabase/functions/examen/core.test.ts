@@ -71,6 +71,7 @@ const estadoConSecretos = (extra: Record<string, unknown> = {}) => ({
     ],
   },
   result: null,
+  mocks: { used: 1, limit: 2, passed: true, attempt_id: 'secreto' },
   sections: [{ skill: 'read', count: 8, minutes: 20, item_key: 'x' }],
   ...extra,
 });
@@ -181,7 +182,8 @@ describe('función examen: entrada, sesión e interruptor', () => {
     null,
     [],
     { op: 'borrar' },
-    { op: 'estado', modo: 'simulacro' },
+    { op: 'estado', modo: 'ubicacion' },
+    { op: 'empezar', modo: null },
     { op: 'enviar', attempt_id: 'abc' },
     { op: 'responder', attempt_id: INTENTO, slot: 0, opcion: 1 },
     { op: 'responder', attempt_id: INTENTO, slot: 1, opcion: 1.5 },
@@ -261,6 +263,7 @@ describe('ninguna respuesta lleva la clave ni metadatos de opciones', () => {
       },
       result: null,
       annulled: null,
+      mocks: { used: 1, limit: 2, passed: true },
       sections: [{ skill: 'read', count: 8, minutes: 20 }],
     });
   });
@@ -320,6 +323,34 @@ describe('empezar', () => {
     await handleExam({ op: 'empezar' }, deps(db));
     expect(db.claim).toHaveBeenCalledWith(INTENTO);
     expect(db.finalize).toHaveBeenCalledBefore(db.start as ReturnType<typeof vi.fn>);
+  });
+});
+
+describe('modo (historia 8)', () => {
+  const operaciones = [
+    { op: 'estado' },
+    { op: 'empezar' },
+    { op: 'seccion', attempt_id: INTENTO, habilidad: 'read', paso: 'cerrar' },
+    { op: 'enviar', attempt_id: INTENTO },
+  ];
+  const modos = (f: unknown) => (f as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[1]);
+
+  it.each(operaciones)('$op: con `simulacro` lee y empieza el simulacro', async (body) => {
+    const db = base();
+    expect((await handleExam({ ...body, modo: 'simulacro' }, deps(db))).status).toBe(200);
+    expect(new Set(modos(db.status))).toEqual(new Set(['simulacro']));
+    if (body.op === 'empezar') expect(modos(db.start)).toEqual(['simulacro']);
+  });
+
+  it.each(operaciones)('$op: sin modo es el examen (app anterior)', async (body) => {
+    const db = base();
+    await handleExam(body, deps(db));
+    expect(new Set(modos(db.status))).toEqual(new Set(['examen']));
+    if (body.op === 'empezar') expect(modos(db.start)).toEqual(['examen']);
+  });
+
+  it('una base sin `mocks` da null', () => {
+    expect(publicStatus({ level: 'A1' }).mocks).toBeNull();
   });
 });
 
@@ -720,17 +751,17 @@ describe('calificar la escritura', () => {
       }),
     });
     await handleExam({ op: 'estado' }, { ...deps(db), now: () => t });
-    expect(status).toHaveBeenCalledWith(ANA.id, GRADER);
+    expect(status).toHaveBeenCalledWith(ANA.id, 'examen', GRADER);
     expect(db.release).toHaveBeenCalled();
   });
 
   it('empezar manda la combinación actual; sin proveedor, ninguna', async () => {
     const db = base();
     await handleExam({ op: 'empezar' }, deps(db));
-    expect(db.start).toHaveBeenCalledWith(ANA.id, GRADER);
+    expect(db.start).toHaveBeenCalledWith(ANA.id, 'examen', GRADER);
     const sin = base();
     await handleExam({ op: 'empezar' }, deps(sin, ANA, { provider: null, model: 'fake' }));
-    expect(sin.start).toHaveBeenCalledWith(ANA.id, null);
+    expect(sin.start).toHaveBeenCalledWith(ANA.id, 'examen', null);
   });
 
   it('not_calibrated llega como not_eligible con detalle', async () => {

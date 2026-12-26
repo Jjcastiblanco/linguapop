@@ -1440,6 +1440,1446 @@
       "skill": "speak",
       "kind": "examen",
       "question": "Talk about your favourite toy (6)."
+    },
+    {
+      "id": "juguete-a1-sim-read-01",
+      "version": 1,
+      "level": "A1",
+      "skill": "read",
+      "kind": "simulacro",
+      "passage": "Ana sees 31 trains.",
+      "question": "How many trains does Ana see? (mock 1)",
+      "options": [
+        {
+          "id": "a",
+          "text": "32"
+        },
+        {
+          "id": "b",
+          "text": "31"
+        },
+        {
+          "id": "c",
+          "text": "33"
+        },
+        {
+          "id": "d",
+          "text": "34"
+        }
+      ],
+      "answer": "b"
+    },
+    {
+      "id": "juguete-a1-sim-read-02",
+      "version": 1,
+      "level": "A1",
+      "skill": "read",
+      "kind": "simulacro",
+      "passage": "Leo sees 32 trains.",
+      "question": "How many trains does Leo see? (mock 2)",
+      "options": [
+        {
+          "id": "a",
+          "text": "33"
+        },
+        {
+          "id": "b",
+          "text": "34"
+        },
+        {
+          "id": "c",
+          "text": "32"
+        },
+        {
+          "id": "d",
+          "text": "35"
+        }
+      ],
+      "answer": "c"
+    },
+    {
+      "id": "juguete-a1-sim-read-03",
+      "version": 1,
+      "level": "A1",
+      "skill": "read",
+      "kind": "simulacro",
+      "passage": "Mia sees 33 trains.",
+      "question": "How many trains does Mia see? (mock 3)",
+      "options": [
+        {
+          "id": "a",
+          "text": "34"
+        },
+        {
+          "id": "b",
+          "text": "35"
+        },
+        {
+          "id": "c",
+          "text": "36"
+        },
+        {
+          "id": "d",
+          "text": "33"
+        }
+      ],
+      "answer": "d"
+    },
+    {
+      "id": "juguete-a1-sim-read-04",
+      "version": 1,
+      "level": "A1",
+      "skill": "read",
+      "kind": "simulacro",
+      "passage": "Sam sees 34 trains.",
+      "question": "How many trains does Sam see? (mock 4)",
+      "options": [
+        {
+          "id": "a",
+          "text": "34"
+        },
+        {
+          "id": "b",
+          "text": "35"
+        },
+        {
+          "id": "c",
+          "text": "36"
+        },
+        {
+          "id": "d",
+          "text": "37"
+        }
+      ],
+      "answer": "a"
+    },
+    {
+      "id": "juguete-a1-sim-read-05",
+      "version": 1,
+      "level": "A1",
+      "skill": "read",
+      "kind": "simulacro",
+      "passage": "Eva sees 35 trains.",
+      "question": "How many trains does Eva see? (mock 5)",
+      "options": [
+        {
+          "id": "a",
+          "text": "36"
+        },
+        {
+          "id": "b",
+          "text": "35"
+        },
+        {
+          "id": "c",
+          "text": "37"
+        },
+        {
+          "id": "d",
+          "text": "38"
+        }
+      ],
+      "answer": "b"
+    },
+    {
+      "id": "juguete-a1-sim-read-06",
+      "version": 1,
+      "level": "A1",
+      "skill": "read",
+      "kind": "simulacro",
+      "passage": "Tom sees 36 boats.",
+      "question": "How many boats does Tom see? (mock 6)",
+      "options": [
+        {
+          "id": "a",
+          "text": "37"
+        },
+        {
+          "id": "b",
+          "text": "38"
+        },
+        {
+          "id": "c",
+          "text": "36"
+        },
+        {
+          "id": "d",
+          "text": "39"
+        }
+      ],
+      "answer": "c"
+    },
+    {
+      "id": "juguete-a1-sim-read-07",
+      "version": 1,
+      "level": "A1",
+      "skill": "read",
+      "kind": "simulacro",
+      "passage": "Ana sees 37 boats.",
+      "question": "How many boats does Ana see? (mock 7)",
+      "options": [
+        {
+          "id": "a",
+          "text": "38"
+        },
+        {
+          "id": "b",
+          "text": "39"
+        },
+        {
+          "id": "c",
+          "text": "40"
+        },
+        {
+          "id": "d",
+          "text": "37"
+        }
+      ],
+      "answer": "d"
+    },
+    {
+      "id": "juguete-a1-sim-read-08",
+      "version": 1,
+      "level": "A1",
+      "skill": "read",
+      "kind": "simulacro",
+      "passage": "Leo sees 38 boats.",
+      "question": "How many boats does Leo see? (mock 8)",
+      "options": [
+        {
+          "id": "a",
+          "text": "38"
+        },
+        {
+          "id": "b",
+          "text": "39"
+        },
+        {
+          "id": "c",
+          "text": "40"
+        },
+        {
+          "id": "d",
+          "text": "41"
+        }
+      ],
+      "answer": "a"
+    },
+    {
+      "id": "juguete-a1-sim-read-09",
+      "version": 1,
+      "level": "A1",
+      "skill": "read",
+      "kind": "simulacro",
+      "passage": "Mia sees 39 boats.",
+      "question": "How many boats does Mia see? (mock 9)",
+      "options": [
+        {
+          "id": "a",
+          "text": "40"
+        },
+        {
+          "id": "b",
+          "text": "39"
+        },
+        {
+          "id": "c",
+          "text": "41"
+        },
+        {
+          "id": "d",
+          "text": "42"
+        }
+      ],
+      "answer": "b"
+    },
+    {
+      "id": "juguete-a1-sim-read-10",
+      "version": 1,
+      "level": "A1",
+      "skill": "read",
+      "kind": "simulacro",
+      "passage": "Sam sees 40 boats.",
+      "question": "How many boats does Sam see? (mock 10)",
+      "options": [
+        {
+          "id": "a",
+          "text": "41"
+        },
+        {
+          "id": "b",
+          "text": "42"
+        },
+        {
+          "id": "c",
+          "text": "40"
+        },
+        {
+          "id": "d",
+          "text": "43"
+        }
+      ],
+      "answer": "c"
+    },
+    {
+      "id": "juguete-a1-sim-read-11",
+      "version": 1,
+      "level": "A1",
+      "skill": "read",
+      "kind": "simulacro",
+      "passage": "Eva sees 41 kites.",
+      "question": "How many kites does Eva see? (mock 11)",
+      "options": [
+        {
+          "id": "a",
+          "text": "42"
+        },
+        {
+          "id": "b",
+          "text": "43"
+        },
+        {
+          "id": "c",
+          "text": "44"
+        },
+        {
+          "id": "d",
+          "text": "41"
+        }
+      ],
+      "answer": "d"
+    },
+    {
+      "id": "juguete-a1-sim-read-12",
+      "version": 1,
+      "level": "A1",
+      "skill": "read",
+      "kind": "simulacro",
+      "passage": "Tom sees 42 kites.",
+      "question": "How many kites does Tom see? (mock 12)",
+      "options": [
+        {
+          "id": "a",
+          "text": "42"
+        },
+        {
+          "id": "b",
+          "text": "43"
+        },
+        {
+          "id": "c",
+          "text": "44"
+        },
+        {
+          "id": "d",
+          "text": "45"
+        }
+      ],
+      "answer": "a"
+    },
+    {
+      "id": "juguete-a1-sim-read-13",
+      "version": 1,
+      "level": "A1",
+      "skill": "read",
+      "kind": "simulacro",
+      "passage": "Ana sees 43 kites.",
+      "question": "How many kites does Ana see? (mock 13)",
+      "options": [
+        {
+          "id": "a",
+          "text": "44"
+        },
+        {
+          "id": "b",
+          "text": "43"
+        },
+        {
+          "id": "c",
+          "text": "45"
+        },
+        {
+          "id": "d",
+          "text": "46"
+        }
+      ],
+      "answer": "b"
+    },
+    {
+      "id": "juguete-a1-sim-read-14",
+      "version": 1,
+      "level": "A1",
+      "skill": "read",
+      "kind": "simulacro",
+      "passage": "Leo sees 44 kites.",
+      "question": "How many kites does Leo see? (mock 14)",
+      "options": [
+        {
+          "id": "a",
+          "text": "45"
+        },
+        {
+          "id": "b",
+          "text": "46"
+        },
+        {
+          "id": "c",
+          "text": "44"
+        },
+        {
+          "id": "d",
+          "text": "47"
+        }
+      ],
+      "answer": "c"
+    },
+    {
+      "id": "juguete-a1-sim-read-15",
+      "version": 1,
+      "level": "A1",
+      "skill": "read",
+      "kind": "simulacro",
+      "passage": "Mia sees 45 kites.",
+      "question": "How many kites does Mia see? (mock 15)",
+      "options": [
+        {
+          "id": "a",
+          "text": "46"
+        },
+        {
+          "id": "b",
+          "text": "47"
+        },
+        {
+          "id": "c",
+          "text": "48"
+        },
+        {
+          "id": "d",
+          "text": "45"
+        }
+      ],
+      "answer": "d"
+    },
+    {
+      "id": "juguete-a1-sim-read-16",
+      "version": 1,
+      "level": "A1",
+      "skill": "read",
+      "kind": "simulacro",
+      "passage": "Sam sees 46 hats.",
+      "question": "How many hats does Sam see? (mock 16)",
+      "options": [
+        {
+          "id": "a",
+          "text": "46"
+        },
+        {
+          "id": "b",
+          "text": "47"
+        },
+        {
+          "id": "c",
+          "text": "48"
+        },
+        {
+          "id": "d",
+          "text": "49"
+        }
+      ],
+      "answer": "a"
+    },
+    {
+      "id": "juguete-a1-sim-read-17",
+      "version": 1,
+      "level": "A1",
+      "skill": "read",
+      "kind": "simulacro",
+      "passage": "Eva sees 47 hats.",
+      "question": "How many hats does Eva see? (mock 17)",
+      "options": [
+        {
+          "id": "a",
+          "text": "48"
+        },
+        {
+          "id": "b",
+          "text": "47"
+        },
+        {
+          "id": "c",
+          "text": "49"
+        },
+        {
+          "id": "d",
+          "text": "50"
+        }
+      ],
+      "answer": "b"
+    },
+    {
+      "id": "juguete-a1-sim-read-18",
+      "version": 1,
+      "level": "A1",
+      "skill": "read",
+      "kind": "simulacro",
+      "passage": "Tom sees 48 hats.",
+      "question": "How many hats does Tom see? (mock 18)",
+      "options": [
+        {
+          "id": "a",
+          "text": "49"
+        },
+        {
+          "id": "b",
+          "text": "50"
+        },
+        {
+          "id": "c",
+          "text": "48"
+        },
+        {
+          "id": "d",
+          "text": "51"
+        }
+      ],
+      "answer": "c"
+    },
+    {
+      "id": "juguete-a1-sim-read-19",
+      "version": 1,
+      "level": "A1",
+      "skill": "read",
+      "kind": "simulacro",
+      "passage": "Ana sees 49 hats.",
+      "question": "How many hats does Ana see? (mock 19)",
+      "options": [
+        {
+          "id": "a",
+          "text": "50"
+        },
+        {
+          "id": "b",
+          "text": "51"
+        },
+        {
+          "id": "c",
+          "text": "52"
+        },
+        {
+          "id": "d",
+          "text": "49"
+        }
+      ],
+      "answer": "d"
+    },
+    {
+      "id": "juguete-a1-sim-read-20",
+      "version": 1,
+      "level": "A1",
+      "skill": "read",
+      "kind": "simulacro",
+      "passage": "Leo sees 50 hats.",
+      "question": "How many hats does Leo see? (mock 20)",
+      "options": [
+        {
+          "id": "a",
+          "text": "50"
+        },
+        {
+          "id": "b",
+          "text": "51"
+        },
+        {
+          "id": "c",
+          "text": "52"
+        },
+        {
+          "id": "d",
+          "text": "53"
+        }
+      ],
+      "answer": "a"
+    },
+    {
+      "id": "juguete-a1-sim-read-21",
+      "version": 1,
+      "level": "A1",
+      "skill": "read",
+      "kind": "simulacro",
+      "passage": "Mia sees 51 cups.",
+      "question": "How many cups does Mia see? (mock 21)",
+      "options": [
+        {
+          "id": "a",
+          "text": "52"
+        },
+        {
+          "id": "b",
+          "text": "51"
+        },
+        {
+          "id": "c",
+          "text": "53"
+        },
+        {
+          "id": "d",
+          "text": "54"
+        }
+      ],
+      "answer": "b"
+    },
+    {
+      "id": "juguete-a1-sim-read-22",
+      "version": 1,
+      "level": "A1",
+      "skill": "read",
+      "kind": "simulacro",
+      "passage": "Sam sees 52 cups.",
+      "question": "How many cups does Sam see? (mock 22)",
+      "options": [
+        {
+          "id": "a",
+          "text": "53"
+        },
+        {
+          "id": "b",
+          "text": "54"
+        },
+        {
+          "id": "c",
+          "text": "52"
+        },
+        {
+          "id": "d",
+          "text": "55"
+        }
+      ],
+      "answer": "c"
+    },
+    {
+      "id": "juguete-a1-sim-read-23",
+      "version": 1,
+      "level": "A1",
+      "skill": "read",
+      "kind": "simulacro",
+      "passage": "Eva sees 53 cups.",
+      "question": "How many cups does Eva see? (mock 23)",
+      "options": [
+        {
+          "id": "a",
+          "text": "54"
+        },
+        {
+          "id": "b",
+          "text": "55"
+        },
+        {
+          "id": "c",
+          "text": "56"
+        },
+        {
+          "id": "d",
+          "text": "53"
+        }
+      ],
+      "answer": "d"
+    },
+    {
+      "id": "juguete-a1-sim-read-24",
+      "version": 1,
+      "level": "A1",
+      "skill": "read",
+      "kind": "simulacro",
+      "passage": "Tom sees 54 cups.",
+      "question": "How many cups does Tom see? (mock 24)",
+      "options": [
+        {
+          "id": "a",
+          "text": "54"
+        },
+        {
+          "id": "b",
+          "text": "55"
+        },
+        {
+          "id": "c",
+          "text": "56"
+        },
+        {
+          "id": "d",
+          "text": "57"
+        }
+      ],
+      "answer": "a"
+    },
+    {
+      "id": "juguete-a1-sim-listen-01",
+      "version": 1,
+      "level": "A1",
+      "skill": "listen",
+      "kind": "simulacro",
+      "transcript": "There are 2 birds in the park.",
+      "question": "How many birds are in the park? (mock 1)",
+      "options": [
+        {
+          "id": "a",
+          "text": "12 birds"
+        },
+        {
+          "id": "b",
+          "text": "32 birds"
+        },
+        {
+          "id": "c",
+          "text": "2 birds"
+        },
+        {
+          "id": "d",
+          "text": "52 birds"
+        }
+      ],
+      "answer": "c"
+    },
+    {
+      "id": "juguete-a1-sim-listen-02",
+      "version": 1,
+      "level": "A1",
+      "skill": "listen",
+      "kind": "simulacro",
+      "transcript": "There are 3 birds in the park.",
+      "question": "How many birds are in the park? (mock 2)",
+      "options": [
+        {
+          "id": "a",
+          "text": "13 birds"
+        },
+        {
+          "id": "b",
+          "text": "33 birds"
+        },
+        {
+          "id": "c",
+          "text": "53 birds"
+        },
+        {
+          "id": "d",
+          "text": "3 birds"
+        }
+      ],
+      "answer": "d"
+    },
+    {
+      "id": "juguete-a1-sim-listen-03",
+      "version": 1,
+      "level": "A1",
+      "skill": "listen",
+      "kind": "simulacro",
+      "transcript": "There are 4 birds in the park.",
+      "question": "How many birds are in the park? (mock 3)",
+      "options": [
+        {
+          "id": "a",
+          "text": "4 birds"
+        },
+        {
+          "id": "b",
+          "text": "14 birds"
+        },
+        {
+          "id": "c",
+          "text": "34 birds"
+        },
+        {
+          "id": "d",
+          "text": "54 birds"
+        }
+      ],
+      "answer": "a"
+    },
+    {
+      "id": "juguete-a1-sim-listen-04",
+      "version": 1,
+      "level": "A1",
+      "skill": "listen",
+      "kind": "simulacro",
+      "transcript": "There are 5 birds in the park.",
+      "question": "How many birds are in the park? (mock 4)",
+      "options": [
+        {
+          "id": "a",
+          "text": "15 birds"
+        },
+        {
+          "id": "b",
+          "text": "5 birds"
+        },
+        {
+          "id": "c",
+          "text": "35 birds"
+        },
+        {
+          "id": "d",
+          "text": "55 birds"
+        }
+      ],
+      "answer": "b"
+    },
+    {
+      "id": "juguete-a1-sim-listen-05",
+      "version": 1,
+      "level": "A1",
+      "skill": "listen",
+      "kind": "simulacro",
+      "transcript": "There are 6 birds in the park.",
+      "question": "How many birds are in the park? (mock 5)",
+      "options": [
+        {
+          "id": "a",
+          "text": "16 birds"
+        },
+        {
+          "id": "b",
+          "text": "36 birds"
+        },
+        {
+          "id": "c",
+          "text": "6 birds"
+        },
+        {
+          "id": "d",
+          "text": "56 birds"
+        }
+      ],
+      "answer": "c"
+    },
+    {
+      "id": "juguete-a1-sim-listen-06",
+      "version": 1,
+      "level": "A1",
+      "skill": "listen",
+      "kind": "simulacro",
+      "transcript": "There are 7 birds in the park.",
+      "question": "How many birds are in the park? (mock 6)",
+      "options": [
+        {
+          "id": "a",
+          "text": "17 birds"
+        },
+        {
+          "id": "b",
+          "text": "37 birds"
+        },
+        {
+          "id": "c",
+          "text": "57 birds"
+        },
+        {
+          "id": "d",
+          "text": "7 birds"
+        }
+      ],
+      "answer": "d"
+    },
+    {
+      "id": "juguete-a1-sim-listen-07",
+      "version": 1,
+      "level": "A1",
+      "skill": "listen",
+      "kind": "simulacro",
+      "transcript": "There are 8 birds in the park.",
+      "question": "How many birds are in the park? (mock 7)",
+      "options": [
+        {
+          "id": "a",
+          "text": "8 birds"
+        },
+        {
+          "id": "b",
+          "text": "18 birds"
+        },
+        {
+          "id": "c",
+          "text": "38 birds"
+        },
+        {
+          "id": "d",
+          "text": "58 birds"
+        }
+      ],
+      "answer": "a"
+    },
+    {
+      "id": "juguete-a1-sim-listen-08",
+      "version": 1,
+      "level": "A1",
+      "skill": "listen",
+      "kind": "simulacro",
+      "transcript": "There are 9 birds in the park.",
+      "question": "How many birds are in the park? (mock 8)",
+      "options": [
+        {
+          "id": "a",
+          "text": "19 birds"
+        },
+        {
+          "id": "b",
+          "text": "9 birds"
+        },
+        {
+          "id": "c",
+          "text": "39 birds"
+        },
+        {
+          "id": "d",
+          "text": "59 birds"
+        }
+      ],
+      "answer": "b"
+    },
+    {
+      "id": "juguete-a1-sim-listen-09",
+      "version": 1,
+      "level": "A1",
+      "skill": "listen",
+      "kind": "simulacro",
+      "transcript": "There are 10 birds in the park.",
+      "question": "How many birds are in the park? (mock 9)",
+      "options": [
+        {
+          "id": "a",
+          "text": "20 birds"
+        },
+        {
+          "id": "b",
+          "text": "40 birds"
+        },
+        {
+          "id": "c",
+          "text": "10 birds"
+        },
+        {
+          "id": "d",
+          "text": "60 birds"
+        }
+      ],
+      "answer": "c"
+    },
+    {
+      "id": "juguete-a1-sim-listen-10",
+      "version": 1,
+      "level": "A1",
+      "skill": "listen",
+      "kind": "simulacro",
+      "transcript": "There are 11 birds in the park.",
+      "question": "How many birds are in the park? (mock 10)",
+      "options": [
+        {
+          "id": "a",
+          "text": "21 birds"
+        },
+        {
+          "id": "b",
+          "text": "41 birds"
+        },
+        {
+          "id": "c",
+          "text": "61 birds"
+        },
+        {
+          "id": "d",
+          "text": "11 birds"
+        }
+      ],
+      "answer": "d"
+    },
+    {
+      "id": "juguete-a1-sim-listen-11",
+      "version": 1,
+      "level": "A1",
+      "skill": "listen",
+      "kind": "simulacro",
+      "transcript": "There are 12 birds in the park.",
+      "question": "How many birds are in the park? (mock 11)",
+      "options": [
+        {
+          "id": "a",
+          "text": "12 birds"
+        },
+        {
+          "id": "b",
+          "text": "22 birds"
+        },
+        {
+          "id": "c",
+          "text": "42 birds"
+        },
+        {
+          "id": "d",
+          "text": "62 birds"
+        }
+      ],
+      "answer": "a"
+    },
+    {
+      "id": "juguete-a1-sim-listen-12",
+      "version": 1,
+      "level": "A1",
+      "skill": "listen",
+      "kind": "simulacro",
+      "transcript": "There are 13 birds in the park.",
+      "question": "How many birds are in the park? (mock 12)",
+      "options": [
+        {
+          "id": "a",
+          "text": "23 birds"
+        },
+        {
+          "id": "b",
+          "text": "13 birds"
+        },
+        {
+          "id": "c",
+          "text": "43 birds"
+        },
+        {
+          "id": "d",
+          "text": "63 birds"
+        }
+      ],
+      "answer": "b"
+    },
+    {
+      "id": "juguete-a1-sim-listen-13",
+      "version": 1,
+      "level": "A1",
+      "skill": "listen",
+      "kind": "simulacro",
+      "transcript": "There are 14 birds in the park.",
+      "question": "How many birds are in the park? (mock 13)",
+      "options": [
+        {
+          "id": "a",
+          "text": "24 birds"
+        },
+        {
+          "id": "b",
+          "text": "44 birds"
+        },
+        {
+          "id": "c",
+          "text": "14 birds"
+        },
+        {
+          "id": "d",
+          "text": "64 birds"
+        }
+      ],
+      "answer": "c"
+    },
+    {
+      "id": "juguete-a1-sim-listen-14",
+      "version": 1,
+      "level": "A1",
+      "skill": "listen",
+      "kind": "simulacro",
+      "transcript": "There are 15 birds in the park.",
+      "question": "How many birds are in the park? (mock 14)",
+      "options": [
+        {
+          "id": "a",
+          "text": "25 birds"
+        },
+        {
+          "id": "b",
+          "text": "45 birds"
+        },
+        {
+          "id": "c",
+          "text": "65 birds"
+        },
+        {
+          "id": "d",
+          "text": "15 birds"
+        }
+      ],
+      "answer": "d"
+    },
+    {
+      "id": "juguete-a1-sim-listen-15",
+      "version": 1,
+      "level": "A1",
+      "skill": "listen",
+      "kind": "simulacro",
+      "transcript": "There are 16 birds in the park.",
+      "question": "How many birds are in the park? (mock 15)",
+      "options": [
+        {
+          "id": "a",
+          "text": "16 birds"
+        },
+        {
+          "id": "b",
+          "text": "26 birds"
+        },
+        {
+          "id": "c",
+          "text": "46 birds"
+        },
+        {
+          "id": "d",
+          "text": "66 birds"
+        }
+      ],
+      "answer": "a"
+    },
+    {
+      "id": "juguete-a1-sim-listen-16",
+      "version": 1,
+      "level": "A1",
+      "skill": "listen",
+      "kind": "simulacro",
+      "transcript": "There are 17 birds in the park.",
+      "question": "How many birds are in the park? (mock 16)",
+      "options": [
+        {
+          "id": "a",
+          "text": "27 birds"
+        },
+        {
+          "id": "b",
+          "text": "17 birds"
+        },
+        {
+          "id": "c",
+          "text": "47 birds"
+        },
+        {
+          "id": "d",
+          "text": "67 birds"
+        }
+      ],
+      "answer": "b"
+    },
+    {
+      "id": "juguete-a1-sim-listen-17",
+      "version": 1,
+      "level": "A1",
+      "skill": "listen",
+      "kind": "simulacro",
+      "transcript": "There are 18 birds in the park.",
+      "question": "How many birds are in the park? (mock 17)",
+      "options": [
+        {
+          "id": "a",
+          "text": "28 birds"
+        },
+        {
+          "id": "b",
+          "text": "48 birds"
+        },
+        {
+          "id": "c",
+          "text": "18 birds"
+        },
+        {
+          "id": "d",
+          "text": "68 birds"
+        }
+      ],
+      "answer": "c"
+    },
+    {
+      "id": "juguete-a1-sim-listen-18",
+      "version": 1,
+      "level": "A1",
+      "skill": "listen",
+      "kind": "simulacro",
+      "transcript": "There are 19 birds in the park.",
+      "question": "How many birds are in the park? (mock 18)",
+      "options": [
+        {
+          "id": "a",
+          "text": "29 birds"
+        },
+        {
+          "id": "b",
+          "text": "49 birds"
+        },
+        {
+          "id": "c",
+          "text": "69 birds"
+        },
+        {
+          "id": "d",
+          "text": "19 birds"
+        }
+      ],
+      "answer": "d"
+    },
+    {
+      "id": "juguete-a1-sim-listen-19",
+      "version": 1,
+      "level": "A1",
+      "skill": "listen",
+      "kind": "simulacro",
+      "transcript": "There are 20 birds in the park.",
+      "question": "How many birds are in the park? (mock 19)",
+      "options": [
+        {
+          "id": "a",
+          "text": "20 birds"
+        },
+        {
+          "id": "b",
+          "text": "30 birds"
+        },
+        {
+          "id": "c",
+          "text": "50 birds"
+        },
+        {
+          "id": "d",
+          "text": "70 birds"
+        }
+      ],
+      "answer": "a"
+    },
+    {
+      "id": "juguete-a1-sim-listen-20",
+      "version": 1,
+      "level": "A1",
+      "skill": "listen",
+      "kind": "simulacro",
+      "transcript": "There are 21 birds in the park.",
+      "question": "How many birds are in the park? (mock 20)",
+      "options": [
+        {
+          "id": "a",
+          "text": "31 birds"
+        },
+        {
+          "id": "b",
+          "text": "21 birds"
+        },
+        {
+          "id": "c",
+          "text": "51 birds"
+        },
+        {
+          "id": "d",
+          "text": "71 birds"
+        }
+      ],
+      "answer": "b"
+    },
+    {
+      "id": "juguete-a1-sim-listen-21",
+      "version": 1,
+      "level": "A1",
+      "skill": "listen",
+      "kind": "simulacro",
+      "transcript": "There are 22 birds in the park.",
+      "question": "How many birds are in the park? (mock 21)",
+      "options": [
+        {
+          "id": "a",
+          "text": "32 birds"
+        },
+        {
+          "id": "b",
+          "text": "52 birds"
+        },
+        {
+          "id": "c",
+          "text": "22 birds"
+        },
+        {
+          "id": "d",
+          "text": "72 birds"
+        }
+      ],
+      "answer": "c"
+    },
+    {
+      "id": "juguete-a1-sim-listen-22",
+      "version": 1,
+      "level": "A1",
+      "skill": "listen",
+      "kind": "simulacro",
+      "transcript": "There are 23 birds in the park.",
+      "question": "How many birds are in the park? (mock 22)",
+      "options": [
+        {
+          "id": "a",
+          "text": "33 birds"
+        },
+        {
+          "id": "b",
+          "text": "53 birds"
+        },
+        {
+          "id": "c",
+          "text": "73 birds"
+        },
+        {
+          "id": "d",
+          "text": "23 birds"
+        }
+      ],
+      "answer": "d"
+    },
+    {
+      "id": "juguete-a1-sim-listen-23",
+      "version": 1,
+      "level": "A1",
+      "skill": "listen",
+      "kind": "simulacro",
+      "transcript": "There are 24 birds in the park.",
+      "question": "How many birds are in the park? (mock 23)",
+      "options": [
+        {
+          "id": "a",
+          "text": "24 birds"
+        },
+        {
+          "id": "b",
+          "text": "34 birds"
+        },
+        {
+          "id": "c",
+          "text": "54 birds"
+        },
+        {
+          "id": "d",
+          "text": "74 birds"
+        }
+      ],
+      "answer": "a"
+    },
+    {
+      "id": "juguete-a1-sim-listen-24",
+      "version": 1,
+      "level": "A1",
+      "skill": "listen",
+      "kind": "simulacro",
+      "transcript": "There are 25 birds in the park.",
+      "question": "How many birds are in the park? (mock 24)",
+      "options": [
+        {
+          "id": "a",
+          "text": "35 birds"
+        },
+        {
+          "id": "b",
+          "text": "25 birds"
+        },
+        {
+          "id": "c",
+          "text": "55 birds"
+        },
+        {
+          "id": "d",
+          "text": "75 birds"
+        }
+      ],
+      "answer": "b"
+    },
+    {
+      "id": "juguete-a1-sim-write-01",
+      "version": 1,
+      "level": "A1",
+      "skill": "write",
+      "kind": "simulacro",
+      "question": "Write about your best friend (mock 1)."
+    },
+    {
+      "id": "juguete-a1-sim-write-02",
+      "version": 1,
+      "level": "A1",
+      "skill": "write",
+      "kind": "simulacro",
+      "question": "Write about your best friend (mock 2)."
+    },
+    {
+      "id": "juguete-a1-sim-write-03",
+      "version": 1,
+      "level": "A1",
+      "skill": "write",
+      "kind": "simulacro",
+      "question": "Write about your best friend (mock 3)."
+    },
+    {
+      "id": "juguete-a1-sim-write-04",
+      "version": 1,
+      "level": "A1",
+      "skill": "write",
+      "kind": "simulacro",
+      "question": "Write about your best friend (mock 4)."
+    },
+    {
+      "id": "juguete-a1-sim-write-05",
+      "version": 1,
+      "level": "A1",
+      "skill": "write",
+      "kind": "simulacro",
+      "question": "Write about your best friend (mock 5)."
+    },
+    {
+      "id": "juguete-a1-sim-write-06",
+      "version": 1,
+      "level": "A1",
+      "skill": "write",
+      "kind": "simulacro",
+      "question": "Write about your best friend (mock 6)."
+    },
+    {
+      "id": "juguete-a1-sim-speak-01",
+      "version": 1,
+      "level": "A1",
+      "skill": "speak",
+      "kind": "simulacro",
+      "question": "Talk about your best friend (mock 1)."
+    },
+    {
+      "id": "juguete-a1-sim-speak-02",
+      "version": 1,
+      "level": "A1",
+      "skill": "speak",
+      "kind": "simulacro",
+      "question": "Talk about your best friend (mock 2)."
+    },
+    {
+      "id": "juguete-a1-sim-speak-03",
+      "version": 1,
+      "level": "A1",
+      "skill": "speak",
+      "kind": "simulacro",
+      "question": "Talk about your best friend (mock 3)."
+    },
+    {
+      "id": "juguete-a1-sim-speak-04",
+      "version": 1,
+      "level": "A1",
+      "skill": "speak",
+      "kind": "simulacro",
+      "question": "Talk about your best friend (mock 4)."
+    },
+    {
+      "id": "juguete-a1-sim-speak-05",
+      "version": 1,
+      "level": "A1",
+      "skill": "speak",
+      "kind": "simulacro",
+      "question": "Talk about your best friend (mock 5)."
+    },
+    {
+      "id": "juguete-a1-sim-speak-06",
+      "version": 1,
+      "level": "A1",
+      "skill": "speak",
+      "kind": "simulacro",
+      "question": "Talk about your best friend (mock 6)."
     }
   ]
 }

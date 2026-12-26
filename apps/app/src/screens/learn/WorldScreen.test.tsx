@@ -340,3 +340,26 @@ describe('repaso libre tras C2', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/mundo/A1'));
   });
 });
+
+describe('«Preparación» (examen de nivel, historia 8)', () => {
+  it('en TU NIVEL siempre está, también sin conexión y sin servidor de examen', async () => {
+    const { router, services } = await abrir('/mundo/A1', {
+      publicados: 'sin-red',
+      guardado: { version: 1, content: A1 },
+    });
+    act(() => services.connectivity.setState({ online: false }));
+    await userEvent.click(await screen.findByRole('link', { name: /Preparación/ }));
+    expect(router.state.location.pathname).toBe('/mundo/A1/preparacion');
+    expect(await screen.findByTestId('skill-bars')).toBeInTheDocument();
+  });
+
+  it('en un nivel ya aprobado no está, y su preparación vuelve al mapa', async () => {
+    const opciones = { eventos: [aprobado('A1')], guardado: { version: 1, content: A1 } };
+    const mundo = await abrir('/mundo/A1', opciones);
+    await screen.findByTestId('world-screen-A1');
+    expect(screen.queryByRole('link', { name: /Preparación/ })).toBeNull();
+    mundo.unmount();
+    const { router } = await abrir('/mundo/A1/preparacion', opciones);
+    await waitFor(() => expect(router.state.location.pathname).toBe('/aprender'));
+  });
+});

@@ -151,7 +151,7 @@ describe.skipIf(!url || !anonKey || !serviceKey)(
         banco,
         sintetizar: sintetizarJuguete(),
       });
-      expect(carga.nuevas + carga.sin_cambios).toBe(60);
+      expect(carga.nuevas + carga.sin_cambios).toBe(120);
 
       for (const habilidad of ['write', 'speak']) {
         const corrida = crypto.randomUUID();
@@ -198,6 +198,27 @@ describe.skipIf(!url || !anonKey || !serviceKey)(
       return banco;
     }
 
+    /** Un simulacro aprobado de A1, como el guion `simulacro-aprobado-de-prueba`: sin él el examen no empieza. */
+    async function aprobarSimulacro(persona: string) {
+      const r = await api('/rest/v1/rpc/insert_server_event', {
+        method: 'POST',
+        servicio: true,
+        body: JSON.stringify({
+          p_user_id: persona,
+          p_type: 'server.mock_passed@1',
+          p_payload: { attempt_id: crypto.randomUUID(), level: 'A1' },
+        }),
+      });
+      expect(r.ok).toBe(true);
+    }
+
+    /** Los tipos de los eventos de una persona, como los baja la app. */
+    async function tiposDeEventos(token: string): Promise<string[]> {
+      const r = await api('/rest/v1/progress_events?select=type', { token });
+      expect(r.ok).toBe(true);
+      return (r.data as { type: string }[]).map((f) => f.type).sort();
+    }
+
     /** Sube como la app: `PUT` con el cuerpo crudo a la URL firmada, sin sesión ni clave. */
     const subirVoz = (ruta: string, cuerpo: string, tipo = 'audio/webm') =>
       fetch(`${url}${ruta}`, { method: 'PUT', headers: { 'content-type': tipo }, body: cuerpo });
@@ -214,16 +235,23 @@ describe.skipIf(!url || !anonKey || !serviceKey)(
     }
 
     /** Termina las secciones que falten hasta `destino`, la empieza como la app y devuelve sus preguntas. */
-    async function pasarA(token: string, id: string, destino: string): Promise<Pregunta[]> {
+    async function pasarA(
+      token: string,
+      id: string,
+      destino: string,
+      modo?: string,
+    ): Promise<Pregunta[]> {
+      const enModo = modo ? { modo } : {};
       type Intento = {
         questions: Pregunta[];
         section: { skill: string; open: boolean; next: { skill: string } | null };
       };
-      let intento = (await examen(token, { op: 'estado' })).body.attempt as Intento;
+      let intento = (await examen(token, { op: 'estado', ...enModo })).body.attempt as Intento;
       while (intento.section.skill !== destino) {
         const { skill, next } = intento.section;
         const cerrada = await examen(token, {
           op: 'seccion',
+          ...enModo,
           attempt_id: id,
           habilidad: skill,
           paso: 'cerrar',
@@ -232,6 +260,7 @@ describe.skipIf(!url || !anonKey || !serviceKey)(
         expect(cerrada.body.attempt).toMatchObject({ questions: [], section: { open: false } });
         const abierta = await examen(token, {
           op: 'seccion',
+          ...enModo,
           attempt_id: id,
           habilidad: next!.skill,
           paso: 'empezar',
@@ -260,6 +289,7 @@ describe.skipIf(!url || !anonKey || !serviceKey)(
       const banco = await cargarYCalibrar();
 
       const ana = await cuenta({ interruptor: true });
+      await aprobarSimulacro(ana.id);
       const respuestas: unknown[] = [];
       const llamar = async (body: Record<string, unknown>) => {
         const r = await examen(ana.token, body);
@@ -459,6 +489,7 @@ describe.skipIf(!url || !anonKey || !serviceKey)(
       expect(filas.map((f) => f.type).sort()).toEqual([
         'server.exam_attempt@1',
         'server.level_passed@1',
+        'server.mock_passed@1',
       ]);
       const eventos = filas.map((f) =>
         ProgressEventSchema.parse({
@@ -489,9 +520,117 @@ describe.skipIf(!url || !anonKey || !serviceKey)(
       );
     });
 
+    it('simulacro: sin él el examen se niega; aprobado, abre el examen y no da nivel', async () => {
+      const banco = await cargarYCalibrar();
+      const eva = await cuenta({ interruptor: true });
+      const cerrado = { status: 422, body: { error: 'not_eligible', detalle: 'sin_simulacro' } };
+      expect(await examen(eva.token, { op: 'empezar' })).toEqual(cerrado);
+
+      const modo = 'simulacro';
+      const empezado = await examen(eva.token, { op: 'empezar', modo });
+      expect(empezado.status).toBe(200);
+      expect(empezado.body.mocks).toEqual({ used: 1, limit: 2, passed: false });
+      const intento = empezado.body.attempt as { id: string; questions: Pregunta[] };
+      // Con el simulacro abierto, el examen sigue pidiendo aprobarlo y no lo muestra como suyo.
+      expect(await examen(eva.token, { op: 'empezar' })).toEqual(cerrado);
+      expect((await examen(eva.token, { op: 'estado' })).body.attempt).toBeNull();
+
+      const vistas: string[] = [];
+      const acertar = async (preguntas: Pregunta[]) => {
+        for (const q of preguntas) {
+          vistas.push(q.question);
+          const item = banco.items.find((i) => i.question === q.question)!;
+          const r = await examen(eva.token, {
+            op: 'responder',
+            attempt_id: intento.id,
+            slot: q.slot,
+            opcion: q.options.indexOf(item.options!.find((o) => o.id === item.answer)!.text),
+          });
+          expect(r.status).toBe(200);
+        }
+      };
+      await acertar(intento.questions);
+      await acertar(await pasarA(eva.token, intento.id, 'listen', modo));
+      for (const q of await pasarA(eva.token, intento.id, 'write', modo)) {
+        vistas.push(q.question);
+        const texto = 'My best friend is Ana. She is funny.';
+        await examen(eva.token, { op: 'responder', attempt_id: intento.id, slot: q.slot, texto });
+      }
+      for (const q of await pasarA(eva.token, intento.id, 'speak', modo)) {
+        vistas.push(q.question);
+        const r = await examen(eva.token, { op: 'url_voz', attempt_id: intento.id, slot: q.slot });
+        expect((await subirVoz(r.body.url as string, 'hola')).ok).toBe(true);
+      }
+      expect(vistas).toHaveLength(20);
+      const kind = (question: string) =>
+        (banco.items.find((i) => i.question === question) as { kind?: string }).kind;
+      expect(new Set(vistas.map(kind))).toEqual(new Set(['simulacro']));
+
+      const enviado = await examen(eva.token, { op: 'enviar', attempt_id: intento.id, modo });
+      expect(enviado.status).toBe(200);
+      expect(enviado.body).toMatchObject({
+        level: 'A1',
+        mocks: { used: 1, limit: 2, passed: true },
+        result: { attempt_id: intento.id, passed: true, scores: { total: 90 } },
+      });
+      expect(await tomas(eva.id, intento.id)).toEqual([]);
+      expect(await tiposDeEventos(eva.token)).toEqual([
+        'server.exam_attempt@1',
+        'server.mock_passed@1',
+      ]);
+      // El mismo día: el examen empieza.
+      const abierto = await examen(eva.token, { op: 'empezar' });
+      expect(abierto.status).toBe(200);
+      const { questions } = abierto.body.attempt as { questions: Pregunta[] };
+      expect(new Set(questions.map((q) => kind(q.question)))).toEqual(new Set(['examen']));
+    });
+
+    it('dos simulacros a la vez con reserva para uno: el otro da quota y no cuenta', async () => {
+      await cargarYCalibrar();
+      const personas = await Promise.all([
+        cuenta({ interruptor: true }),
+        cuenta({ interruptor: true }),
+      ]);
+      const leer = async <T>(ruta: string) => (await api(ruta, { servicio: true })).data as T[];
+      const [ajustes] = await leer<{ ai_reserve: number; ai_hold_neurons: number }>(
+        '/rest/v1/exam_settings?select=ai_reserve,ai_hold_neurons',
+      );
+      const hoy = new Date().toISOString().slice(0, 10);
+      const usos = await leer<{ held: number; used: number; settled_at: string | null }>(
+        `/rest/v1/ai_usage?select=held,used,settled_at&day_utc=eq.${hoy}&use=in.(examen,calibrar)`,
+      );
+      const gastado = usos.reduce(
+        (n, u) => n + (u.settled_at === null ? Math.max(u.held, u.used) : u.used),
+        0,
+      );
+      const reservar = async (ai_reserve: number) => {
+        const r = await api('/rest/v1/exam_settings?singleton=is.true', {
+          method: 'PATCH',
+          servicio: true,
+          body: JSON.stringify({ ai_reserve }),
+        });
+        expect(r.ok).toBe(true);
+      };
+      // Justo lo que pide un simulacro: lo suyo y lo que debe quedar para un examen.
+      await reservar(gastado + 2 * ajustes!.ai_hold_neurons);
+      try {
+        const r = await Promise.all(
+          personas.map((p) => examen(p.token, { op: 'empezar', modo: 'simulacro' })),
+        );
+        expect(r.map((x) => x.status).sort()).toEqual([200, 429]);
+        const negado = r.findIndex((x) => x.status === 429);
+        expect(r[negado]!.body).toEqual({ error: 'quota' });
+        const estado = await examen(personas[negado]!.token, { op: 'estado', modo: 'simulacro' });
+        expect(estado.body).toMatchObject({ can_start: true, mocks: { used: 0 } });
+      } finally {
+        await reservar(ajustes!.ai_reserve);
+      }
+    });
+
     it('con la IA fallando, el intento queda pendiente_ia y no deja empezar otro', async () => {
       await cargarYCalibrar();
       const bea = await cuenta({ interruptor: true });
+      await aprobarSimulacro(bea.id);
       const intento = (await examen(bea.token, { op: 'empezar' })).body.attempt as {
         id: string;
         questions: Pregunta[];
@@ -519,6 +658,7 @@ describe.skipIf(!url || !anonKey || !serviceKey)(
     it('habla: silencio vale 0; una falla de Whisper deja pendiente y conserva el audio', async () => {
       await cargarYCalibrar();
       const cata = await cuenta({ interruptor: true });
+      await aprobarSimulacro(cata.id);
       const intento = (await examen(cata.token, { op: 'empezar' })).body.attempt as {
         id: string;
         questions: Pregunta[];
@@ -540,6 +680,7 @@ describe.skipIf(!url || !anonKey || !serviceKey)(
     it('limpiar corre sin sesión y borra la voz de una cuenta borrada', async () => {
       await cargarYCalibrar();
       const dora = await cuenta({ interruptor: true });
+      await aprobarSimulacro(dora.id);
       const intento = (await examen(dora.token, { op: 'empezar' })).body.attempt as {
         id: string;
         questions: Pregunta[];

@@ -30,11 +30,19 @@ function ariaLabel(skill: ExerciseSkill, bar: SkillBar): string {
  * Las cuatro barras por habilidad de un nivel (lectura, escucha, escritura, habla) con la marca de
  * `SKILL_PASS_PERCENT`: verde por encima, rojo por debajo, gris sin nada que medir. Tocar una abre
  * qué reforzar de esa habilidad y «Practicar» arma una práctica con esos ejercicios (para todos los
- * planes). En habla, sin micrófono, se dice el motivo y no hay botón.
+ * planes). En habla, sin micrófono, se dice el motivo y no hay botón. `exitTo`: a dónde vuelve esa práctica al salir.
  */
-export function SkillBars({ level, units }: { level: Level; units: Unit[] }) {
+export function SkillBars({
+  level,
+  units,
+  exitTo,
+}: {
+  level: Level;
+  units: Unit[];
+  exitTo?: string;
+}) {
   const progress = useProgress((s) => s.progress);
-  const skillPractice = useSkillPractice(units);
+  const skillPractice = useSkillPractice(units, exitTo);
   const [open, setOpen] = useState<ExerciseSkill | null>(null);
   const report = useMemo(() => skillReport(units, progress), [units, progress]);
 

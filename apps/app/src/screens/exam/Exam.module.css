@@ -36,6 +36,16 @@
   font-weight: 700;
 }
 
+.prepLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 12px;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 800;
+}
+
 .rules {
   margin: 0 0 16px;
   padding-left: 20px;

@@ -1,21 +1,30 @@
 import { LEVELS, type Level } from '@linguapop/content';
-import { ExamError, type ExamQuestion, type ExamSection, type ExamStatus } from '@linguapop/domain';
+import {
+  ExamError,
+  currentLevel,
+  type ExamMode,
+  type ExamQuestion,
+  type ExamSection,
+  type ExamStatus,
+} from '@linguapop/domain';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router';
 import type { MicProblem } from '../../composition/adapters/mic-recorder';
-import { useCurriculumFlag, useOnline, useServices } from '../../composition/context';
+import { useCurriculumFlag, useOnline, useProgress, useServices } from '../../composition/context';
 import { t } from '../../i18n';
 import { Modal } from '../../ui/Modal';
 import styles from './Exam.module.css';
-import { isTaskSkill, skillName } from './ExamGate';
 import { ExamResult } from './ExamResult';
 import { clock } from './formato';
+import { isTaskSkill, prepPath, skillName, tm } from './modo';
 import { useExamVoice, type SlotVoice } from './useExamVoice';
 
 type ScreenState =
   | { kind: 'loading' }
   | { kind: 'error' }
   | { kind: 'leave' }
+  /** Función del servidor anterior a los simulacros: se sale a la preparación. */
+  | { kind: 'not-ready' }
   /** `celebrate`: se llega recién enviado (la fiesta del aprobado suena una sola vez y no al volver a abrir). */
   | { kind: 'ready'; status: ExamStatus; celebrate?: boolean };
 
@@ -86,12 +95,16 @@ function within<T>(ms: number, work: Promise<T>): Promise<T | null> {
  * resultado de hoy, «¡APROBASTE!» o «Esta vez no» (`ExamResult`). Un resultado nunca tapa un intento en curso. Al volver
  * al frente o recuperar la red se relee `estado` sin quitar las preguntas. Salir del resultado pide una sincronización
  * para traer el nivel aprobado.
+ *
+ * El simulacro (`/mundo/:level/simulacro`, `mode`) es la misma pantalla con sus textos y su resultado: de él se sale
+ * siempre a la preparación de TU NIVEL, aunque el intento sea de otro.
  */
-export function ExamScreen() {
+export function ExamScreen({ mode = 'examen' }: { mode?: ExamMode }) {
   const param = useParams().level;
   const enabled = useCurriculumFlag();
   const { composition } = useServices();
   const online = useOnline();
+  const mine = useProgress((s) => currentLevel(s.progress));
   const [state, setState] = useState<ScreenState>({ kind: 'loading' });
   // Cada cambio de pantalla sube la cuenta: una lectura que empezó antes ya no la pisa.
   const epoch = useRef(0);
@@ -105,26 +118,28 @@ export function ExamScreen() {
     const mine = epoch.current;
     let next: ScreenState;
     try {
-      let status = await composition.exam.status();
+      let status = await composition.exam.status(mode);
       const { attempt } = status;
       // La última sección ya se cerró y el envío no llegó: se envía ahora.
       if (attempt?.status === 'abierto' && attempt.section?.open === false && !attempt.section.next)
-        status = await composition.exam.submit(attempt.id).catch(() => status);
+        status = await composition.exam.submit(attempt.id, mode).catch(() => status);
       next = { kind: 'ready', status };
     } catch (e) {
       const reason = e instanceof ExamError ? e.reason : 'unavailable';
       next =
-        reason === 'flag-off' || reason === 'signed-out' ? { kind: 'leave' } : { kind: 'error' };
+        reason === 'flag-off' || reason === 'signed-out'
+          ? { kind: 'leave' }
+          : { kind: mode === 'simulacro' && reason === 'invalid' ? 'not-ready' : 'error' };
     }
     if (mine === epoch.current) commit(next);
-  }, [composition, commit]);
+  }, [composition, commit, mode]);
 
   /** Relee `estado` sin quitar la pantalla; si no se puede, se queda como está. */
   const refresh = useCallback(async () => {
     const mine = epoch.current;
     let status: ExamStatus;
     try {
-      status = await composition.exam.status();
+      status = await composition.exam.status(mode);
     } catch (e) {
       const reason = e instanceof ExamError ? e.reason : 'unavailable';
       if (mine === epoch.current && (reason === 'flag-off' || reason === 'signed-out'))
@@ -136,7 +151,7 @@ export function ExamScreen() {
     setState((now) =>
       now.kind === 'ready' ? { kind: 'ready', status: reread(now.status, status) } : now,
     );
-  }, [composition, commit]);
+  }, [composition, commit, mode]);
 
   // Con las preguntas en pantalla, perder la conexión no las quita ni las recarga al volver: se perdería el texto o
   // la grabación que aún no subió. Solo se ajusta el tiempo.
@@ -160,12 +175,12 @@ export function ExamScreen() {
 
   if (!isLevel(param) || !enabled || state.kind === 'leave')
     return <Navigate to="/aprender" replace />;
-  const level = param;
-  const world = `/mundo/${level}`;
+  const exitTo = mode === 'simulacro' ? prepPath(mine) : `/mundo/${param}`;
+  if (state.kind === 'not-ready') return <Navigate to={exitTo} replace />;
 
   if (!online && !quizOpen) {
     return (
-      <Shell exitTo={world}>
+      <Shell mode={mode} exitTo={exitTo}>
         <p className={styles.notice} role="status">
           {t('exam.offline')}
         </p>
@@ -174,7 +189,7 @@ export function ExamScreen() {
   }
   if (state.kind === 'loading') {
     return (
-      <Shell exitTo={world}>
+      <Shell mode={mode} exitTo={exitTo}>
         <p className={styles.notice} role="status">
           {t('exam.loading')}
         </p>
@@ -182,9 +197,9 @@ export function ExamScreen() {
     );
   }
   const failed = (
-    <Shell exitTo={world}>
+    <Shell mode={mode} exitTo={exitTo}>
       <p className={styles.notice} role="status">
-        {t('exam.gate.error')}
+        {tm(mode, 'exam.gate.error')}
       </p>
       <button type="button" className={styles.ghost} onClick={() => void load()}>
         {t('exam.retry')}
@@ -204,7 +219,8 @@ export function ExamScreen() {
           key={`${attempt.id}:${section.skill}`}
           status={status}
           section={section}
-          exitTo={world}
+          mode={mode}
+          exitTo={exitTo}
           online={online}
           onFinished={(next) =>
             commit({
@@ -223,7 +239,8 @@ export function ExamScreen() {
           key={`${attempt.id}:${section.next.skill}`}
           status={status}
           next={section.next}
-          exitTo={world}
+          mode={mode}
+          exitTo={exitTo}
           onStarted={(next) => commit({ kind: 'ready', status: next })}
           onStale={() => void refresh()}
         />
@@ -232,20 +249,27 @@ export function ExamScreen() {
     // Función anterior a las secciones: sin saber qué sección toca no se ofrece seguir ni enviar.
     if (!section || section.open) return failed;
   }
-  if (attempt) return <Grading onRetry={() => void load()} />;
+  if (attempt) return <Grading mode={mode} exitTo={exitTo} onRetry={() => void load()} />;
   if (status.result) {
     return (
-      <ExamResult status={{ ...status, result: status.result }} celebrate={!!state.celebrate} />
+      <ExamResult
+        mode={mode}
+        exitTo={exitTo}
+        status={{ ...status, result: status.result }}
+        celebrate={!!state.celebrate}
+      />
     );
   }
-  return <Navigate to={world} replace />;
+  return <Navigate to={exitTo} replace />;
 }
 
 function Shell({
+  mode,
   exitTo,
   beforeExit,
   children,
 }: {
+  mode: ExamMode;
   exitTo: string;
   /** Se espera antes de salir (el examen guarda el texto de la tarea en pantalla). */
   beforeExit?: () => Promise<void>;
@@ -262,7 +286,7 @@ function Shell({
         <button
           type="button"
           className={styles.close}
-          aria-label={t('exam.exit')}
+          aria-label={tm(mode, 'exam.exit')}
           onClick={() => void exit()}
         >
           ✕
@@ -310,6 +334,7 @@ const MAX_TEXT = 1000;
 
 /** Las preguntas de la sección abierta, con el tiempo que queda. Se monta de nuevo en cada sección. */
 function Quiz({
+  mode,
   status,
   section,
   exitTo,
@@ -317,6 +342,7 @@ function Quiz({
   onFinished,
   onStale,
 }: {
+  mode: ExamMode;
   status: ExamStatus;
   section: ExamSection;
   exitTo: string;
@@ -546,8 +572,8 @@ function Quiz({
   /** Termina la sección en el servidor; en la última, envía el intento. */
   const close = () =>
     lastSection
-      ? composition.exam.submit(attempt.id)
-      : composition.exam.closeSection(attempt.id, section.skill);
+      ? composition.exam.submit(attempt.id, mode)
+      : composition.exam.closeSection(attempt.id, section.skill, mode);
 
   /**
    * «Terminar sección» o «Enviar». `sure`: ya aceptó dejar preguntas sin responder; `anyway`: ya aceptó enviar aunque una
@@ -621,7 +647,7 @@ function Quiz({
     const next = await within(
       closeWaitMs,
       close()
-        .catch(() => composition.exam.status())
+        .catch(() => composition.exam.status(mode))
         .catch(() => null),
     );
     if (!mounted.current && !(lastSection && next)) return;
@@ -650,6 +676,7 @@ function Quiz({
 
   return (
     <Shell
+      mode={mode}
       exitTo={exitTo}
       beforeExit={() => {
         leaving.current = true;
@@ -773,7 +800,7 @@ function Quiz({
       )}
       {submitError && (
         <p className={styles.error} role="alert">
-          {t(lastSection ? 'exam.submitError' : 'exam.section.finishError')}
+          {tm(mode, lastSection ? 'exam.submitError' : 'exam.section.finishError')}
         </p>
       )}
       <div className={styles.nav}>
@@ -842,7 +869,7 @@ function Quiz({
             ))}
           </ul>
           <button type="button" className={styles.primary} onClick={() => setLost([])}>
-            {t('exam.lost.back')}
+            {tm(mode, 'exam.lost.back')}
           </button>
           <button
             type="button"
@@ -932,12 +959,14 @@ function SpeakTask({
  * Antes de la de habla se comprueba el micrófono; sin él se avisa y se puede seguir.
  */
 function SectionBreak({
+  mode,
   status,
   next,
   exitTo,
   onStarted,
   onStale,
 }: {
+  mode: ExamMode;
   status: ExamStatus;
   next: NonNullable<ExamSection['next']>;
   exitTo: string;
@@ -974,7 +1003,7 @@ function SectionBreak({
           return;
         }
       }
-      const opened = await composition.exam.startSection(status.attempt!.id, next.skill);
+      const opened = await composition.exam.startSection(status.attempt!.id, next.skill, mode);
       if (mounted.current) onStarted(opened);
     } catch (e) {
       if (!mounted.current) return;
@@ -985,7 +1014,7 @@ function SectionBreak({
   };
 
   return (
-    <Shell exitTo={exitTo}>
+    <Shell mode={mode} exitTo={exitTo}>
       <div className={styles.break} data-testid="exam-break">
         <h1 className={styles.question}>
           {t(isTaskSkill(next.skill) ? 'exam.section.next.task' : 'exam.section.next', {
@@ -1031,13 +1060,21 @@ function SectionBreak({
 }
 
 /** El intento se cerró y aún no tiene nota (calificándose, o pendiente de la IA, AD-45): se relee al reintentar. */
-function Grading({ onRetry }: { onRetry: () => void }) {
+function Grading({
+  mode,
+  exitTo,
+  onRetry,
+}: {
+  mode: ExamMode;
+  exitTo: string;
+  onRetry: () => void;
+}) {
   const navigate = useNavigate();
   return (
     <div className={styles.screen} data-testid="exam-pending">
       <div className={`${styles.body} ${styles.center}`}>
         <p className={styles.notice} role="status">
-          {t('exam.grading')}
+          {tm(mode, 'exam.grading')}
         </p>
         <button type="button" className={styles.primary} onClick={onRetry}>
           {t('exam.retry')}
@@ -1045,9 +1082,9 @@ function Grading({ onRetry }: { onRetry: () => void }) {
         <button
           type="button"
           className={styles.ghost}
-          onClick={() => navigate('/aprender', { replace: true })}
+          onClick={() => navigate(mode === 'simulacro' ? exitTo : '/aprender', { replace: true })}
         >
-          {t('exam.toMap')}
+          {t(mode === 'simulacro' ? 'mock.toPrep' : 'exam.toMap')}
         </button>
       </div>
     </div>

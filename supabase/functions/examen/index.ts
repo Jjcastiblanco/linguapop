@@ -1,5 +1,5 @@
-// Función `examen` (épica examen de nivel, historias 2, 3, 5, 6 y 7; AD-38, AD-43, AD-44): estado, empezar, responder,
-// escuchar, url_voz, seccion y enviar el examen de nivel, y calibrar (solo publicadores). Exige una persona con sesión (la clave
+// Función `examen` (épica examen de nivel, historias 2, 3 y 5 a 8; AD-38, AD-43, AD-44): estado, empezar, responder,
+// escuchar, url_voz, seccion y enviar el examen de nivel o su simulacro, y calibrar (solo publicadores). Exige una persona con sesión (la clave
 // anónima sola recibe 401), salvo `limpiar`, que llama la base cada hora y solo borra voz vencida. Usa las funciones SQL
 // `exam_*` con `service_role`. El habla se transcribe con Whisper y, como la escritura, se califica con `EXAM_MODEL` por
 // el módulo común de IA. Nunca escribe preguntas, respuestas, textos, transcripciones ni claves en los registros.
@@ -68,10 +68,10 @@ async function rpcBool(name: string, args: Record<string, unknown>): Promise<boo
 
 const db: ExamDb = {
   flagEnabled: (userId) => rpcBool('feature_enabled_for', { p_key: FLAG_KEY, p_user_id: userId }),
-  status: (userId, grader) =>
-    rpc('exam_status', { p_user: userId, p_mode: 'examen', p_grader: grader }),
-  start: (userId, grader) =>
-    rpc('exam_start', { p_user: userId, p_mode: 'examen', p_grader: grader }),
+  status: (userId, mode, grader) =>
+    rpc('exam_status', { p_user: userId, p_mode: mode, p_grader: grader }),
+  start: (userId, mode, grader) =>
+    rpc('exam_start', { p_user: userId, p_mode: mode, p_grader: grader }),
   answer: (userId, attemptId, slot, choice) =>
     rpc('exam_answer', { p_user: userId, p_attempt: attemptId, p_slot: slot, p_choice: choice }),
   answerText: (userId, attemptId, slot, text) =>

@@ -4,6 +4,7 @@ import {
   type ExamAttemptStatus,
   type ExamFailure,
   type ExamListen,
+  type ExamMode,
   type ExamQuestion,
   type ExamRemote,
   type ExamScores,
@@ -78,6 +79,9 @@ export async function failureFrom(error: InvokeError): Promise<ExamError> {
     case 400:
       reason = 'invalid';
       break;
+    case 429:
+      reason = body.error === 'quota' ? 'quota' : 'unavailable';
+      break;
     default:
       reason = 'unavailable';
   }
@@ -85,6 +89,8 @@ export async function failureFrom(error: InvokeError): Promise<ExamError> {
 }
 
 type Raw = Record<string, unknown>;
+/** El modo solo se manda en el simulacro: el examen pide igual que siempre, también a una función anterior. */
+const inMode = (mode: ExamMode | undefined) => (mode === 'simulacro' ? { modo: mode } : {});
 const SKILLS: readonly ExamSkill[] = ['read', 'write', 'listen', 'speak'];
 const STATUSES: readonly ExamAttemptStatus[] = [
   'abierto',
@@ -183,6 +189,9 @@ export function parseStatus(data: unknown): ExamStatus {
   const a = obj(d.attempt);
   const r = obj(d.result);
   const n = obj(d.annulled);
+  const m = obj(d.mocks);
+  const used = int(m?.used);
+  const limit = int(m?.limit);
   const blocked = d.blocked;
   const attempt =
     a &&
@@ -223,6 +232,7 @@ export function parseStatus(data: unknown): ExamStatus {
       n && typeof n.attempt_id === 'string' && isLevel(n.level)
         ? { attemptId: n.attempt_id, level: n.level }
         : null,
+    mocks: m && used !== null && limit !== null ? { used, limit, passed: m.passed === true } : null,
     sections: (Array.isArray(d.sections) ? d.sections : []).flatMap((raw) => {
       const s = obj(raw);
       const count = int(s?.count);
@@ -287,8 +297,8 @@ export function createSupabaseExam(
 
   return {
     available: () => true,
-    status: async () => parseStatus(await call({ op: 'estado' })),
-    start: async () => parseStatus(await call({ op: 'empezar' })),
+    status: async (mode) => parseStatus(await call({ op: 'estado', ...inMode(mode) })),
+    start: async (mode) => parseStatus(await call({ op: 'empezar', ...inMode(mode) })),
     async answer(attemptId, slot, choice) {
       await call({ op: 'responder', attempt_id: attemptId, slot, opcion: choice });
     },
@@ -329,14 +339,27 @@ export function createSupabaseExam(
       await put(path, clip);
       return { takes: takes + 1 };
     },
-    closeSection: async (attemptId, skill) =>
+    closeSection: async (attemptId, skill, mode) =>
       parseStatus(
-        await call({ op: 'seccion', attempt_id: attemptId, habilidad: skill, paso: 'cerrar' }),
+        await call({
+          op: 'seccion',
+          attempt_id: attemptId,
+          habilidad: skill,
+          paso: 'cerrar',
+          ...inMode(mode),
+        }),
       ),
-    startSection: async (attemptId, skill) =>
+    startSection: async (attemptId, skill, mode) =>
       parseStatus(
-        await call({ op: 'seccion', attempt_id: attemptId, habilidad: skill, paso: 'empezar' }),
+        await call({
+          op: 'seccion',
+          attempt_id: attemptId,
+          habilidad: skill,
+          paso: 'empezar',
+          ...inMode(mode),
+        }),
       ),
-    submit: async (attemptId) => parseStatus(await call({ op: 'enviar', attempt_id: attemptId })),
+    submit: async (attemptId, mode) =>
+      parseStatus(await call({ op: 'enviar', attempt_id: attemptId, ...inMode(mode) })),
   };
 }

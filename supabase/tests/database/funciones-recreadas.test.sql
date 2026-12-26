@@ -4,9 +4,9 @@
 -- migración (nombrada en la descripción). Al recrear una de estas funciones, conservar todas las marcas o
 -- cambiar la aserción a conciencia. El comportamiento lo prueban tope-de-xp, tope-de-eventos, freno-global,
 -- cohortes, liga-mas-barata, retencion, eventos-del-servidor, reiniciar-progreso, examen-de-nivel, ai-usage,
--- escritura-con-ia, escucha, habla y plazo-por-seccion.
+-- escritura-con-ia, escucha, habla, plazo-por-seccion y simulacro.
 begin;
-select plan(46);
+select plan(51);
 
 -- Por firma exacta (como retencion.test.sql): si cambia la firma, falla en vez de leer otra sobrecarga.
 create function pg_temp.cuerpo(p_funcion regprocedure) returns text
@@ -162,6 +162,26 @@ select ok(pg_temp.cuerpo('public.exam_questions(uuid)') ~ 'a\.skill = t\.section
   '20261227 plazo_por_seccion: solo las preguntas de la sección actual');
 select ok(pg_temp.cuerpo('public.exam_status(uuid, text, jsonb)') ~ $re$'section', case when v_open\.status = 'abierto'$re$,
   '20261227 plazo_por_seccion: estado trae la sección actual');
+
+-- Recreadas en 20261228 (simulacro) ---------------------------------------------------------------------------------
+select ok(pg_temp.cuerpo('public.exam_eligibility(uuid, text, jsonb)') ~ $re$public\.exam_mocks_used\(p_user\) >= \(select s\.mocks_per_day$re$
+    and strpos(pg_temp.cuerpo('public.exam_eligibility(uuid, text, jsonb)'), $re$'not_calibrated'$re$)
+      < strpos(pg_temp.cuerpo('public.exam_eligibility(uuid, text, jsonb)'), $re$'sin_simulacro'$re$),
+  '20261228 simulacro: límite diario del simulacro y, de último, el examen exige uno aprobado');
+select ok(pg_temp.cuerpo('public.exam_start(uuid, text, jsonb)') ~ $re$p_mode not in \('examen', 'simulacro'\)$re$
+    and strpos(pg_temp.cuerpo('public.exam_start(uuid, text, jsonb)'), $re$hashtextextended('ai_usage', 0)$re$)
+      between 1 and strpos(pg_temp.cuerpo('public.exam_start(uuid, text, jsonb)'), 'public.ai_take('),
+  '20261228 simulacro: empezar acepta los dos modos y mira la reserva con el candado de ai_usage, antes de apartar');
+select ok(pg_temp.cuerpo('public.exam_finalize(uuid, jsonb, boolean, uuid)') ~ $re$'server\.mock_passed@1'$re$
+    and pg_temp.cuerpo('public.exam_finalize(uuid, jsonb, boolean, uuid)') ~ $re$p_passed and v_row\.mode = 'examen'$re$,
+  '20261228 simulacro: el simulacro aprobado escribe mock_passed; level_passed, solo el examen');
+select ok(pg_temp.cuerpo('public.exam_status(uuid, text, jsonb)') ~ $re$'mocks', jsonb_build_object$re$
+    and pg_temp.cuerpo('public.exam_status(uuid, text, jsonb)') ~ 'order by \(a\.mode = p_mode\) desc, a\.started_at',
+  '20261228 simulacro: estado trae mocks y ordena los pendientes por modo');
+select ok(pg_temp.cuerpo('public.progress_events_validate_examen(public.progress_events)') ~ $re$'server\.mock_passed@1'$re$
+    and pg_temp.cuerpo('public.progress_events_validate_examen(public.progress_events)') ~ $re$'server\.level_passed@1'$re$
+    and pg_temp.cuerpo('public.progress_events_validate_examen(public.progress_events)') ~ $re$'server\.exam_attempt@1'$re$,
+  '20261228 simulacro: el validador del examen conoce los tres eventos');
 
 select * from finish();
 rollback;

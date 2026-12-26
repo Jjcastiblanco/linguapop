@@ -11,6 +11,7 @@ import { Link, Navigate, useParams } from 'react-router';
 import { useProgress } from '../../composition/context';
 import { localized, t } from '../../i18n';
 import { ExamGate } from '../exam/ExamGate';
+import { prepPath } from '../exam/modo';
 import { currentUnit } from './current-unit';
 import { SkillBars } from './SkillBars';
 import { UnitPath } from './UnitPath';
@@ -24,7 +25,8 @@ import styles from './WorldScreen.module.css';
  * siempre. Funciona sin red. Si el nivel no está listo o el interruptor está apagado, vuelve al mapa.
  * Con un nivel aprobado inferior, «Ir a un nivel anterior» abre su mundo sin cambiar TU NIVEL ni
  * guardar nada; allí se juega con las mismas reglas. Bajo la cabecera, las barras por habilidad
- * del nivel con qué reforzar. En el mundo de TU NIVEL, al final del camino, la puerta del examen.
+ * del nivel con qué reforzar. En el mundo de TU NIVEL, «Preparación» (siempre, también sin conexión) y, al final del
+ * camino, la puerta del examen.
  */
 export function WorldScreen() {
   const world = useWorldPack(useParams().level);
@@ -48,6 +50,7 @@ function World({ level, pack }: { level: Level; pack: LevelPack }) {
   const currentIndex = now?.index ?? 0;
   const current = now?.entry.unit;
   const previous = previousLevel(progress, level);
+  const mine = level === currentLevel(progress);
 
   return (
     <div className={styles.world} data-testid={`world-screen-${level}`}>
@@ -77,12 +80,17 @@ function World({ level, pack }: { level: Level; pack: LevelPack }) {
         )}
         <SkillBars level={level} units={pack.units} />
       </section>
+      {mine && (
+        <Link className={styles.prep} to={prepPath(level)}>
+          {t('prep.link')} <span aria-hidden="true">→</span>
+        </Link>
+      )}
       <UnitPath
         path={path}
         lessonHref={(unitId, lessonId) => `/mundo/${level}/leccion/${unitId}/${lessonId}`}
         lessonPercent={(unit, lesson) => lessonPercent(unit, lesson, progress)}
       />
-      {level === currentLevel(progress) && <ExamGate level={level} />}
+      {mine && <ExamGate level={level} />}
     </div>
   );
 }

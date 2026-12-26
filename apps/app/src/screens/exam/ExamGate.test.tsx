@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 import { buildTestLevelPacks } from '@linguapop/content';
-import type { ExamAttemptStatus, ExamRemote, ExamSection, ExamStatus } from '@linguapop/domain';
+import {
+  ExamError,
+  type ExamAttemptStatus,
+  type ExamRemote,
+  type ExamSection,
+  type ExamStatus,
+} from '@linguapop/domain';
 import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
@@ -26,6 +32,7 @@ const base: ExamStatus = {
   attempt: null,
   result: null,
   annulled: null,
+  mocks: { used: 0, limit: 2, passed: true },
   sections: [
     { skill: 'read', count: 8, minutes: 20 },
     { skill: 'write', count: 2, minutes: 25 },
@@ -86,11 +93,11 @@ async function puerta(parcial: Partial<ExamStatus>) {
     exam,
   });
   const play = vi.spyOn(services.composition.sound, 'play').mockImplementation(() => undefined);
-  const { router } = renderApp(services, '/mundo/A1');
+  const { router, unmount } = renderApp(services, '/mundo/A1');
   await screen.findByTestId('world-screen-A1');
   await act(async () => undefined);
   const caja = screen.queryByTestId('exam-gate');
-  return { router, play, exam, caja, dentro: caja ? within(caja) : null! };
+  return { router, unmount, play, exam, caja, dentro: caja ? within(caja) : null! };
 }
 
 describe('estados de la puerta', () => {
@@ -185,5 +192,48 @@ describe('«Ver mi resultado»', () => {
 
   it('cerrado y sin resultado de hoy no hay puerta', async () => {
     expect((await puerta({ canStart: false, blocked: 'not_eligible' })).caja).toBeNull();
+  });
+});
+
+describe('simulacro y preparación (historia 8)', () => {
+  it('sin simulacro aprobado: «Prepárate para el examen de A1» abre la preparación', async () => {
+    const { router, caja, dentro, exam } = await puerta({
+      canStart: false,
+      blocked: 'not_eligible',
+      detail: 'sin_simulacro',
+    });
+    expect(caja).toHaveTextContent('Aprueba un simulacro para abrirlo');
+    await userEvent.click(dentro.getByRole('button', { name: 'Prepárate para el examen de A1' }));
+    expect(router.state.location.pathname).toBe('/mundo/A1/preparacion');
+    expect(exam.start).not.toHaveBeenCalled();
+  });
+
+  it('con el examen abierto hay un enlace a la preparación; con el día gastado, no', async () => {
+    const abierta = await puerta({});
+    expect(abierta.dentro.getByRole('link', { name: 'Ir a la preparación' })).toHaveAttribute(
+      'href',
+      '/mundo/A1/preparacion',
+    );
+    abierta.unmount();
+    const gastada = await puerta({ canStart: false, blocked: 'attempt_used' });
+    expect(gastada.dentro.queryByRole('link')).toBeNull();
+  });
+
+  it('sin cupo de IA: su propio texto', async () => {
+    const { exam, dentro } = await puerta({});
+    vi.mocked(exam.start).mockRejectedValue(new ExamError('quota'));
+    await userEvent.click(dentro.getByRole('button', { name: 'Examen de A1' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Empezar' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Ahora no hay cupo para el examen.');
+  });
+
+  it('si otro dispositivo gastó el intento, cierra las reglas y relee el estado', async () => {
+    const { exam, dentro } = await puerta({});
+    vi.mocked(exam.start).mockRejectedValue(new ExamError('attempt-used'));
+    await userEvent.click(dentro.getByRole('button', { name: 'Examen de A1' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Empezar' }));
+    await screen.findByTestId('exam-gate');
+    expect(screen.queryByTestId('exam-rules')).toBeNull();
+    expect(exam.status).toHaveBeenCalledTimes(2);
   });
 });

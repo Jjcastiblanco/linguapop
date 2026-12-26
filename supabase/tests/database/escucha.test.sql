@@ -176,6 +176,13 @@ $$;
 
 -- Estado: `plays` sin frase ni ruta -------------------------------------------------------------------------------
 
+-- Simulacro aprobado (historia 8): sin él, el examen no se empieza. `p_cuando` para que quede después de un reinicio.
+create function pg_temp.simulacro(p_user uuid, p_cuando timestamptz default now()) returns uuid language sql as $$
+  select public.insert_server_event(p_user, 'server.mock_passed@1',
+    jsonb_build_object('attempt_id', gen_random_uuid(), 'level', 'A1'), p_cuando)
+$$;
+select pg_temp.simulacro(u) from unnest(array['00000000-0000-4000-8000-00000000000a', '00000000-0000-4000-8000-00000000000b']::uuid[]) u;
+
 select is(public.exam_start('00000000-0000-4000-8000-00000000000a', 'examen', null) ? 'attempt_id', true,
   'A empieza un examen de lectura y escucha');
 create temporary table t_intento as

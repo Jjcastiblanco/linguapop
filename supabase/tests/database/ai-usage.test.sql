@@ -186,6 +186,12 @@ select is(public.ai_budget_status((now() at time zone 'utc')::date - 1) ->> 'tot
 
 -- C tiene el interruptor; banco A1 de 1 lectura y 1 escritura.
 insert into public.feature_flag_accounts (key, user_id) values ('curriculo_nuevo', '00000000-0000-4000-8000-00000000000c');
+-- Simulacro aprobado (historia 8): sin él, el examen no se empieza. `p_cuando` para que quede después de un reinicio.
+create function pg_temp.simulacro(p_user uuid, p_cuando timestamptz default now()) returns uuid language sql as $$
+  select public.insert_server_event(p_user, 'server.mock_passed@1',
+    jsonb_build_object('attempt_id', gen_random_uuid(), 'level', 'A1'), p_cuando)
+$$;
+select pg_temp.simulacro(u) from unnest(array['00000000-0000-4000-8000-00000000000c']::uuid[]) u;
 with i as (
   insert into public.exam_items (item_key, version, level, skill, kind, prompt, options)
   values ('t-read-1', 1, 'A1', 'read', 'examen', '{"question": "¿?"}', '[{"id": "a", "text": "a"}, {"id": "b", "text": "b"}]')
