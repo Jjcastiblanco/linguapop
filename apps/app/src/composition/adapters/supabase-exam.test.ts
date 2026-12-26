@@ -428,6 +428,50 @@ describe('uploadVoice: subir la voz de una tarea de habla', () => {
     expect(await examen.uploadVoice(INTENTO, 17, clip, false)).toEqual({ takes: 1 });
   });
 
+  it('voiceSettled espera las subidas en curso, bien o mal, y sin ninguna sigue enseguida', async () => {
+    let responde!: (r: Response) => void;
+    const { examen } = preparar(
+      { url: URL_VOZ, takes: 0 },
+      () => new Promise<Response>((resolve) => (responde = resolve)),
+    );
+    await examen.voiceSettled();
+    const { cliente } = clienteFalso({ data: { url: URL_VOZ, takes: 0 }, error: null });
+    for (const status of [200, 400]) {
+      const lento = createSupabaseExam(cliente, SUPABASE, {
+        fetch: () => new Promise<Response>((resolve) => (responde = resolve)),
+      });
+      const subida = lento.uploadVoice(INTENTO, 17, clip, false).catch(() => null);
+      let lista = false;
+      const espera = lento.voiceSettled().then(() => (lista = true));
+      await new Promise((r) => setTimeout(r, 5));
+      expect(lista).toBe(false);
+      responde(new Response('{}', { status }));
+      await espera;
+      await subida;
+      await lento.voiceSettled();
+    }
+  });
+
+  it('el tope cubre también pedir la URL: si llega tarde, el audio ya no sale', async () => {
+    let url!: (r: { data: unknown; error: null }) => void;
+    const cliente = {
+      functions: {
+        invoke: () =>
+          new Promise<{ data: unknown; error: null }>((resolve) => {
+            url = resolve;
+          }),
+      },
+    };
+    const send = vi.fn(ok);
+    const examen = createSupabaseExam(cliente, SUPABASE, { fetch: send, uploadTimeoutMs: 5 });
+    const subida = fallo(examen.uploadVoice(INTENTO, 17, clip, false));
+    await examen.voiceSettled();
+    expect((await subida).reason).toBe('network');
+    url({ data: { url: URL_VOZ, takes: 0 }, error: null });
+    await new Promise((r) => setTimeout(r, 5));
+    expect(send).not.toHaveBeenCalled();
+  });
+
   it('Storage rechaza: unavailable; sin red o colgado: network', async () => {
     const mal = preparar(
       { url: URL_VOZ, takes: 0 },

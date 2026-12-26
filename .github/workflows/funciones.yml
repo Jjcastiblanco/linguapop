@@ -17,6 +17,8 @@ on:
 
 permissions:
   contents: read
+  # Para esperar a «Migraciones» del mismo commit.
+  actions: read
 
 concurrency:
   group: funciones-${{ github.event.inputs.entorno || 'staging' }}
@@ -75,6 +77,38 @@ jobs:
             echo "proveedor=true" >> "$GITHUB_OUTPUT"
           fi
           echo "listas=true" >> "$GITHUB_OUTPUT"
+
+      # Un push con migraciones y funciones lanza los dos flujos a la vez, y la función nueva puede necesitar la base
+      # nueva. A mano no se espera: el orden lo lleva quien publica.
+      - name: Esperar las migraciones de este cambio
+        if: steps.credenciales.outputs.listas == 'true' && github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ANTES: ${{ github.event.before }}
+          COMMIT: ${{ github.sha }}
+        run: |
+          archivos=$(gh api "repos/$GITHUB_REPOSITORY/compare/$ANTES...$COMMIT" --jq '.files[].filename')
+          if ! grep -q '^supabase/migrations/' <<< "$archivos"; then
+            echo "Este cambio no trae migraciones."
+            exit 0
+          fi
+          for _ in $(seq 1 60); do
+            estado=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/migraciones.yml/runs?head_sha=$COMMIT&event=push" \
+              --jq '.workflow_runs[0] | "\(.status) \(.conclusion)"') || estado='sin respuesta'
+            case "$estado" in
+              'completed success')
+                echo "Las migraciones terminaron bien."
+                exit 0
+                ;;
+              completed*)
+                echo "::error::Las migraciones de este cambio no terminaron bien ($estado): no se publican funciones. Cuando estén aplicadas, lanza «Funciones» a mano."
+                exit 1
+                ;;
+            esac
+            sleep 10
+          done
+          echo "::error::Las migraciones de este cambio no terminaron en 10 minutos: no se publican funciones."
+          exit 1
 
       - uses: actions/checkout@v7
         if: steps.credenciales.outputs.listas == 'true'

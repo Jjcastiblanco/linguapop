@@ -297,13 +297,19 @@ describe('Practicar con los paquetes de niveles', () => {
     return { ...a1!, units: [nueva, ...a1!.units.slice(1)], dialogues: [] };
   }
 
-  async function abrirConPaquete(encendido: boolean, antes: PendingEvent[]) {
+  async function abrirConPaquete(
+    encendido: boolean,
+    antes: PendingEvent[],
+    guardados: unknown[] = [],
+  ) {
     const pack = paqueteConUnidadNueva();
     expect(LevelPackSchema.safeParse(pack).success).toBe(true);
     const packStore = createMemoryPackStore();
     await packStore.put('A1', { version: 1, content: pack });
+    const mem = memoria();
+    if (guardados.length) mem.data.set('linguapop:events:v1', JSON.stringify(guardados));
     const services = await crearServicios({
-      storage: memoria().storage,
+      storage: mem.storage,
       clock: relojFalso(),
       random: { next: () => 0.4 },
       featureFlags: interruptorFingido(encendido),
@@ -325,6 +331,24 @@ describe('Practicar con los paquetes de niveles', () => {
     await userEvent.click(tarjeta(/Repaso de errores/));
     expect(router.state.location.pathname).toBe('/practicar/sesion');
     expect(services.lesson.getState().lesson?.config.exercises.map((e) => e.id)).toEqual([id]);
+  });
+
+  it('con A1 aprobado sin la primera unidad, Nova contesta; con el interruptor apagado, no', async () => {
+    const aprobado = {
+      id: '00000000-0000-4000-8000-00000000a001',
+      type: 'server.level_passed@1',
+      occurredAt: '2026-10-26T12:00:00.000Z',
+      contentVersion: 0,
+      payload: { level: 'A1' },
+    };
+    const { router, unmount } = await abrirConPaquete(true, [], [aprobado]);
+    expect(tarjeta(/Llamadas con Nova/)).toBeEnabled();
+    await userEvent.click(tarjeta(/Llamadas con Nova/));
+    expect(router.state.location.pathname).toBe('/llamada');
+    expect(await screen.findByRole('heading', { name: /Llamar a Nova/ })).toBeInTheDocument();
+    unmount();
+    await abrirConPaquete(false, [], [aprobado]);
+    expect(tarjeta(/Llamadas con Nova/)).toBeDisabled();
   });
 
   it('con el interruptor apagado, el repaso no los usa', async () => {

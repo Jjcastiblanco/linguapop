@@ -68,6 +68,11 @@ export function useExamVoice(attemptId: string, questions: ExamQuestion[], onSta
     set(now.slot, { phase: 'idle' });
   }, [set]);
   useEffect(() => discard, [discard]);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => void (mounted.current = false);
+  }, []);
 
   const recordingSlot = [...voices].find(([, v]) => v.phase === 'recording')?.[0];
   useEffect(() => {
@@ -161,7 +166,9 @@ export function useExamVoice(attemptId: string, questions: ExamQuestion[], onSta
     const failedBefore = [...data.current].filter(([, v]) => v.phase === 'failed');
     await stop();
     await uploaded();
-    if (!stale.current) await Promise.all(failedBefore.map(([slot]) => upload(slot)));
+    // Si la persona ya salió no se reintenta: podría estar grabando esa tarea otra vez.
+    if (!stale.current && mounted.current)
+      await Promise.all(failedBefore.map(([slot]) => upload(slot)));
     // `problem` dura hasta que ese slot graba bien, aunque la persona haya cambiado de pregunta.
     const lost = [...data.current]
       .filter(([, v]) => v.phase === 'failed' || v.problem !== null)

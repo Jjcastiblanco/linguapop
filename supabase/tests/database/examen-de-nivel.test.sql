@@ -1,7 +1,7 @@
 -- Examen de nivel, tracer de lectura (épica examen de nivel, historia 2; AD-38..AD-42, AD-47). Se corre con
 -- `pnpm db:test`. Antes de cada cambio de rol se limpia la sesión. En la transacción `now()` no avanza.
 begin;
-select plan(74);
+select plan(79);
 
 -- Banco e intentos propios de la prueba: lo cargado a mano en la base local no cuenta (se revierte al final).
 delete from public.exam_attempts;
@@ -200,6 +200,9 @@ select is((select id from public.progress_events where type = 'server.exam_attem
   public.exam_attempt_event_id(current_setting('test.i1')::uuid, 1), 'exam_attempt con id v5 del intento');
 select is(public.exam_attempt_event_id('00000000-0000-4000-8000-0000000000c1', 1),
   '5ac932de-1755-56af-97f0-3c390f0b0a3f'::uuid, 'el id v5 de exam_attempt es fijo');
+select is((select id from public.progress_events where type = 'server.level_passed@1'
+    and user_id = '00000000-0000-4000-8000-00000000000a'),
+  'e36c1c73-9f3d-500f-820f-d5149e7d3a23'::uuid, 'en la época 1 el id de level_passed es el de siempre');
 select is(public.exam_current_level('00000000-0000-4000-8000-00000000000a'), 'A2', 'TU NIVEL pasa a A2');
 
 -- Día gastado y sin banco --------------------------------------------------------------------------------
@@ -301,6 +304,16 @@ select is(public.exam_current_level('00000000-0000-4000-8000-00000000000a'), 'A1
 select is(public.exam_finalize(current_setting('test.c2')::uuid, '{"read": 100, "write": null, "listen": null, "speak": null, "total": 100}',
     true, (select lease_token from public.exam_attempts where id = current_setting('test.c2')::uuid)),
   '{"ok": true, "events": false}'::jsonb, 'un intento de la época anterior se califica sin eventos');
+select isnt(public.exam_level_passed_id('00000000-0000-4000-8000-00000000000a', 'A1'), 'e36c1c73-9f3d-500f-820f-d5149e7d3a23'::uuid,
+  'en la época 2 el id de level_passed es otro');
+select lives_ok($$ select public.insert_server_event('00000000-0000-4000-8000-00000000000a', 'server.level_passed@1',
+    '{"level": "A1"}', now() + interval '1 second',
+    public.exam_level_passed_id('00000000-0000-4000-8000-00000000000a', 'A1')) from generate_series(1, 2) $$,
+  'aprobar otra vez A1 en la época 2, y repetirlo');
+select is((select array_agg(e.data_epoch order by e.data_epoch) from public.progress_events e
+    where e.user_id = '00000000-0000-4000-8000-00000000000a' and e.type = 'server.level_passed@1' and e.payload ->> 'level' = 'A1'),
+  array[1, 2], 'queda un evento por época');
+select is(public.exam_current_level('00000000-0000-4000-8000-00000000000a'), 'A2', 'y TU NIVEL vuelve a subir');
 
 -- Borrar la cuenta --------------------------------------------------------------------------------------
 

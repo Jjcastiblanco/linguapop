@@ -37,6 +37,7 @@ export const unavailableExam: ExamRemote = {
   answerText: () => Promise.reject(new ExamError('unavailable')),
   listen: () => Promise.reject(new ExamError('unavailable')),
   uploadVoice: () => Promise.reject(new ExamError('unavailable')),
+  voiceSettled: () => Promise.resolve(),
   closeSection: () => Promise.reject(new ExamError('unavailable')),
   startSection: () => Promise.reject(new ExamError('unavailable')),
   submit: () => Promise.reject(new ExamError('unavailable')),
@@ -302,26 +303,56 @@ export function createSupabaseExam(
   }
 
   /** Sube el audio con la URL firmada: cuerpo crudo y tipo sin `codecs`, que el bucket no acepta. */
-  async function put(path: string, clip: ExamVoiceClip): Promise<void> {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), uploadTimeoutMs);
+  async function put(path: string, clip: ExamVoiceClip, signal: AbortSignal): Promise<void> {
+    let res: Response;
     try {
-      let res: Response;
-      try {
-        res = await send(`${supabaseUrl.replace(/\/+$/, '')}${path}`, {
-          method: 'PUT',
-          headers: { 'content-type': clip.type.split(';')[0]!.trim() },
-          body: await clip.arrayBuffer(),
-          signal: controller.signal,
-        });
-      } catch {
-        throw new ExamError('network');
-      }
-      // Ya estaba: una subida anterior llegó y se perdió la respuesta.
-      if (!res.ok && !(await alreadyUploaded(res))) throw new ExamError('unavailable');
-    } finally {
-      clearTimeout(timer);
+      const body = await clip.arrayBuffer();
+      signal.throwIfAborted();
+      res = await send(`${supabaseUrl.replace(/\/+$/, '')}${path}`, {
+        method: 'PUT',
+        headers: { 'content-type': clip.type.split(';')[0]!.trim() },
+        body,
+        signal,
+      });
+    } catch {
+      throw new ExamError('network');
     }
+    // Ya estaba: una subida anterior llegó y se perdió la respuesta.
+    if (!res.ok && !(await alreadyUploaded(res))) throw new ExamError('unavailable');
+  }
+
+  /** Subidas de voz en curso, de cualquier pantalla. */
+  const uploading = new Set<Promise<unknown>>();
+
+  async function upload(
+    attemptId: string,
+    slot: number,
+    clip: ExamVoiceClip,
+    rerecord: boolean,
+    signal: AbortSignal,
+  ): Promise<{ takes: number }> {
+    let data: Raw | null;
+    try {
+      data = obj(
+        await call({
+          op: 'url_voz',
+          attempt_id: attemptId,
+          slot,
+          ...(rerecord ? { regrabar: true } : {}),
+        }),
+      );
+    } catch (e) {
+      // Las dos ya están: la regrabación había llegado y se perdió la respuesta.
+      if (e instanceof ExamError && e.detail === 'takes_used') return { takes: 2 };
+      throw e;
+    }
+    const takes = int(data?.takes);
+    if (takes === null) throw new ExamError('unavailable');
+    if (data?.subida === true) return { takes };
+    const path = str(data?.url);
+    if (!path || !VOICE_PATH.test(path)) throw new ExamError('unavailable');
+    await put(path, clip, signal);
+    return { takes: takes + 1 };
   }
 
   return {
@@ -345,28 +376,25 @@ export function createSupabaseExam(
         supabaseUrl,
       ),
     async uploadVoice(attemptId, slot, clip, rerecord) {
-      let data: Raw | null;
+      // El tope cubre todo, también pedir la URL: pasado, nada de esta subida se envía ya.
+      const controller = new AbortController();
+      const { signal } = controller;
+      const late = new Promise<never>((_ok, fail) =>
+        signal.addEventListener('abort', () => fail(new ExamError('network'))),
+      );
+      const timer = setTimeout(() => controller.abort(), uploadTimeoutMs);
+      const job = Promise.race([upload(attemptId, slot, clip, rerecord, signal), late]);
+      uploading.add(job);
       try {
-        data = obj(
-          await call({
-            op: 'url_voz',
-            attempt_id: attemptId,
-            slot,
-            ...(rerecord ? { regrabar: true } : {}),
-          }),
-        );
-      } catch (e) {
-        // Las dos ya están: la regrabación había llegado y se perdió la respuesta.
-        if (e instanceof ExamError && e.detail === 'takes_used') return { takes: 2 };
-        throw e;
+        return await job;
+      } finally {
+        clearTimeout(timer);
+        uploading.delete(job);
       }
-      const takes = int(data?.takes);
-      if (takes === null) throw new ExamError('unavailable');
-      if (data?.subida === true) return { takes };
-      const path = str(data?.url);
-      if (!path || !VOICE_PATH.test(path)) throw new ExamError('unavailable');
-      await put(path, clip);
-      return { takes: takes + 1 };
+    },
+    async voiceSettled() {
+      // Cada subida tiene tope, así que esto termina.
+      while (uploading.size > 0) await Promise.allSettled(uploading);
     },
     closeSection: async (attemptId, skill, mode) =>
       parseStatus(

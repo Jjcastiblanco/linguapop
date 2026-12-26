@@ -79,6 +79,7 @@ async function puerta(parcial: Partial<ExamStatus>) {
     answerText: vi.fn(async () => undefined),
     listen: vi.fn(async () => ({ url: 'https://audio.test/1.mp3', plays: 1 })),
     uploadVoice: vi.fn(async () => ({ takes: 1 })),
+    voiceSettled: vi.fn(async () => undefined),
     closeSection: fijo,
     startSection: fijo,
     submit: fijo,

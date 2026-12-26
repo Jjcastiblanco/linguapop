@@ -87,6 +87,7 @@ async function preparar(
     answerText: vi.fn(async () => undefined),
     listen: vi.fn(async () => ({ url: 'https://audio.test/1.mp3', plays: 1 })),
     uploadVoice: vi.fn(async () => ({ takes: 1 })),
+    voiceSettled: vi.fn(async () => undefined),
     closeSection: vi.fn(async () => base),
     startSection: vi.fn(async () => base),
     submit: vi.fn(async () => base),

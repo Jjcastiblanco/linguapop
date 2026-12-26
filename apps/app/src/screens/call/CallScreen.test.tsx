@@ -1,5 +1,10 @@
 // @vitest-environment jsdom
-import { seedCourse, type Course, type DialogueTopic } from '@linguapop/content';
+import {
+  buildTestLevelPacks,
+  seedCourse,
+  type Course,
+  type DialogueTopic,
+} from '@linguapop/content';
 import type {
   Account,
   Auth,
@@ -13,7 +18,15 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CompositionOverrides } from '../../composition';
 import { RING_MS } from '../../stores';
-import { crearServicios, memoria, relojFalso, renderApp } from '../../test/helpers';
+import { createMemoryPackStore } from '../../composition/adapters/indexeddb-pack-store';
+import {
+  crearServicios,
+  interruptorFingido,
+  memoria,
+  paquetesFingidos,
+  relojFalso,
+  renderApp,
+} from '../../test/helpers';
 
 const turno = (nova: string, accepted: string[], hint: string, comment: string) => ({
   nova,
@@ -169,6 +182,37 @@ describe('puertas', () => {
 });
 
 describe('selector de tema', () => {
+  it('con el currículo nuevo salen los del paquete; si cambian al bajar, se llama con uno que está', async () => {
+    const [A1] = buildTestLevelPacks();
+    const nuevo = { ...A1!.dialogues[0]!, id: 't-paquete', title: 'Del paquete' };
+    const packStore = createMemoryPackStore();
+    await packStore.put('A1', { version: 1, content: { ...A1!, dialogues: [nuevo] } });
+    const leer = packStore.get.bind(packStore);
+    let baja!: () => void;
+    const bajado = new Promise<void>((resolve) => (baja = resolve));
+    packStore.get = async (level) => (await bajado, leer(level));
+    const ctx = await abrir({
+      antes: SALUDOS_HECHO,
+      extra: {
+        featureFlags: interruptorFingido(true),
+        levelPackRemote: paquetesFingidos('sin-red').remoto,
+        packStore,
+      },
+    });
+    expect(await ver(() => screen.getByRole('button', { name: /Presentarse/ }))).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    baja();
+    expect(await ver(() => screen.getByRole('button', { name: /Del paquete/ }))).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(screen.queryByRole('button', { name: /Presentarse/ })).toBeNull();
+    await llamar(ctx);
+    expect(ctx.services.call.getState().call?.topic.id).toBe('t-paquete');
+  });
+
   it('ofrece los temas hasta la unidad actual y dice si es voz o chat', async () => {
     await abrir({ antes: SALUDOS_HECHO });
     const temas = screen
