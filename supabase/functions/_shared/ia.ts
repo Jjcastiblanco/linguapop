@@ -17,7 +17,15 @@ export const NO_USAGE: Usage = Object.freeze({ inputTokens: 0, outputTokens: 0, 
 /** Respuesta del proveedor de chat: texto (u objeto en modo JSON) y el uso que reporta, si lo reporta. */
 export type ChatReply = { content: unknown; usage: Usage | null };
 
-export type ChatOptions = { maxTokens: number; signal: AbortSignal; json?: boolean };
+export type ChatOptions = {
+  maxTokens: number;
+  signal: AbortSignal;
+  json?: boolean;
+  /** Esquema JSON que el proveedor debe cumplir; sin él, el modo JSON solo garantiza un objeto. */
+  schema?: Record<string, unknown>;
+  /** Sin ella, la del proveedor: 0 en modo JSON (calificar) y 0,7 en texto. */
+  temperature?: number;
+};
 
 /** Llama al proveedor. Falla (rechaza) con un error del proveedor. */
 export type AiProvider = {
@@ -111,10 +119,16 @@ export type ChatResult = { ok: true; text: string; usage: Usage } | { ok: false;
 export async function chat(
   provider: AiProvider,
   messages: ChatMessage[],
-  options: { maxTokens: number; timeoutMs: number; json?: boolean },
+  options: Omit<ChatOptions, 'signal'> & { timeoutMs: number },
 ): Promise<ChatResult> {
   const reply = await withTimeout(options.timeoutMs, (signal) =>
-    provider.chat(messages, { maxTokens: options.maxTokens, signal, json: options.json }),
+    provider.chat(messages, {
+      maxTokens: options.maxTokens,
+      signal,
+      json: options.json,
+      ...(options.schema ? { schema: options.schema } : {}),
+      ...(options.temperature === undefined ? {} : { temperature: options.temperature }),
+    }),
   );
   if (!reply) return { ok: false, usage: NO_USAGE };
   const raw = reply.content;
@@ -143,7 +157,13 @@ export type JsonResult = { ok: true; value: unknown; usage: Usage } | { ok: fals
 export async function chatJson(
   provider: AiProvider,
   messages: ChatMessage[],
-  options: { maxTokens: number; timeoutMs: number; accept?: (value: unknown) => boolean },
+  options: {
+    maxTokens: number;
+    timeoutMs: number;
+    schema?: Record<string, unknown>;
+    temperature?: number;
+    accept?: (value: unknown) => boolean;
+  },
 ): Promise<JsonResult> {
   let usage = NO_USAGE;
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -225,12 +245,34 @@ export const FAKE_FAILURE_MARKER = '[[falla-ia]]';
 /** Un audio cuyos bytes traen este marcador se transcribe vacío (silencio); con el de falla, Whisper falla. */
 export const FAKE_SILENCE_MARKER = '[[vacio]]';
 
+/** Las instrucciones de Nova por nivel piden esta clave en su JSON; así las reconoce el proveedor falso. */
+export const NOVA_JSON_KEY = '"mistake"';
+/** Un turno con este marcador hace que el proveedor falso pida corregirse, como Nova ante un error. */
+export const FAKE_MISTAKE_MARKER = '[[error]]';
+export const FAKE_NOTE = 'Explicación de prueba.';
+
+/** Un turno de Nova por nivel del proveedor falso; repite el nivel recibido para comprobarlo en la integración. */
+function fakeNovaTurn(messages: ChatMessage[]): Record<string, unknown> {
+  const level = /CEFR level: ([ABC][12])/.exec(messages[0]?.content ?? '')?.[1] ?? '?';
+  const mistake = messages.at(-1)?.content.includes(FAKE_MISTAKE_MARKER) === true;
+  return {
+    safe: true,
+    mistake: mistake ? 'error' : '',
+    correct: mistake ? 'forma correcta' : '',
+    hint: mistake ? `Level [${level}].` : '',
+    note: FAKE_NOTE,
+    reply: `${FAKE_REPLY} [${level}]`,
+  };
+}
+
 export const fakeProvider: AiProvider = {
   chat: async (messages, { json }) => {
     if (messages.some((m) => m.content.includes(FAKE_FAILURE_MARKER))) {
       throw new Error('proveedor falso: falla pedida');
     }
-    return { content: json ? { ...FAKE_RUBRIC } : FAKE_REPLY, usage: FAKE_USAGE };
+    if (!json) return { content: FAKE_REPLY, usage: FAKE_USAGE };
+    const nova = messages[0]?.content.includes(NOVA_JSON_KEY) === true;
+    return { content: nova ? fakeNovaTurn(messages) : { ...FAKE_RUBRIC }, usage: FAKE_USAGE };
   },
   transcribe: async (audio) => {
     const bytes = new TextDecoder().decode(audio);
@@ -262,14 +304,18 @@ export function workersAiProvider(config: {
     'content-type': 'application/json',
   };
   return {
-    async chat(messages, { maxTokens, signal, json }) {
+    async chat(messages, { maxTokens, signal, json, schema, temperature }) {
       const body: Record<string, unknown> = {
         model: config.model,
         messages,
         max_tokens: maxTokens,
-        temperature: config.temperature ?? (json ? 0 : 0.7),
+        temperature: temperature ?? config.temperature ?? (json ? 0 : 0.7),
       };
-      if (json) body.response_format = { type: 'json_object' };
+      if (json) {
+        body.response_format = schema
+          ? { type: 'json_schema', json_schema: { name: 'respuesta', schema } }
+          : { type: 'json_object' };
+      }
       const res = await doFetch(`${base}/v1/chat/completions`, {
         method: 'POST',
         headers,

@@ -482,6 +482,8 @@ describe('conversación libre con Nova (épica 14)', () => {
       level: 'a1-progress',
       history: [],
       userText: 'i live in bogota',
+      awaiting: false,
+      language: 'es',
     });
     expect(ctx.services.progress.getState().events).toHaveLength(eventosAntes);
     expect(progreso(ctx).xp).toBe(xpAntes);

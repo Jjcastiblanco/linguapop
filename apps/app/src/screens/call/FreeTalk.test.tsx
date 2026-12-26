@@ -4,6 +4,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { AppProvider } from '../../composition/context';
+import { setInterfaceLanguage } from '../../i18n';
 import { crearServicios, memoria } from '../../test/helpers';
 import { FREE_TALK_HISTORY, FreeTalk } from './FreeTalk';
 
@@ -41,6 +42,8 @@ describe('conversación libre con Nova', () => {
         { role: 'nova', text: 'Reply 1' },
       ],
       userText: 'i am fine',
+      awaiting: false,
+      language: 'es',
     });
     expect(screen.getByText(/«Presentarse»/)).toBeInTheDocument();
   });
@@ -105,6 +108,50 @@ describe('conversación libre con Nova', () => {
     });
     await ctx.decir('hello');
     expect(await screen.findByRole('alert')).toHaveTextContent('Nova no puede responder ahora');
+  });
+
+  it('si Nova pide corregirse, el turno siguiente es el intento y la explicación sale aparte', async () => {
+    const respuestas = [
+      { text: 'Almost! Try your age again.', remaining: 9, step: 'ask' as const },
+      { text: 'Great!', remaining: 8, step: 'none' as const, note: 'La edad va con «to be».' },
+      { text: 'Nice!', remaining: 7, step: 'none' as const },
+    ];
+    const ctx = await abrir(async () => respuestas.shift()!);
+    await ctx.decir('i have 15 years');
+    await screen.findByText('Almost! Try your age again.');
+    expect(screen.queryByTestId('free-talk-note')).not.toBeInTheDocument();
+    await ctx.decir('i am 15');
+    const nota = await screen.findByTestId('free-talk-note');
+    expect(nota).toHaveTextContent('¿Por qué? La edad va con «to be».');
+    expect(nota).toHaveAttribute('lang', 'es');
+    await ctx.decir('thanks');
+    await screen.findByText('Nice!');
+    expect(ctx.agente.reply.mock.calls.map(([e]) => e.awaiting)).toEqual([false, true, false]);
+    // La explicación no viaja al modelo.
+    expect(ctx.agente.reply.mock.lastCall![0].history.at(-1)).toEqual({
+      role: 'nova',
+      text: 'Great!',
+    });
+  });
+
+  it('con inmersión pide la explicación en inglés y la marca así', async () => {
+    try {
+      const agente = {
+        reply: vi.fn(async () => ({ text: 'Great!', remaining: 8, note: 'Use "to be".' })),
+      };
+      const services = await crearServicios({ storage: memoria().storage, dialogueAgent: agente });
+      render(
+        <AppProvider services={services}>
+          <FreeTalk topicId="t-presentarse" topicTitle="x" level="a1" onClose={vi.fn()} />
+        </AppProvider>,
+      );
+      setInterfaceLanguage('en'); // al montar, la app la fija con los ajustes de la persona
+      await userEvent.type(screen.getByRole('textbox'), 'hello{Enter}');
+      expect(await screen.findByTestId('free-talk-note')).toHaveAttribute('lang', 'en');
+      expect(agente.reply).toHaveBeenCalledWith(expect.objectContaining({ language: 'en' }));
+    } finally {
+      setInterfaceLanguage('es');
+    }
   });
 
   it('no registra eventos de progreso ni da XP', async () => {

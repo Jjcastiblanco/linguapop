@@ -20,13 +20,28 @@ export class DialogueAgentError extends Error {
   }
 }
 
+/** Respuesta de Nova. Con el currículo nuevo trae además `step` y, tras un intento de corrección, `note`. */
+export type DialogueReply = {
+  text: string;
+  /** Turnos que le quedan hoy a la persona. */
+  remaining: number;
+  /** `ask`: Nova pidió corregir algo y el próximo mensaje es el intento. */
+  step?: 'ask' | 'none';
+  /** Por qué la forma correcta es así, en el idioma de las explicaciones. */
+  note?: string;
+};
+
 /** Conversación libre con Nova a través del servidor (AD-9); el árbol de diálogo no la usa. */
 export interface DialogueAgent {
-  /** Falla con `DialogueAgentError`. `remaining` son los turnos que le quedan hoy a la persona. */
+  /** Falla con `DialogueAgentError`. */
   reply(input: {
     topicId: string;
     level: EstimatedLevel;
     history: DialogueMessage[];
     userText: string;
-  }): Promise<{ text: string; remaining: number }>;
+    /** ¿Este mensaje responde a una corrección que pidió Nova? */
+    awaiting: boolean;
+    /** Idioma de las explicaciones: el de la interfaz. */
+    language: 'es' | 'en';
+  }): Promise<DialogueReply>;
 }

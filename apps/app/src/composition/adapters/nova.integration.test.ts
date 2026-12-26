@@ -15,12 +15,16 @@ const serviceKey = process.env.SUPABASE_TEST_SERVICE_KEY;
 
 /** Neuronas que cobra el proveedor falso por turno (`FAKE_USAGE` de `_shared/ia.ts`). */
 const FAKE_NEURONS = 13;
+/** Marca con la que el proveedor falso pide corregirse (`FAKE_MISTAKE_MARKER` de `_shared/ia.ts`). */
+const FAKE_MISTAKE = '[[error]]';
 
 const turno = {
   topicId: 't-presentarse',
   level: 'a1' as const,
   history: [],
   userText: 'hello nova',
+  awaiting: false,
+  language: 'es' as const,
 };
 
 type Ajustes = { budget_neurons: number; user_neurons: number };
@@ -122,6 +126,37 @@ describe.skipIf(!url || !anonKey || !serviceKey)('función nova contra Supabase 
     } finally {
       await ajustar({ user_neurons: originales.user_neurons });
     }
+  });
+
+  it('con el interruptor Nova usa el nivel del servidor, pide corregirse y luego explica', async () => {
+    const { cliente, id } = await conSesion();
+    const agente = createSupabaseDialogueAgent(cliente as unknown as FunctionsClientLike);
+    expect(await agente.reply(turno)).not.toHaveProperty('step');
+
+    const base = servicio();
+    const { error } = await base
+      .from('feature_flag_accounts')
+      .insert({ key: 'curriculo_nuevo', user_id: id });
+    expect(error).toBeNull();
+    // El proveedor falso repite el nivel que recibió.
+    const pedido = await agente.reply({ ...turno, level: 'a2', userText: `hi ${FAKE_MISTAKE}` });
+    expect(pedido).toMatchObject({ step: 'ask' });
+    expect(pedido.text).toContain('[A1]');
+    expect(pedido).not.toHaveProperty('note');
+
+    const { error: aprobado } = await base.rpc('insert_server_event', {
+      p_user_id: id,
+      p_type: 'server.level_passed@1',
+      p_payload: { level: 'A2' },
+    });
+    expect(aprobado).toBeNull();
+    const intento = await agente.reply({
+      ...turno,
+      awaiting: true,
+      history: [{ role: 'nova', text: pedido.text }],
+    });
+    expect(intento).toMatchObject({ step: 'none', note: 'Explicación de prueba.' });
+    expect(intento.text).toContain('[B1]');
   });
 
   it('una sesión no puede apartar neuronas por su cuenta', async () => {

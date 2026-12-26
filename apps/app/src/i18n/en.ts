@@ -454,6 +454,7 @@ export const en: Record<TextKey, string> = {
     'Write to Nova in English about “{topic}”. This chat gives no XP and is not saved.',
   'call.freeTalk.log': 'Free conversation with Nova',
   'call.freeTalk.thinking': 'Nova is typing…',
+  'call.freeTalk.why': '💡 Why?',
   'call.freeTalk.end': 'Finish',
   'call.freeTalk.failed.signed-out': 'Sign in to keep talking with Nova.',
   'call.freeTalk.failed.user-limit': "You've practiced a lot with Nova today. Come back tomorrow.",
