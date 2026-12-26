@@ -1,7 +1,13 @@
 // @vitest-environment jsdom
 import { buildTestLevelPacks } from '@linguapop/content';
-import { ExamError, type ExamQuestion, type ExamRemote, type ExamStatus } from '@linguapop/domain';
-import { act, screen, within } from '@testing-library/react';
+import {
+  ExamError,
+  type ExamQuestion,
+  type ExamRemote,
+  type ExamSkill,
+  type ExamStatus,
+} from '@linguapop/domain';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { ExamRecorder } from '../../composition/adapters/exam-recorder';
@@ -80,8 +86,10 @@ const base: ExamStatus = {
 };
 
 /**
- * Examen en memoria: empezar fija 8 preguntas (y 2 tareas de escritura con `escritura`); enviar aprueba si acierta 6
- * o más (la opción 1). Un texto con «FALLA» deja el intento pendiente de la IA.
+ * Examen en memoria: empezar fija 8 preguntas (y 2 tareas de escritura con `escritura`) y abre la primera sección;
+ * `irA` pasa a otra como la app. Solo se ven y se responden las de la sección abierta (`seccion_cerrada`), y enviar
+ * antes de la última falla (`faltan_secciones`). Enviar aprueba si acierta 6 o más (la opción 1). Un texto con «FALLA»
+ * deja el intento pendiente de la IA.
  */
 function examenFingido(
   inicial: Partial<ExamStatus> | ExamError = {},
@@ -106,23 +114,40 @@ function examenFingido(
       sections: [...estado.sections, { skill: 'speak', count: 2, minutes: 15 }],
     };
   }
-  /** Cambia las reproducciones de un slot en el estado (lo que `estado` devolvería al recargar). */
-  const ponerPlays = (slot: number, plays: number) => {
-    estado = {
+  /** Todas las preguntas del intento y la sección en que va. */
+  let todas: ExamQuestion[] = [];
+  let seccion: { skill: ExamSkill; open: boolean; remainingS: number } | null = null;
+  const orden = () => estado.sections.map((s) => s.skill);
+  /** El estado como lo ve la app: solo las preguntas de la sección abierta. */
+  const vista = (): ExamStatus => {
+    if (estado.attempt?.status !== 'abierto' || !seccion) return estado;
+    const skill = orden()[orden().indexOf(seccion.skill) + 1];
+    const minutos = estado.sections.find((x) => x.skill === skill)?.minutes ?? 0;
+    return {
       ...estado,
-      attempt: estado.attempt && {
+      attempt: {
         ...estado.attempt,
-        questions: estado.attempt.questions.map((q) => (q.slot === slot ? { ...q, plays } : q)),
+        section: { ...seccion, next: skill ? { skill, seconds: minutos * 60 } : null },
+        questions: seccion.open ? todas.filter((q) => q.skill === seccion!.skill) : [],
       },
     };
   };
+  const cambiar = (slot: number, cambio: Partial<ExamQuestion>) => {
+    const q = todas.find((x) => x.slot === slot);
+    if (estado.attempt?.status !== 'abierto') throw new ExamError('invalid', { detail: 'cerrado' });
+    if (!seccion?.open || q?.skill !== seccion.skill)
+      throw new ExamError('invalid', { detail: 'seccion_cerrada' });
+    todas = todas.map((x) => (x.slot === slot ? { ...x, ...cambio } : x));
+  };
+  /** Cambia las reproducciones de un slot en el estado (lo que `estado` devolvería al recargar). */
+  const ponerPlays = (slot: number, plays: number) => cambiar(slot, { plays });
   const respuestas = new Map<number, number>();
   const textos = new Map<number, string>();
-  const exam: ExamRemote & { [k: string]: unknown } = {
+  const exam = {
     available: () => true,
     status: vi.fn(async () => {
       if (inicial instanceof ExamError) throw inicial;
-      return estado;
+      return vista();
     }),
     start: vi.fn(async () => {
       estado = {
@@ -133,43 +158,50 @@ function examenFingido(
           id: INTENTO,
           status: 'abierto',
           level: 'A1',
-          questions: [
-            ...preguntas(),
-            ...(escucha ? escuchas() : []),
-            ...(escritura ? tareas() : []),
-            ...(habla ? hablas() : []),
-          ],
+          section: null,
+          questions: [],
         },
       };
-      return estado;
+      todas = [
+        ...preguntas(),
+        ...(escucha ? escuchas() : []),
+        ...(escritura ? tareas() : []),
+        ...(habla ? hablas() : []),
+      ];
+      seccion = { skill: 'read', open: true, remainingS: 1200 };
+      return vista();
     }),
+    closeSection: vi.fn(async (_id: string, skill: ExamSkill) => {
+      if (skill !== seccion?.skill) throw new ExamError('invalid', { detail: 'seccion_cerrada' });
+      seccion = { skill, open: false, remainingS: 0 };
+      return vista();
+    }),
+    startSection: vi.fn(async (_id: string, skill: ExamSkill) => {
+      const minutos = estado.sections.find((x) => x.skill === skill)!.minutes;
+      if (skill !== seccion?.skill) seccion = { skill, open: true, remainingS: minutos * 60 };
+      return vista();
+    }),
+    /** Pasa a la sección `skill`, como quien terminó las anteriores. */
+    irA(skill: ExamSkill, remainingS = 1200) {
+      seccion = { skill, open: true, remainingS };
+    },
+    /** Cambia lo que dice el servidor de la sección actual (el tiempo pasó, otra pestaña la cerró). */
+    ponerSeccion(cambio: { open?: boolean; remainingS?: number }) {
+      seccion = { ...seccion!, ...cambio };
+    },
     answer: vi.fn(async (_id: string, slot: number, choice: number) => {
+      cambiar(slot, { answer: choice });
       respuestas.set(slot, choice);
-      estado = {
-        ...estado,
-        attempt: estado.attempt && {
-          ...estado.attempt,
-          questions: estado.attempt.questions.map((q) =>
-            q.slot === slot ? { ...q, answer: choice } : q,
-          ),
-        },
-      };
     }),
     answerText: vi.fn(async (_id: string, slot: number, text: string) => {
+      cambiar(slot, { text });
       textos.set(slot, text);
-      estado = {
-        ...estado,
-        attempt: estado.attempt && {
-          ...estado.attempt,
-          questions: estado.attempt.questions.map((q) => (q.slot === slot ? { ...q, text } : q)),
-        },
-      };
     }),
     textos,
     ponerPlays,
     // Como `exam_listen`: cuenta hasta 2; un reintento tras una reproducción no cuenta (la gracia de 30 s).
     listen: vi.fn(async (_id: string, slot: number, retry = false) => {
-      const n = estado.attempt?.questions.find((q) => q.slot === slot)?.plays ?? 0;
+      const n = todas.find((q) => q.slot === slot)?.plays ?? 0;
       if (retry && n > 0) return { url: `https://audio.test/${slot}.mp3?token=t`, plays: n };
       if (n >= 2) throw new ExamError('invalid', { detail: 'listen_used' });
       ponerPlays(slot, n + 1);
@@ -177,16 +209,12 @@ function examenFingido(
     }),
     uploadVoice: vi.fn(async (_id: string, slot: number, _clip: unknown, rerecord: boolean) => {
       const takes = rerecord ? 2 : 1;
-      estado = {
-        ...estado,
-        attempt: estado.attempt && {
-          ...estado.attempt,
-          questions: estado.attempt.questions.map((x) => (x.slot === slot ? { ...x, takes } : x)),
-        },
-      };
+      cambiar(slot, { takes });
       return { takes };
     }),
-    submit: vi.fn(async () => {
+    submit: vi.fn(async (_id: string): Promise<ExamStatus> => {
+      if (estado.attempt?.status === 'abierto' && seccion?.skill !== orden().at(-1))
+        throw new ExamError('invalid', { detail: 'faltan_secciones' });
       if ([...textos.values()].some((x) => x.includes('FALLA'))) {
         estado = {
           ...estado,
@@ -210,7 +238,7 @@ function examenFingido(
       };
       return estado;
     }),
-  };
+  } satisfies ExamRemote & Record<string, unknown>;
   return exam;
 }
 
@@ -275,7 +303,8 @@ describe('puerta del examen', () => {
     await userEvent.click(await within(puerta).findByRole('button', { name: 'Examen de A1' }));
     const reglas = await screen.findByTestId('exam-rules');
     expect(reglas.textContent).toContain('Lectura: 8 preguntas');
-    expect(reglas.textContent).not.toContain('min');
+    expect(reglas.textContent).toContain('Lectura: 8 preguntas · 20 min');
+    expect(reglas.textContent).toContain('Cada sección tiene su tiempo');
     expect(reglas.textContent).toContain('75\u00a0%');
     expect(reglas.textContent).toContain('un intento por día');
     expect(reglas.textContent).toContain('nivel alcanzado en LinguaPop');
@@ -431,8 +460,12 @@ describe('examen con escritura (historia 5)', () => {
     for (let i = 0; i < 8; i++) {
       const radios = within(await screen.findByRole('radiogroup')).getAllByRole('radio');
       await userEvent.click(radios[1]!);
-      await userEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
+      await userEvent.click(
+        screen.getByRole('button', { name: i === 7 ? 'Terminar sección' : 'Siguiente' }),
+      );
     }
+    await userEvent.click(await screen.findByRole('button', { name: 'Empezar sección' }));
+    await screen.findByRole('textbox', { name: 'Tu respuesta' });
   }
 
   it('las reglas cuentan las tareas de escritura', async () => {
@@ -477,6 +510,7 @@ describe('examen con escritura (historia 5)', () => {
     const exam = examenFingido({}, { escritura: true });
     await exam.start();
     for (let slot = 1; slot <= 8; slot++) await exam.answer(INTENTO, slot, 1);
+    exam.irA('write');
     await exam.answerText(INTENTO, 9, 'Guardado antes.');
     await abrir('/mundo/A1/examen', exam);
     expect(await screen.findByTestId('exam-progress')).toHaveTextContent('Tarea 2 de 2');
@@ -488,6 +522,7 @@ describe('examen con escritura (historia 5)', () => {
     const exam = examenFingido({}, { escritura: true });
     await exam.start();
     for (let slot = 1; slot <= 8; slot++) await exam.answer(INTENTO, slot, 1);
+    exam.irA('write');
     await exam.answerText(INTENTO, 9, 'Uno.');
     exam.answerText = vi.fn(async () => {
       throw new ExamError('network');
@@ -507,6 +542,7 @@ describe('examen con escritura (historia 5)', () => {
     const exam = examenFingido({}, { escritura: true });
     await exam.start();
     for (let slot = 1; slot <= 8; slot++) await exam.answer(INTENTO, slot, 1);
+    exam.irA('write');
     const guardar = exam.answerText;
     let fallar = true;
     exam.answerText = vi.fn(async (id: string, slot: number, text: string) => {
@@ -531,6 +567,7 @@ describe('examen con escritura (historia 5)', () => {
     const exam = examenFingido({}, { escritura: true });
     await exam.start();
     for (let slot = 1; slot <= 8; slot++) await exam.answer(INTENTO, slot, 1);
+    exam.irA('write');
     const { router } = await abrir('/mundo/A1/examen', exam);
     await userEvent.type(
       await screen.findByRole('textbox', { name: 'Tu respuesta' }),
@@ -542,18 +579,21 @@ describe('examen con escritura (historia 5)', () => {
     expect(router.state.location.pathname).not.toBe('/mundo/A1/examen');
   });
 
-  it('con la IA caída: «Estamos calificando tu escritura» y vuelve al mapa', async () => {
+  it('con la IA caída: «Estamos calificando», se puede reintentar y volver al mapa', async () => {
     const exam = examenFingido({}, { escritura: true });
     await exam.start();
     for (let slot = 1; slot <= 8; slot++) await exam.answer(INTENTO, slot, 1);
+    exam.irA('write');
     await exam.answerText(INTENTO, 9, 'Uno.');
     const { router } = await abrir('/mundo/A1/examen', exam);
     await userEvent.type(await screen.findByRole('textbox', { name: 'Tu respuesta' }), 'FALLA');
     await userEvent.click(screen.getByRole('button', { name: 'Enviar' }));
     const aviso = await screen.findByTestId('exam-pending');
-    expect(aviso).toHaveTextContent(
-      'Estamos calificando tu escritura y tu habla. Te avisamos al terminar.',
-    );
+    expect(aviso).toHaveTextContent('Estamos calificando tu examen. Puede tardar unos minutos.');
+    expect(aviso.textContent).not.toMatch(/avis/i);
+    await userEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+    expect(await screen.findByTestId('exam-pending')).toBeInTheDocument();
+    expect(exam.status).toHaveBeenCalledTimes(2);
     await userEvent.click(screen.getByRole('button', { name: 'Volver al mapa' }));
     expect(router.state.location.pathname).toBe('/aprender');
   });
@@ -565,13 +605,11 @@ describe('examen con escritura (historia 5)', () => {
         canStart: false,
         blocked: 'not_eligible',
         detail: 'not_calibrated',
-        attempt: { id: INTENTO, status: 'pendiente_ia', level: 'A1', questions: [] },
+        attempt: { id: INTENTO, status: 'pendiente_ia', level: 'A1', section: null, questions: [] },
       }),
     );
     const puerta = await screen.findByTestId('exam-gate');
-    expect(
-      await within(puerta).findByText('Estamos calificando tu escritura y tu habla.'),
-    ).toBeTruthy();
+    expect(await within(puerta).findByText('Estamos calificando tu examen.')).toBeTruthy();
     expect(within(puerta).getByRole('button', { name: 'Examen de A1' })).toBeEnabled();
   });
 });
@@ -582,6 +620,7 @@ describe('examen con escucha (historia 3)', () => {
     const exam = examenFingido({}, { escucha: true });
     await exam.start();
     for (let slot = 1; slot <= 8; slot++) await exam.answer(INTENTO, slot, 1);
+    exam.irA('listen');
     const abierto = await abrir('/mundo/A1/examen', exam, { examAudio: audio });
     expect(await screen.findByTestId('exam-progress')).toHaveTextContent(
       'Sección 2 de 2: Escucha · Pregunta 1 de 8',
@@ -620,8 +659,9 @@ describe('examen con escucha (historia 3)', () => {
     const exam = examenFingido({}, { escucha: true });
     await exam.start();
     for (let slot = 1; slot <= 8; slot++) await exam.answer(INTENTO, slot, 1);
-    (exam.ponerPlays as (slot: number, plays: number) => void)(9, 1);
-    (exam.ponerPlays as (slot: number, plays: number) => void)(10, 2);
+    exam.irA('listen');
+    exam.ponerPlays(9, 1);
+    exam.ponerPlays(10, 2);
     await abrir('/mundo/A1/examen', exam);
     expect(await screen.findByRole('button', { name: 'Repetir (1 vez)' })).toBeEnabled();
     await userEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
@@ -730,6 +770,7 @@ describe('examen con habla (historia 6)', () => {
     const exam = examenFingido({}, { habla: true });
     await exam.start();
     for (let slot = 1; slot <= 8; slot++) await exam.answer(INTENTO, slot, 1);
+    exam.irA('speak');
     preparar?.(exam);
     const grabadora = grabadoraFingida();
     const app = await abrir('/mundo/A1/examen', exam, { examRecorder: grabadora });
@@ -840,7 +881,8 @@ describe('examen con habla (historia 6)', () => {
     act(() => services.connectivity.setState({ online: true }));
     await tocar('Reintentar subida');
     expect(await screen.findByText('Grabado')).toBeInTheDocument();
-    expect(exam.status).toHaveBeenCalledTimes(1);
+    // Al volver la red relee `estado` para ajustar el tiempo, sin quitar la pantalla.
+    expect(exam.status).toHaveBeenCalledTimes(2);
   });
 
   it('«Siguiente» detiene y sube; al recargar abre en la primera tarea sin grabar', async () => {
@@ -1038,5 +1080,360 @@ describe('examen con habla (historia 6)', () => {
     await tocar('Grabar');
     await tocar('Detener');
     expect(await screen.findByTestId('exam-result')).toBeInTheDocument();
+  });
+});
+
+describe('secciones con plazo (historia 7)', () => {
+  type Fingido = ReturnType<typeof examenFingido>;
+  const sinRed = async () => {
+    throw new ExamError('network');
+  };
+  const boton = (name: string) => screen.findByRole('button', { name });
+  const tocar = async (name: string) => userEvent.click(await boton(name));
+  /** Deja correr los guardados encadenados. */
+  const asentar = async () => {
+    for (let i = 0; i < 5; i++) await act(async () => undefined);
+  };
+  const volverAlFrente = async () => {
+    act(() => void document.dispatchEvent(new Event('visibilitychange')));
+    await asentar();
+  };
+
+  /** Un intento de lectura y otra sección, ya empezado. */
+  async function empezado(que: Parameters<typeof examenFingido>[1]) {
+    const exam = examenFingido({}, que);
+    await exam.start();
+    return exam;
+  }
+
+  /** Corre `prueba` con el reloj en la mano: `avanzar(s)` mueve el tiempo y deja terminar lo pendiente. */
+  async function conReloj(prueba: (avanzar: (s: number) => Promise<void>) => Promise<void>) {
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'performance'],
+      shouldAdvanceTime: true,
+    });
+    try {
+      await prueba(async (s) => {
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(s * 1000);
+        });
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  }
+  const escribir = (texto: string) =>
+    fireEvent.change(screen.getByRole('textbox', { name: 'Tu respuesta' }), {
+      target: { value: texto },
+    });
+
+  it('al retomar: la sección, las respuestas y el tiempo que queda', async () => {
+    const exam = await empezado({ escritura: true });
+    await exam.answer(INTENTO, 1, 1);
+    exam.ponerSeccion({ remainingS: 754 });
+    await abrir('/mundo/A1/examen', exam);
+    expect(await screen.findByTestId('exam-progress')).toHaveTextContent('Pregunta 2 de 8');
+    expect(screen.getByTestId('exam-clock')).toHaveTextContent('Tiempo restante: 12:34');
+    await tocar('Anterior');
+    expect(within(screen.getByRole('radiogroup')).getAllByRole('radio')[1]).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+  });
+
+  it('«Terminar sección» avisa cuántas faltan; confirmada, muestra la que sigue y su reloj arranca al empezarla', async () => {
+    const exam = await empezado({ escritura: true });
+    for (let slot = 1; slot <= 6; slot++) await exam.answer(INTENTO, slot, 1);
+    const { unmount } = await abrir('/mundo/A1/examen', exam);
+    await tocar('Siguiente');
+    expect(screen.queryByRole('button', { name: 'Enviar' })).toBeNull();
+    await tocar('Terminar sección');
+    expect(await screen.findByTestId('exam-left')).toHaveTextContent('Te quedan 2 sin responder');
+    await tocar('Seguir respondiendo');
+    expect(exam.closeSection).not.toHaveBeenCalled();
+    await tocar('Terminar sección');
+    await userEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Terminar sección' }),
+    );
+    expect(exam.closeSection).toHaveBeenCalledWith(INTENTO, 'read');
+    const texto = 'Sección 2 de 2: Escritura · 2 tareas · 25 min';
+    expect(await screen.findByTestId('exam-break')).toHaveTextContent(texto);
+    expect(exam.startSection).not.toHaveBeenCalled();
+    // Reabrir ahí muestra lo mismo.
+    unmount();
+    await abrir('/mundo/A1/examen', exam);
+    expect(await screen.findByTestId('exam-break')).toHaveTextContent(texto);
+    await tocar('Empezar sección');
+    expect(exam.startSection).toHaveBeenCalledWith(INTENTO, 'write');
+    expect(await screen.findByTestId('exam-clock')).toHaveTextContent('25:00');
+    expect(screen.getByRole('textbox', { name: 'Tu respuesta' })).toHaveValue('');
+    expect(exam.submit).not.toHaveBeenCalled();
+  });
+
+  it('sin red al terminar o al empezar: avisa y se puede reintentar', async () => {
+    const exam = await empezado({ escritura: true });
+    for (let slot = 1; slot <= 8; slot++) await exam.answer(INTENTO, slot, 1);
+    exam.closeSection.mockImplementationOnce(sinRed);
+    exam.startSection.mockImplementationOnce(sinRed);
+    await abrir('/mundo/A1/examen', exam);
+    for (let i = 0; i < 7; i++) await tocar('Siguiente');
+    await tocar('Terminar sección');
+    expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo terminar la sección');
+    await tocar('Terminar sección');
+    await tocar('Empezar sección');
+    expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo empezar la sección');
+    await tocar('Empezar sección');
+    expect(await screen.findByRole('textbox', { name: 'Tu respuesta' })).toBeInTheDocument();
+  });
+
+  it('una respuesta que no se guardó no deja terminar la sección', async () => {
+    const exam = await empezado({ escritura: true });
+    for (let slot = 1; slot <= 7; slot++) await exam.answer(INTENTO, slot, 1);
+    let fallar!: () => void;
+    exam.answer.mockImplementationOnce(
+      () => new Promise((_, no) => (fallar = () => no(new ExamError('network')))),
+    );
+    await abrir('/mundo/A1/examen', exam);
+    const radios = within(await screen.findByRole('radiogroup')).getAllByRole('radio');
+    await userEvent.click(radios[1]!);
+    await tocar('Terminar sección');
+    await act(async () => fallar());
+    expect(await screen.findByText(/No se pudo terminar la sección/)).toBeInTheDocument();
+    expect(exam.closeSection).not.toHaveBeenCalled();
+  });
+
+  it('autoguardado: a los 3 s, sin repetir lo guardado, y se cancela al salir', async () => {
+    const exam = await empezado({ escritura: true });
+    exam.irA('write');
+    await conReloj(async (avanzar) => {
+      await abrir('/mundo/A1/examen', exam);
+      await screen.findByRole('textbox', { name: 'Tu respuesta' });
+      escribir('My fam');
+      await avanzar(1);
+      escribir('My family');
+      expect(exam.answerText).not.toHaveBeenCalled();
+      await avanzar(2.5);
+      expect(exam.answerText.mock.calls).toEqual([[INTENTO, 9, 'My family']]);
+      await avanzar(10);
+      expect(exam.answerText).toHaveBeenCalledTimes(1);
+      escribir('My family is');
+      fireEvent.click(screen.getByRole('button', { name: 'Salir del examen' }));
+      await avanzar(10);
+      expect(exam.answerText.mock.calls.slice(1)).toEqual([[INTENTO, 9, 'My family is']]);
+    });
+  });
+
+  it('un autoguardado que falló se reintenta al volver la red', async () => {
+    const exam = await empezado({ escritura: true });
+    exam.irA('write');
+    await conReloj(async (avanzar) => {
+      const { services } = await abrir('/mundo/A1/examen', exam);
+      await screen.findByRole('textbox', { name: 'Tu respuesta' });
+      exam.answerText.mockImplementationOnce(sinRed);
+      act(() => services.connectivity.setState({ online: false }));
+      escribir('Hello');
+      await avanzar(4);
+      expect(screen.getByRole('alert')).toHaveTextContent('No se pudo guardar');
+      act(() => services.connectivity.setState({ online: true }));
+      await avanzar(1);
+      expect(exam.answerText).toHaveBeenCalledTimes(2);
+      expect(exam.textos.get(9)).toBe('Hello');
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(screen.getByRole('textbox', { name: 'Tu respuesta' })).toHaveValue('Hello');
+    });
+  });
+
+  it('plazo cumplido: avisa a 1 min, guarda lo escrito y envía la última sección sin preguntar', async () => {
+    const exam = await empezado({ escritura: true });
+    exam.irA('write', 62);
+    await conReloj(async (avanzar) => {
+      await abrir('/mundo/A1/examen', exam);
+      await screen.findByRole('textbox', { name: 'Tu respuesta' });
+      expect(screen.getByTestId('exam-time-notice')).toBeEmptyDOMElement();
+      await avanzar(3);
+      expect(screen.getByTestId('exam-time-notice')).toHaveTextContent('Queda 1 minuto o menos');
+      await avanzar(57);
+      expect(exam.submit).not.toHaveBeenCalled();
+      escribir('A medias');
+      await avanzar(3);
+      expect(exam.answerText).toHaveBeenLastCalledWith(INTENTO, 9, 'A medias');
+      expect(exam.submit).toHaveBeenCalledTimes(1);
+      expect(screen.getByTestId('exam-result')).toBeInTheDocument();
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+  });
+
+  it('plazo cumplido a mitad del examen: cierra el aviso abierto y pasa a la siguiente', async () => {
+    const exam = await empezado({ escritura: true });
+    for (let slot = 1; slot <= 6; slot++) await exam.answer(INTENTO, slot, 1);
+    exam.ponerSeccion({ remainingS: 5 });
+    await conReloj(async (avanzar) => {
+      await abrir('/mundo/A1/examen', exam);
+      fireEvent.click(await boton('Siguiente'));
+      fireEvent.click(await boton('Terminar sección'));
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+      await avanzar(6);
+      expect(exam.closeSection).toHaveBeenCalledTimes(1);
+      expect(screen.getByTestId('exam-break')).toHaveTextContent('Escritura');
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+  });
+
+  it('plazo cumplido sin que nada llegue: pasa igual a la siguiente', async () => {
+    const exam = await empezado({ escritura: true });
+    exam.ponerSeccion({ remainingS: 2 });
+    await conReloj(async (avanzar) => {
+      await abrir('/mundo/A1/examen', exam);
+      await screen.findByRole('radiogroup');
+      exam.closeSection.mockImplementation(sinRed);
+      exam.status.mockImplementation(sinRed);
+      await avanzar(3);
+      expect(screen.getByTestId('exam-break')).toHaveTextContent('Sección 2 de 2: Escritura');
+    });
+  });
+
+  it.each([
+    ['responde: vale su resultado, con celebración, sin enviar otra vez', true],
+    ['falla: el cierre por plazo envía de nuevo', false],
+  ])('el plazo se cumple con el envío en camino y %s', async (_nombre, responde) => {
+    const exam = await empezado({ escritura: true });
+    for (let slot = 1; slot <= 8; slot++) await exam.answer(INTENTO, slot, 1);
+    exam.irA('write', 5);
+    const enviar = exam.submit.getMockImplementation()!;
+    let soltar!: () => void;
+    const espera = new Promise<void>((si) => (soltar = si));
+    exam.submit.mockImplementationOnce(async (id) => {
+      await espera;
+      if (!responde) throw new ExamError('network');
+      return enviar(id);
+    });
+    await conReloj(async (avanzar) => {
+      await abrir('/mundo/A1/examen', exam);
+      fireEvent.click(await boton('Siguiente'));
+      fireEvent.click(await boton('Enviar'));
+      await avanzar(7);
+      expect(screen.getByTestId('exam-clock')).toHaveTextContent('0:00');
+      expect(exam.submit).toHaveBeenCalledTimes(1);
+      soltar();
+      await avanzar(1);
+      expect(exam.submit).toHaveBeenCalledTimes(responde ? 1 : 2);
+      expect(screen.getByTestId('exam-result')).toHaveTextContent('¡APROBASTE!');
+      expect(screen.getByTestId('confetti')).toBeInTheDocument();
+    });
+  });
+
+  it('salir guarda también el texto de otra tarea que había fallado', async () => {
+    const exam = await empezado({ escritura: true });
+    exam.irA('write');
+    await abrir('/mundo/A1/examen', exam);
+    await screen.findByRole('textbox', { name: 'Tu respuesta' });
+    exam.answerText.mockImplementationOnce(sinRed);
+    escribir('Primera');
+    await tocar('Siguiente');
+    await screen.findByRole('alert');
+    expect(exam.textos.has(9)).toBe(false);
+    escribir('Segunda');
+    await tocar('Salir del examen');
+    await asentar();
+    expect(exam.textos.get(9)).toBe('Primera');
+    expect(exam.textos.get(10)).toBe('Segunda');
+  });
+
+  it('plazo de la última sin red: «Estamos calificando», y al reintentar envía', async () => {
+    const exam = await empezado({ escritura: true });
+    exam.irA('write', 2);
+    await conReloj(async (avanzar) => {
+      await abrir('/mundo/A1/examen', exam);
+      await screen.findByRole('textbox', { name: 'Tu respuesta' });
+      exam.submit.mockImplementationOnce(sinRed);
+      exam.ponerSeccion({ open: false, remainingS: 0 });
+      await avanzar(3);
+      expect(screen.getByTestId('exam-pending')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+      await avanzar(1);
+      expect(exam.submit).toHaveBeenCalledTimes(2);
+      expect(screen.getByTestId('exam-result')).toBeInTheDocument();
+    });
+  });
+
+  it('plazo cumplido en habla: detiene, sube a la vez lo pendiente y envía aunque falle', async () => {
+    const exam = await empezado({ habla: true });
+    exam.irA('speak', 8);
+    await conReloj(async (avanzar) => {
+      await abrir('/mundo/A1/examen', exam);
+      exam.uploadVoice.mockImplementation(sinRed);
+      fireEvent.click(await boton('Grabar'));
+      fireEvent.click(await boton('Detener'));
+      await screen.findByRole('alert');
+      fireEvent.click(await boton('Siguiente'));
+      fireEvent.click(await boton('Grabar'));
+      await boton('Detener');
+      await avanzar(9);
+      // La que había fallado se reintenta y la que se grababa se detiene y sube.
+      expect(exam.uploadVoice.mock.calls.map((c) => c[1]).sort()).toEqual([10, 9, 9]);
+      expect(screen.queryByTestId('exam-lost')).toBeNull();
+      expect(exam.submit).toHaveBeenCalledTimes(1);
+      expect(screen.getByTestId('exam-result')).toBeInTheDocument();
+    });
+  });
+
+  it('al volver al frente ajusta el tiempo sin perder lo escrito', async () => {
+    const exam = await empezado({ escritura: true });
+    exam.irA('write');
+    await abrir('/mundo/A1/examen', exam);
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Tu respuesta' }), 'Hi');
+    exam.ponerSeccion({ remainingS: 300 });
+    await volverAlFrente();
+    expect(screen.getByTestId('exam-clock')).toHaveTextContent('5:00');
+    expect(screen.getByRole('textbox', { name: 'Tu respuesta' })).toHaveValue('Hi');
+    // Si el plazo se cumplió mientras tanto, guarda lo escrito y cierra.
+    exam.ponerSeccion({ open: false, remainingS: 0 });
+    await volverAlFrente();
+    expect(exam.answerText).toHaveBeenCalledWith(INTENTO, 9, 'Hi');
+    expect(await screen.findByTestId('exam-result')).toBeInTheDocument();
+  });
+
+  it('otra pestaña avanzó: el guardado rechazado relee el estado y muestra la sección actual', async () => {
+    const exam = await empezado({ escritura: true });
+    await abrir('/mundo/A1/examen', exam);
+    const radios = within(await screen.findByRole('radiogroup')).getAllByRole('radio');
+    exam.irA('write', 900);
+    await userEvent.click(radios[1]!);
+    expect(await screen.findByRole('textbox', { name: 'Tu respuesta' })).toBeInTheDocument();
+    expect(screen.getByTestId('exam-clock')).toHaveTextContent('15:00');
+  });
+
+  it('antes de habla comprueba el micrófono; sin él avisa y se puede seguir', async () => {
+    const exam = await empezado({ habla: true });
+    exam.ponerSeccion({ open: false, remainingS: 0 });
+    const grabadora = grabadoraFingida();
+    grabadora.check.mockResolvedValue('not-allowed');
+    await abrir('/mundo/A1/examen', exam, { examRecorder: grabadora });
+    await tocar('Empezar sección');
+    const aviso = await screen.findByRole('alert');
+    expect(aviso).toHaveTextContent('no tiene permiso para usar el micrófono');
+    expect(aviso).toHaveTextContent('lo que no grabes vale 0');
+    expect(exam.startSection).not.toHaveBeenCalled();
+    await tocar('Seguir sin micrófono');
+    expect(await screen.findByTestId('exam-speak')).toBeInTheDocument();
+  });
+
+  it('función del servidor sin secciones: error con «Reintentar», nunca «Enviar»', async () => {
+    const exam: Fingido = await empezado({});
+    const viejo = await exam.status();
+    exam.status.mockResolvedValue({ ...viejo, attempt: { ...viejo.attempt!, section: null } });
+    await abrir('/mundo/A1/examen', exam);
+    expect(await boton('Reintentar')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Enviar' })).toBeNull();
+    expect(screen.queryByTestId('exam-progress')).toBeNull();
+  });
+
+  it('un resultado de hoy no tapa el intento en curso', async () => {
+    const result = { attemptId: 'ayer', level: 'A1' as const, passed: false, scores: null };
+    const exam = examenFingido({ result });
+    await exam.start();
+    await abrir('/mundo/A1/examen', exam);
+    expect(await screen.findByTestId('exam-progress')).toBeInTheDocument();
+    expect(screen.queryByTestId('exam-result')).toBeNull();
   });
 });

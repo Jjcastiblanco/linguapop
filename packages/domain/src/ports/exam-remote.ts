@@ -25,6 +25,20 @@ export type ExamQuestion = {
   takes?: number;
 };
 
+/**
+ * La sección actual de un intento abierto. Los segundos los cuenta el servidor: la app solo cuenta hacia atrás desde
+ * que los recibe, sin mirar la hora del teléfono.
+ */
+export type ExamSection = {
+  skill: ExamSkill;
+  /** ¿Se puede responder? Falso si la persona la terminó o se cumplió su plazo. */
+  open: boolean;
+  /** Segundos enteros que le quedan (0 si no está abierta). */
+  remainingS: number;
+  /** La que sigue y lo que duraría si empezara ahora; `null` en la última. */
+  next: { skill: ExamSkill; seconds: number } | null;
+};
+
 /** Una grabación lista para subir (`Blob` del navegador). `type` puede traer `codecs`. */
 export type ExamVoiceClip = {
   readonly type: string;
@@ -51,11 +65,15 @@ export type ExamStatus = {
   detail: string | null;
   /** Cuándo vuelve a abrir (instante ISO) si el intento de hoy ya se usó. */
   reopensAt: string | null;
-  /** El intento en curso (con sus preguntas si está abierto). */
+  /**
+   * El intento en curso. `questions` son las de la sección abierta; entre secciones viene vacío. `section` es `null`
+   * si el intento ya no está abierto, o si la función del servidor es anterior a las secciones.
+   */
   attempt: {
     id: string;
     status: ExamAttemptStatus;
     level: Level;
+    section: ExamSection | null;
     questions: ExamQuestion[];
   } | null;
   /** El último intento calificado hoy. */
@@ -71,7 +89,9 @@ export type ExamStatus = {
 /**
  * Por qué falló una operación: sin sesión, interruptor apagado, sin el rol que pide la operación (calibrar), intento
  * en curso, intento del día usado, sin derecho a presentar (C2 aprobado, sin banco o sin calibrar), entrada
- * rechazada (también una escucha ya oída dos veces: `invalid` con `detail: 'listen_used'`), servidor caído o sin red.
+ * rechazada (`invalid`; su `detail` dice cuáles: `listen_used`, una escucha ya oída dos veces; `seccion_cerrada`, fuera
+ * de la sección abierta; `cerrado`, el intento ya no está abierto; `faltan_secciones`, enviar antes de la última),
+ * servidor caído o sin red.
  */
 export type ExamFailure =
   | 'signed-out'
@@ -130,6 +150,13 @@ export interface ExamRemote {
     clip: ExamVoiceClip,
     rerecord: boolean,
   ): Promise<{ takes: number }>;
+  /** Termina la sección actual y devuelve el estado nuevo. Repetirlo no cambia nada; no se vuelve a abrir. */
+  closeSection(attemptId: string, skill: ExamSkill): Promise<ExamStatus>;
+  /**
+   * Empieza la sección que sigue y devuelve el estado con sus preguntas. El reloj arranca aquí; repetirlo no lo
+   * reinicia.
+   */
+  startSection(attemptId: string, skill: ExamSkill): Promise<ExamStatus>;
   /** Envía el intento y devuelve el estado ya calificado (o pendiente, si la IA falló). */
   submit(attemptId: string): Promise<ExamStatus>;
 }

@@ -3,26 +3,25 @@ import {
   EXAM_PASS_SKILL,
   EXAM_PASS_TOTAL,
   examMissing,
+  examReinforce,
   gradedSkills,
-  toReinforce,
   type ExamScores,
   type ExamStatus,
 } from '@linguapop/domain';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useNavigate } from 'react-router';
 import { useLevelPacks, useProgress, useServices } from '../../composition/context';
-import { interfaceLanguage, t, type TextKey } from '../../i18n';
+import { t, type TextKey } from '../../i18n';
 import { Fox } from '../../mascots';
 import { Confetti } from '../../ui/Confetti';
 import { useSkillPractice } from '../learn/practica-de-habilidad';
 import bars from '../learn/SkillBars.module.css';
 import styles from './ExamResult.module.css';
 import { skillName } from './ExamGate';
+import { formatTime } from './formato';
 
 /** Cuánto se espera la sincronización que abre el siguiente mundo antes de ir al mapa (milisegundos). */
 export const OPEN_NEXT_TIMEOUT_MS = 10_000;
-/** Refuerzos que se listan como máximo. */
-const MAX_REINFORCE = 3;
 
 type ExamResultData = NonNullable<ExamStatus['result']>;
 
@@ -31,7 +30,7 @@ type ExamResultData = NonNullable<ExamStatus['result']>;
  * (AD-51): la pantalla se elige con `result.passed` del servidor y la copia de la regla 75/60 solo explica. Sin
  * emojis. Al aprobar: confeti y `win` (una sola vez, solo al llegar de enviar), insignia dorada, «Ya eres …», la
  * línea «Puedes…», nota y barras, y el botón al siguiente mundo, que espera la sincronización. Al no aprobar: qué
- * faltó, la regla, barras con la marca de 60, hasta 3 refuerzos de la habilidad más baja y la hora de reapertura.
+ * faltó, la regla, barras con la marca de 60, hasta 3 refuerzos de las habilidades que faltaron y la hora de reapertura.
  */
 export function ExamResult({
   status,
@@ -56,20 +55,6 @@ const lowerName = (skill: ExerciseSkill) => t(`exam.lower.${skill}` as TextKey);
 function joinList(items: string[]): string {
   if (items.length <= 1) return items.join('');
   return `${items.slice(0, -1).join(', ')}${t('exam.and')}${items.at(-1)}`;
-}
-
-/** Hora local de un instante ISO («12:00 a. m.»), en la zona del progreso. */
-function formatTime(iso: string, timeZone: string): string | null {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return null;
-  const locale = interfaceLanguage() === 'en' ? 'en-US' : 'es-CO';
-  try {
-    return new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit', timeZone }).format(
-      date,
-    );
-  } catch {
-    return new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' }).format(date);
-  }
 }
 
 /** Barras por habilidad del resultado (solo las evaluadas), con la pista y la marca de las barras del mundo. */
@@ -230,13 +215,11 @@ function Failed({ result, reopensAt }: { result: ExamResultData; reopensAt: stri
   const { scores } = result;
 
   const missing = scores ? examMissing(scores) : null;
-  // Habilidad a reforzar: la más baja de las que faltaron; si solo faltó el total, la de nota más baja.
-  const focus: ExerciseSkill | null = scores
-    ? (missing!.skills[0] ??
-      [...gradedSkills(scores)].sort((a, b) => (scores[a] as number) - (scores[b] as number))[0] ??
-      null)
-    : null;
-  const items = units && focus ? toReinforce(units, progress, focus).slice(0, MAX_REINFORCE) : [];
+  // La misma función arma esta lista y la práctica que abre «Empezar refuerzos».
+  const items =
+    units && scores
+      ? examReinforce(units, progress, scores, { speak: skillPractice.canPractice('speak') })
+      : [];
   const time = reopensAt ? formatTime(reopensAt, progress.settings.timeZone) : null;
 
   const leave = (to: string) => {
@@ -244,11 +227,10 @@ function Failed({ result, reopensAt }: { result: ExamResultData; reopensAt: stri
     navigate(to, { replace: true });
   };
   const startPractice = () => {
-    if (!focus) return;
+    if (!scores) return;
     requestSync();
-    skillPractice.practice(focus);
+    skillPractice.practiceExam(scores);
   };
-  const canPractice = items.length > 0 && focus !== null && skillPractice.canPractice(focus);
 
   return (
     <div className={styles.screen} data-testid="exam-result" data-result="failed">
@@ -303,7 +285,7 @@ function Failed({ result, reopensAt }: { result: ExamResultData; reopensAt: stri
           </section>
         )}
         <div className={styles.actions}>
-          {canPractice ? (
+          {items.length > 0 ? (
             <button type="button" className={styles.primary} onClick={startPractice}>
               {t('exam.reinforce.start')}
             </button>

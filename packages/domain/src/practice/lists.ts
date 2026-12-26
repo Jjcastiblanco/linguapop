@@ -7,13 +7,14 @@ import {
 } from '@linguapop/content';
 import {
   WORD_EXERCISE_PREFIX,
+  examReinforce,
   skillOf,
   toReinforce,
   type ProgressState,
   type ReinforceReason,
   type Skill,
 } from '../progress';
-import type { Random } from '../ports';
+import type { ExamScores, Random } from '../ports';
 import type { DayKey } from '../streak';
 import { shuffle } from '../random';
 import { isUnitComplete, isUnitUnlocked } from './unlock';
@@ -174,6 +175,16 @@ export function buildLevelReinforceList(
   return toReinforce(units, progress, skill)
     .map((i) => i.exercise)
     .slice(0, REINFORCE_SIZE);
+}
+
+/** Refuerzo tras reprobar el examen: justo lo que lista `examReinforce`, sin pasar a recordar. */
+export function buildExamReinforceList(
+  units: Course['units'],
+  progress: Pick<ProgressState, 'reviews' | 'errors' | 'speakTyped' | 'lessonsDone'>,
+  scores: ExamScores,
+  speak: boolean,
+): Exercise[] {
+  return examReinforce(units, progress, scores, { speak }).map((i) => i.exercise);
 }
 
 /** Ejercicios vencidos (hoy o antes) de unidades abiertas, del vencimiento más antiguo al más nuevo. */

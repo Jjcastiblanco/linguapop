@@ -64,6 +64,8 @@ function examenFijo(estado: ExamStatus): ExamRemote {
     answerText: vi.fn(async () => undefined),
     listen: vi.fn(async () => ({ url: 'https://audio.test/1.mp3', plays: 1 })),
     uploadVoice: vi.fn(async () => ({ takes: 1 })),
+    closeSection: vi.fn(async () => estado),
+    startSection: vi.fn(async () => estado),
     submit: vi.fn(async () => estado),
   };
 }
@@ -77,6 +79,7 @@ function examenDeUna(alEnviar: ExamStatus): ExamRemote {
       id: INTENTO,
       status: 'abierto',
       level: 'A1',
+      section: { skill: 'read', open: true, remainingS: 1200, next: null },
       questions: [
         {
           slot: 1,
@@ -316,8 +319,45 @@ describe('«Esta vez no»', () => {
     );
   });
 
-  it('sin refuerzos pendientes: «Sigue con las lecciones de A1» al mundo', async () => {
-    const { router } = await abrir(examenFijo(conResultado(false, notas({ read: 50, total: 50 }))));
+  it('la más baja (escucha) sin errores pendientes y lectura con ellos: refuerzos de lectura que se abren', async () => {
+    const fallados = idsDe('read').slice(0, 2);
+    const { router, services } = await abrir(
+      examenFijo(conResultado(false, notas({ read: 50, listen: 25, write: 90, total: 55 }))),
+      { antes: fallar(fallados) },
+    );
+    const refuerzos = await screen.findByTestId('exam-reinforce');
+    expect(refuerzos).toHaveTextContent('Te preparé 2 refuerzos');
+    await userEvent.click(screen.getByRole('button', { name: 'Empezar refuerzos' }));
+    expect(router.state.location.pathname).toBe('/practicar/sesion');
+    const sesion = services.lesson.getState().lesson!;
+    expect(sesion.config.exercises.map((e) => e.id)).toEqual(fallados);
+  });
+
+  it('sin errores pendientes: ejercicios aún no aprendidos de la habilidad que faltó', async () => {
+    await abrir(examenFijo(conResultado(false, notas({ read: 50, total: 50 }))));
+    const refuerzos = await screen.findByTestId('exam-reinforce');
+    expect(within(refuerzos).getAllByRole('listitem')).toHaveLength(3);
+    expect(screen.getByRole('button', { name: 'Empezar refuerzos' })).toBeInTheDocument();
+  });
+
+  it('solo faltó habla y no hay micrófono: sin refuerzos', async () => {
+    await abrir(examenFijo(conResultado(false, notas({ read: 90, speak: 20, total: 55 }))), {
+      canListen: false,
+    });
+    await screen.findByTestId('exam-result');
+    expect(screen.queryByTestId('exam-reinforce')).toBeNull();
+  });
+
+  it('con todo aprendido: «Sigue con las lecciones de A1» al mundo', async () => {
+    const { router } = await abrir(
+      examenFijo(conResultado(false, notas({ read: 50, total: 50 }))),
+      {
+        antes: idsDe('read').map((exerciseId) => ({
+          type: 'exercise_answered@1',
+          payload: { exerciseId, correct: true, mode: 'lesson' },
+        })),
+      },
+    );
     await screen.findByTestId('exam-result');
     expect(screen.queryByTestId('exam-reinforce')).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Sigue con las lecciones de A1' }));

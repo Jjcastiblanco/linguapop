@@ -7,7 +7,15 @@ import {
 import { describe, expect, it } from 'vitest';
 import { exercisesOfLesson } from '../lesson/lesson-list';
 import { foldEvents } from './fold';
-import { SKILL_PASS_PERCENT, reinforceText, skillReport, toReinforce } from './skill-progress';
+import type { ExamScores } from '../ports';
+import {
+  EXAM_REINFORCE_MAX,
+  SKILL_PASS_PERCENT,
+  examReinforce,
+  reinforceText,
+  skillReport,
+  toReinforce,
+} from './skill-progress';
 import { initialProgress, type ProgressState } from './state';
 import { TEST_CONTEXT as ctx, evento } from './test-support';
 
@@ -190,5 +198,78 @@ describe('qué reforzar', () => {
       [speak[0], 'error'],
       [speak[1], 'voice'],
     ]);
+  });
+});
+
+describe('refuerzos tras reprobar el examen', () => {
+  const notas = (n: Partial<ExamScores>): ExamScores => ({
+    read: 100,
+    listen: 100,
+    write: 100,
+    speak: 100,
+    total: 70,
+    ...n,
+  });
+  const falladas = (ids: string[]) =>
+    foldEvents(
+      ids.map((id) => resp(id, false)),
+      ctx,
+    );
+  const ids = (l: ReturnType<typeof examReinforce>) => l.map((i) => i.exercise.id);
+
+  it('la más baja sin errores pendientes y la otra con ellos: salen los de la otra', () => {
+    const read = idsOf('read').slice(0, 2);
+    const lista = examReinforce(units, falladas(read), notas({ listen: 20, read: 50 }));
+    expect(ids(lista)).toEqual(read);
+    expect(lista.every((i) => i.reason === 'error')).toBe(true);
+  });
+
+  it('errores de la nota más baja a la más alta, hasta 3, y nada de las que no faltaron', () => {
+    const [read, listen, write] = [idsOf('read'), idsOf('listen'), idsOf('write')];
+    const s = falladas([write[0]!, ...read.slice(0, 2), ...listen.slice(0, 2)]);
+    const lista = examReinforce(units, s, notas({ listen: 20, read: 50 }));
+    expect(ids(lista)).toEqual([listen[0], listen[1], read[0]]);
+  });
+
+  it('con 1 error pendiente sale 1, sin completar', () => {
+    const [uno] = idsOf('read');
+    expect(ids(examReinforce(units, falladas([uno!]), notas({ read: 50 })))).toEqual([uno]);
+  });
+
+  it('sin errores: lo aún no aprendido de las que faltaron, en el orden del nivel', () => {
+    const read = idsOf('read');
+    const s = foldEvents([resp(read[0]!, true)], ctx);
+    const lista = examReinforce(units, s, notas({ read: 50 }));
+    expect(ids(lista)).toEqual(read.slice(1, 1 + EXAM_REINFORCE_MAX));
+    expect(lista.every((i) => i.reason === 'new' && i.text !== '')).toBe(true);
+    const dos = examReinforce(units, initialProgress(), notas({ read: 50, listen: 20 }));
+    const orden = units.flatMap((u) => u.lessons.flatMap((l) => exercisesOfLesson(u, l)));
+    expect(ids(dos)).toEqual(
+      [
+        ...new Set(
+          orden.filter((e) => e.skill === 'read' || e.skill === 'listen').map((e) => e.id),
+        ),
+      ].slice(0, EXAM_REINFORCE_MAX),
+    );
+  });
+
+  it('solo faltó el total: la de nota más baja', () => {
+    const lista = examReinforce(
+      units,
+      initialProgress(),
+      notas({ read: 70, listen: 65, write: 72, speak: 73 }),
+    );
+    expect(ids(lista)).toEqual(idsOf('listen').slice(0, EXAM_REINFORCE_MAX));
+  });
+
+  it('sin micrófono se omite el habla; todo aprendido, vacío', () => {
+    const soloHabla = notas({ speak: 20 });
+    expect(examReinforce(units, initialProgress(), soloHabla).length).toBeGreaterThan(0);
+    expect(examReinforce(units, initialProgress(), soloHabla, { speak: false })).toEqual([]);
+    const aprendidas = foldEvents(
+      idsOf('read').map((id) => resp(id, true)),
+      ctx,
+    );
+    expect(examReinforce(units, aprendidas, notas({ read: 50 }))).toEqual([]);
   });
 });

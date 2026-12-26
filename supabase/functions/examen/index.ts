@@ -1,5 +1,5 @@
-// Función `examen` (épica examen de nivel, historias 2, 3, 5 y 6; AD-38, AD-43, AD-44): estado, empezar, responder,
-// escuchar, url_voz y enviar el examen de nivel, y calibrar (solo publicadores). Exige una persona con sesión (la clave
+// Función `examen` (épica examen de nivel, historias 2, 3, 5, 6 y 7; AD-38, AD-43, AD-44): estado, empezar, responder,
+// escuchar, url_voz, seccion y enviar el examen de nivel, y calibrar (solo publicadores). Exige una persona con sesión (la clave
 // anónima sola recibe 401), salvo `limpiar`, que llama la base cada hora y solo borra voz vencida. Usa las funciones SQL
 // `exam_*` con `service_role`. El habla se transcribe con Whisper y, como la escritura, se califica con `EXAM_MODEL` por
 // el módulo común de IA. Nunca escribe preguntas, respuestas, textos, transcripciones ni claves en los registros.
@@ -86,6 +86,8 @@ const db: ExamDb = {
       p_slot: slot,
       p_rerecord: rerecord,
     }),
+  section: (userId, attemptId, skill, step) =>
+    rpc('exam_section', { p_user: userId, p_attempt: attemptId, p_skill: skill, p_step: step }),
   saveTranscript: (attemptId, slot, transcript, usage, lease) =>
     rpc('exam_save_transcript', {
       p_attempt: attemptId,

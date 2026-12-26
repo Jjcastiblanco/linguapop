@@ -49,6 +49,13 @@ const estadoConSecretos = (extra: Record<string, unknown> = {}) => ({
     level: 'A1',
     started_at: '2026-12-13T15:00:00+00:00',
     lease_token: 'secreto',
+    section: {
+      skill: 'read',
+      open: true,
+      remaining_s: 1100,
+      next: { skill: 'listen', seconds: 1200, item_key: 'x' },
+      section_started_at: 'secreto',
+    },
     questions: [
       {
         slot: 1,
@@ -77,6 +84,7 @@ function base(over: Partial<ExamDb> = {}) {
     submit: vi.fn(async () => ({ status: 'enviado' })),
     listen: vi.fn(async () => ({ path: AUDIO, plays: 1 })),
     voiceTake: vi.fn(async () => ({ path: TOMA, takes: 0 })),
+    section: vi.fn(async () => ({ ok: true })),
     saveTranscript: vi.fn(async () => ({ ok: true })),
     voiceExpired: vi.fn(async () => []),
     claim: vi.fn(async () => ({
@@ -185,6 +193,10 @@ describe('función examen: entrada, sesión e interruptor', () => {
     { op: 'url_voz', attempt_id: INTENTO },
     { op: 'url_voz', attempt_id: 'abc', slot: 11 },
     { op: 'url_voz', attempt_id: INTENTO, slot: 11, regrabar: 1 },
+    { op: 'seccion', attempt_id: INTENTO, habilidad: 'read' },
+    { op: 'seccion', attempt_id: INTENTO, habilidad: 'total', paso: 'cerrar' },
+    { op: 'seccion', attempt_id: INTENTO, habilidad: 'read', paso: 'abrir' },
+    { op: 'seccion', attempt_id: 'abc', habilidad: 'read', paso: 'cerrar' },
   ])('entrada inválida %j: 400', async (body) => {
     expect((await handleExam(body, deps(base()))).status).toBe(400);
   });
@@ -229,6 +241,12 @@ describe('ninguna respuesta lleva la clave ni metadatos de opciones', () => {
         status: 'abierto',
         level: 'A1',
         started_at: '2026-12-13T15:00:00+00:00',
+        section: {
+          skill: 'read',
+          open: true,
+          remaining_s: 1100,
+          next: { skill: 'listen', seconds: 1200 },
+        },
         questions: [
           {
             slot: 1,
@@ -251,6 +269,7 @@ describe('ninguna respuesta lleva la clave ni metadatos de opciones', () => {
     for (const body of [
       { op: 'empezar' },
       { op: 'responder', attempt_id: INTENTO, slot: 1, opcion: 2 },
+      { op: 'seccion', attempt_id: INTENTO, habilidad: 'read', paso: 'cerrar' },
       { op: 'enviar', attempt_id: INTENTO },
     ]) {
       const r = await handleExam(body, deps(base()));
@@ -301,6 +320,49 @@ describe('empezar', () => {
     await handleExam({ op: 'empezar' }, deps(db));
     expect(db.claim).toHaveBeenCalledWith(INTENTO);
     expect(db.finalize).toHaveBeenCalledBefore(db.start as ReturnType<typeof vi.fn>);
+  });
+});
+
+describe('seccion (historia 7)', () => {
+  it.each(['cerrar', 'empezar'] as const)(
+    '%s pasa a la base y devuelve el estado nuevo',
+    async (paso) => {
+      const db = base();
+      const r = await handleExam(
+        { op: 'seccion', attempt_id: INTENTO, habilidad: 'listen', paso },
+        deps(db),
+      );
+      expect(db.section).toHaveBeenCalledWith(ANA.id, INTENTO, 'listen', paso);
+      expect(db.section).toHaveBeenCalledBefore(db.status as ReturnType<typeof vi.fn>);
+      expect(r.status).toBe(200);
+      expect(r.body).toMatchObject({
+        attempt: { id: INTENTO, section: { skill: 'read', remaining_s: 1100 } },
+      });
+    },
+  );
+
+  it('un paso rechazado o el envío antes de tiempo: 400 con su detalle', async () => {
+    const cerrada = { error: 'invalid', detalle: 'seccion_cerrada' };
+    const db = base({
+      section: vi.fn(async () => cerrada),
+      submit: vi.fn(async () => ({ error: 'invalid', detalle: 'faltan_secciones' })),
+    });
+    expect(
+      await handleExam(
+        { op: 'seccion', attempt_id: INTENTO, habilidad: 'read', paso: 'cerrar' },
+        deps(db),
+      ),
+    ).toEqual({ status: 400, body: cerrada });
+    expect(await handleExam({ op: 'enviar', attempt_id: INTENTO }, deps(db))).toEqual({
+      status: 400,
+      body: { error: 'invalid', detalle: 'faltan_secciones' },
+    });
+    expect(db.status).not.toHaveBeenCalled();
+  });
+
+  it('un intento sin sección (ya cerrado) sale con null', () => {
+    const s = publicStatus(estadoConSecretos({ attempt: { id: INTENTO, status: 'vencido' } }));
+    expect((s.attempt as Record<string, unknown>).section).toBeNull();
   });
 });
 

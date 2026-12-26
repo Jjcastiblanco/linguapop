@@ -1,5 +1,5 @@
 import type { ExerciseSkill, Unit } from '@linguapop/content';
-import { dayKey, practiceConfig } from '@linguapop/domain';
+import { dayKey, practiceConfig, type ExamScores, type PracticeKind } from '@linguapop/domain';
 import { useNavigate } from 'react-router';
 import { useProgress, useServices } from '../../composition/context';
 import { PRACTICE_SESSION_PATH } from '../practice/PracticeScreen';
@@ -10,6 +10,8 @@ export type SkillPractice = {
   canPractice: (skill: ExerciseSkill) => boolean;
   /** Arma la práctica `reinforce-level` de esa habilidad y la abre; `false` si no se pudo (sin micrófono o sin nada). */
   practice: (skill: ExerciseSkill) => boolean;
+  /** Abre los refuerzos tras reprobar (`reinforce-exam`): los mismos que lista `examReinforce`. */
+  practiceExam: (scores: ExamScores) => boolean;
 };
 
 /** Abre el refuerzo de una habilidad sobre las unidades de un nivel, con la regla del micrófono para habla. */
@@ -21,11 +23,10 @@ export function useSkillPractice(units: readonly Unit[]): SkillPractice {
   const canPractice = (skill: ExerciseSkill) =>
     skill !== 'speak' || composition.speech.capabilities().canListen;
 
-  const practice = (skill: ExerciseSkill) => {
-    if (!canPractice(skill)) return false;
+  const open = (request: PracticeKind) => {
     const today = dayKey(composition.clock.now(), progress.settings.timeZone);
     const result = practiceConfig(
-      { kind: 'reinforce-level', units: [...units], skill },
+      request,
       { units: composition.course.units, progress, random: composition.random },
       today,
     );
@@ -35,5 +36,11 @@ export function useSkillPractice(units: readonly Unit[]): SkillPractice {
     return true;
   };
 
-  return { canPractice, practice };
+  const practice = (skill: ExerciseSkill) =>
+    canPractice(skill) && open({ kind: 'reinforce-level', units: [...units], skill });
+
+  const practiceExam = (scores: ExamScores) =>
+    open({ kind: 'reinforce-exam', units: [...units], scores, speak: canPractice('speak') });
+
+  return { canPractice, practice, practiceExam };
 }

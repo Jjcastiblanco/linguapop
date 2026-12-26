@@ -166,8 +166,17 @@ export function useExamVoice(attemptId: string, questions: ExamQuestion[], onSta
     const lost = [...data.current]
       .filter(([, v]) => v.phase === 'failed' || v.problem !== null)
       .map(([slot]) => slot);
-    return { stale: stale.current, lost };
+    const wasStale = stale.current;
+    stale.current = false;
+    return { stale: wasStale, lost };
   };
 
-  return { voices, seconds, record, stop, discard, retry: upload, uploaded, settle };
+  /** Se acabó el tiempo: detiene lo que se graba y sube a la vez todo lo pendiente. No rechaza ni pregunta. */
+  const flush = async (): Promise<void> => {
+    const failed = [...data.current].filter(([, v]) => v.phase === 'failed');
+    await Promise.all([stop(), ...failed.map(([slot]) => upload(slot))]);
+    await uploaded();
+  };
+
+  return { voices, seconds, record, stop, discard, retry: upload, uploaded, settle, flush };
 }

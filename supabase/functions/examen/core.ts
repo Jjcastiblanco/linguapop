@@ -1,4 +1,4 @@
-// Lógica de la función `examen` (épica examen de nivel, historias 2, 3, 5 y 6; AD-38, AD-39, AD-41..AD-45), sin
+// Lógica de la función `examen` (épica examen de nivel, historias 2, 3, 5, 6 y 7; AD-38, AD-39, AD-41..AD-45), sin
 // Deno ni Supabase: la base y la IA llegan inyectadas y las pruebas corren con Vitest. Las transiciones del
 // intento las hacen las funciones SQL `exam_*` bajo el candado de la persona; aquí se valida la entrada, se
 // comprueba el interruptor, se transcribe el habla, se califican la escritura y el habla con la IA y la nota con la
@@ -52,6 +52,7 @@ export const OPERATIONS = [
   'responder',
   'escuchar',
   'url_voz',
+  'seccion',
   'enviar',
   'calibrar',
   'limpiar',
@@ -86,6 +87,9 @@ const AUDIO_PATH = /^[0-9a-f]{64}\.mp3$/;
 
 type Row = Record<string, unknown>;
 
+/** Paso de sección: terminar la actual o empezar la siguiente. */
+export type SectionStep = 'cerrar' | 'empezar';
+
 /** La combinación con que se califica: modelo y versión del prompt por habilidad con IA. */
 export type Grader = Record<AiSkill, { model: string; version: string }>;
 
@@ -107,6 +111,11 @@ export type ExamDb = {
    * ya hay una y no se pidió regrabar, o `{ error, detalle? }`.
    */
   voiceTake(userId: string, attemptId: string, slot: number, rerecord: boolean): Promise<Row>;
+  /**
+   * Un paso de sección (`exam_section`): `cerrar` la actual o `empezar` la siguiente. Repetirlo no cambia nada.
+   * Devuelve `{ ok }` o `{ error, detalle? }`.
+   */
+  section(userId: string, attemptId: string, skill: Skill, step: SectionStep): Promise<Row>;
   claim(attemptId: string): Promise<Row>;
   /** Guarda la transcripción de un slot de habla, una vez, y cobra Whisper (`exam_save_transcript`). */
   saveTranscript(
@@ -213,6 +222,7 @@ type Input =
   | { op: 'responder'; attemptId: string; slot: number; text: string }
   | { op: 'escuchar'; attemptId: string; slot: number; retry: boolean }
   | { op: 'url_voz'; attemptId: string; slot: number; rerecord: boolean }
+  | { op: 'seccion'; attemptId: string; skill: Skill; step: SectionStep }
   | { op: 'enviar'; attemptId: string }
   | ({ op: 'calibrar' } & Calibrate);
 
@@ -261,6 +271,11 @@ function validate(body: unknown): Input | null {
   const attemptId = b.attempt_id;
   if (typeof attemptId !== 'string' || !UUID.test(attemptId)) return null;
   if (op === 'enviar') return { op, attemptId };
+  if (op === 'seccion') {
+    const { habilidad, paso } = b;
+    if (!isSkill(habilidad) || (paso !== 'cerrar' && paso !== 'empezar')) return null;
+    return { op, attemptId, skill: habilidad, step: paso };
+  }
   if (op !== 'responder' && op !== 'escuchar' && op !== 'url_voz') return null;
   const { slot, opcion, texto } = b;
   if (typeof slot !== 'number' || !Number.isInteger(slot) || slot < 1 || slot > 100) return null;
@@ -350,6 +365,21 @@ export function sameGrader(stored: unknown, current: Grader | null, skill: AiSki
   );
 }
 
+/** La sección actual de un intento abierto, campo por campo: la hora la cuenta el servidor en segundos que quedan. */
+function publicSection(raw: unknown): Record<string, unknown> | null {
+  const section = obj(raw);
+  if (!section) return null;
+  const next = obj(section.next);
+  return {
+    skill: isSkill(section.skill) ? section.skill : null,
+    open: section.open === true,
+    remaining_s: int(section.remaining_s) ?? 0,
+    next: next
+      ? { skill: isSkill(next.skill) ? next.skill : null, seconds: int(next.seconds) ?? 0 }
+      : null,
+  };
+}
+
 /** El estado como lo ve la persona: solo los campos conocidos, copiados uno a uno. */
 export function publicStatus(row: Row): Record<string, unknown> {
   const attempt = obj(row.attempt);
@@ -370,6 +400,7 @@ export function publicStatus(row: Row): Record<string, unknown> {
           status: str(attempt.status),
           level: str(attempt.level),
           started_at: str(attempt.started_at),
+          section: publicSection(attempt.section),
           questions: questions.map((q) => ({
             slot: int(q.slot),
             skill: isSkill(q.skill) ? q.skill : null,
@@ -740,6 +771,8 @@ async function clean(deps: ExamDeps): Promise<ExamResponse> {
  * (relativa al proyecto, 180 s) del audio de un slot de escucha. La tercera vez responde 400 `invalid` con
  * `detalle: 'listen_used'`. `url_voz` devuelve `{ url, takes }`, la URL firmada para subir la toma que
  * toca, o `{ subida: true, takes }` si ya hay una y no se pidió regrabar; la tercera es `detalle: 'takes_used'`.
+ * `seccion` termina la sección actual o empieza la siguiente y devuelve el estado nuevo. Guardar fuera de la sección
+ * abierta es `detalle: 'seccion_cerrada'`; `enviar` con secciones por abrir, `faltan_secciones`.
  */
 export async function handleExam(body: unknown, deps: ExamDeps): Promise<ExamResponse> {
   if (obj(body)?.op === 'limpiar') {
@@ -801,6 +834,14 @@ export async function handleExam(body: unknown, deps: ExamDeps): Promise<ExamRes
           return { status: 503, body: { error: 'unavailable' } };
         }
         return { status: 200, body: { url, takes } };
+      }
+      case 'seccion': {
+        const r = await db.section(user.id, input.attemptId, input.skill, input.step);
+        if (typeof r.error === 'string') return failure(r);
+        return {
+          status: 200,
+          body: publicStatus(await db.status(user.id, currentGrader(deps.ai))),
+        };
       }
       case 'enviar': {
         const r = await db.submit(user.id, input.attemptId);

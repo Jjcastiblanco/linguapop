@@ -8,7 +8,9 @@ export {
 } from './fold';
 export { lessonPercent } from './lesson-progress';
 export {
+  EXAM_REINFORCE_MAX,
   SKILL_PASS_PERCENT,
+  examReinforce,
   reinforceText,
   skillReport,
   toReinforce,
