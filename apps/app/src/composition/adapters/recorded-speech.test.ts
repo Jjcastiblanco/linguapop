@@ -1,7 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import { audioKey } from '@linguapop/content';
 import type { Speech } from '@linguapop/domain';
-import { withRecordings, type ClipPlayer, type RecordingsEnv } from './recorded-speech';
+import { createMemoryPackStore } from './indexeddb-pack-store';
+import {
+  audioOfStoredPacks,
+  withRecordings,
+  type ClipPlayer,
+  type RecordingsEnv,
+} from './recorded-speech';
 
 function baseFalsa(canSpeak = true) {
   const base: Speech = {
@@ -199,6 +205,110 @@ describe('voz pregrabada con clips remotos', () => {
     const base = baseFalsa();
     await withRecordings(base, { ...env, remote }).speak('Hello', { voice: 'am_michael' });
     expect(player.play).toHaveBeenCalledWith(`/audio/${audioKey('Hello')}.mp3`, 1);
+    expect(base.speak).not.toHaveBeenCalled();
+  });
+});
+
+describe('audio de los paquetes guardados', () => {
+  it('lee el audio de cada paquete y salta los que no lo traen o está dañado', async () => {
+    const audio = { baseUrl: 'https://x.example/audio/', keys: ['0123456789abcd'] };
+    const packs = createMemoryPackStore();
+    await packs.put('A1', { version: 1, content: { audio, units: 'lo que sea' } });
+    await packs.put('A2', { version: 1, content: {} });
+    await packs.put('B1', { version: 1, content: null });
+    await packs.put('B2', { version: 1, content: { audio: { baseUrl: 'http://x/', keys: [] } } });
+    expect(await audioOfStoredPacks(packs)).toEqual([audio]);
+  });
+});
+
+describe('voz con acento británico', () => {
+  const EMMA = 'bf_emma';
+  function montar({
+    guardadas = [] as string[],
+    porBajar = [] as string[],
+    vozDelSistema = true,
+    empaquetadas = [audioKey('Hello'), audioKey('Hello', 'normal', 'am_michael')],
+  } = {}) {
+    const { env, player } = entornoFalso(empaquetadas);
+    const remote = {
+      has: (k: string) => [...guardadas, ...porBajar].includes(k),
+      saved: vi.fn(async ([k]: readonly string[]) => guardadas.includes(k!)),
+      urlOf: vi.fn(async (k: string) => `blob:${k}`),
+    };
+    const base = { ...baseFalsa(), hasAccentVoice: vi.fn(async () => vozDelSistema) };
+    let acento: 'us' | 'gb' = 'gb';
+    const speech = withRecordings(base, { ...env, remote }, () => acento);
+    return { speech, player, base, remote, elegir: (a: 'us' | 'gb') => (acento = a) };
+  }
+
+  it('suena la grabación británica guardada, y al volver al americano, la americana', async () => {
+    const clave = audioKey('Hello', 'normal', EMMA);
+    const { speech, player, base, elegir } = montar({ guardadas: [clave] });
+    await speech.speak('Hello');
+    expect(player.play).toHaveBeenLastCalledWith(`blob:${clave}`, 1);
+    elegir('us');
+    await speech.speak('Hello');
+    expect(player.play).toHaveBeenLastCalledWith(`/audio/${audioKey('Hello')}.mp3`, 1);
+    expect(base.speak).not.toHaveBeenCalled();
+  });
+
+  it('la tortuga usa la lenta británica y, sin ella, estira la normal', async () => {
+    const lenta = audioKey('Hello', 'slow', EMMA);
+    const normal = audioKey('Hello', 'normal', EMMA);
+    const con = montar({ guardadas: [lenta, normal] });
+    await con.speech.speak('Hello', { rate: 0.55 });
+    expect(con.player.play).toHaveBeenCalledWith(`blob:${lenta}`, 1);
+    const sin = montar({ guardadas: [normal] });
+    await sin.speech.speak('Hello', { rate: 0.55 });
+    expect(sin.player.play).toHaveBeenCalledWith(`blob:${normal}`, 0.55);
+  });
+
+  it('sin guardar aún, habla la voz británica del sistema y no se espera a la red', async () => {
+    const { speech, player, base, remote } = montar({
+      porBajar: [audioKey('Hello', 'normal', EMMA)],
+    });
+    expect(await speech.speak('Hello')).toBe(true);
+    expect(base.speak).toHaveBeenCalledWith('Hello', {});
+    expect(remote.urlOf).not.toHaveBeenCalled();
+    expect(player.play).not.toHaveBeenCalled();
+  });
+
+  it('sin voz británica del sistema suena la grabación americana, con hablantes variados', async () => {
+    const { speech, player, base } = montar({ vozDelSistema: false });
+    await speech.speak('Hello');
+    expect(player.play).toHaveBeenLastCalledWith(`/audio/${audioKey('Hello')}.mp3`, 1);
+    await speech.speak('Hello', { voice: 'bm_george' });
+    expect(player.play).toHaveBeenLastCalledWith(
+      `/audio/${audioKey('Hello', 'normal', 'am_michael')}.mp3`,
+      1,
+    );
+    expect(base.speak).not.toHaveBeenCalled();
+  });
+
+  it('si la voz del sistema falla no queda en silencio: suena la americana', async () => {
+    const { speech, player, base } = montar();
+    vi.mocked(base.speak).mockResolvedValue(false);
+    expect(await speech.speak('Hello')).toBe(true);
+    expect(player.play).toHaveBeenCalledWith(`/audio/${audioKey('Hello')}.mp3`, 1);
+  });
+
+  it('una grabación corta la voz del sistema que seguía hablando', async () => {
+    const { speech, player, base } = montar({ guardadas: [audioKey('Bye', 'normal', EMMA)] });
+    vi.mocked(base.speak).mockReturnValue(new Promise(() => undefined));
+    void speech.speak('Hello');
+    await vi.waitFor(() => expect(base.speak).toHaveBeenCalled());
+    await speech.speak('Bye');
+    expect(base.cancel).toHaveBeenCalledTimes(1);
+    expect(player.play).toHaveBeenCalledTimes(1);
+  });
+
+  it('lo que se cancela antes de sonar ya no suena', async () => {
+    const { speech, player, base } = montar({ guardadas: [audioKey('Hello', 'normal', EMMA)] });
+    const pedido = speech.speak('Hello');
+    await Promise.resolve();
+    speech.cancel();
+    expect(await pedido).toBe(false);
+    expect(player.play).not.toHaveBeenCalled();
     expect(base.speak).not.toHaveBeenCalled();
   });
 });

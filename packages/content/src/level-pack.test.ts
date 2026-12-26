@@ -5,11 +5,13 @@ import {
   buildTestLevelPacks,
   findUntaughtTermsInPacks,
   LevelPackSchema,
+  neededClipAudio,
   neededPackAudio,
   validatePack,
   type LevelPack,
 } from './level-pack';
-import { CourseSchema } from './schema';
+import { clipAccent, clipSpokenLines, clipTokens, type Clip } from './clip';
+import { CourseSchema, UnitSchema, type Level } from './schema';
 import { seedCourse } from './seed';
 
 /** Copia profunda de los paquetes de prueba para romperlos en cada caso. */
@@ -165,11 +167,22 @@ function a2ConPalabraDeA1() {
   };
 }
 
+/** El paquete con las grabaciones de sus clips publicadas, como lo deja la herramienta. */
+const conAudioDeClips = (pack: LevelPack): LevelPack => ({
+  ...pack,
+  audio: { baseUrl: BASE, keys: [...neededClipAudio(pack).keys()] },
+  audioGb: { baseUrl: BASE, keys: [...neededPackAudio(pack, 'gb').keys()] },
+});
+
 describe('neededPackAudio y buildPackContent', () => {
   it('el audio del paquete es lo que dicen sus unidades, por clave', () => {
     const [a1] = buildTestLevelPacks();
-    const esperado = collectSpokenTexts(a1!.units).map((s) => audioKey(s.text, s.speed, s.voice));
-    expect([...neededPackAudio(a1!).keys()].sort()).toEqual([...new Set(esperado)].sort());
+    const delCurso = collectSpokenTexts(a1!.units).map((s) => audioKey(s.text, s.speed, s.voice));
+    const deClips = [...neededClipAudio(a1!).keys()];
+    expect(deClips).toHaveLength(17);
+    expect([...neededPackAudio(a1!).keys()].sort()).toEqual(
+      [...new Set([...delCurso, ...deClips])].sort(),
+    );
   });
 
   it('agrega el audio calculado y nunca el que traiga el paquete', () => {
@@ -198,10 +211,11 @@ describe('neededPackAudio y buildPackContent', () => {
 
 describe('validatePack', () => {
   it('los paquetes de prueba son válidos y lo validado se puede guardar tal cual', () => {
-    const [a1, a2] = buildTestLevelPacks();
-    const r1 = validatePack(a1, { audioKeys: new Set(neededPackAudio(a1!).keys()) });
+    const [sinAudio, a2] = buildTestLevelPacks();
+    const a1 = conAudioDeClips(sinAudio!);
+    const r1 = validatePack(a1, { audioKeys: new Set(neededPackAudio(a1).keys()) });
     expect(r1).toEqual({ ok: true, pack: a1 });
-    expect(validatePack(a2, { lowerPacks: [a1!] }).ok).toBe(true);
+    expect(validatePack(a2, { lowerPacks: [a1] }).ok).toBe(true);
   });
 
   it('un campo desconocido no llega a lo validado', () => {
@@ -301,11 +315,117 @@ describe('validatePack', () => {
   });
 
   it('con las claves de audio, lo que no tiene grabación se reporta', () => {
-    const [a1] = buildTestLevelPacks();
-    const claves = new Set(neededPackAudio(a1!).keys());
+    const a1 = conAudioDeClips(buildTestLevelPacks()[0]!);
+    const claves = new Set(neededPackAudio(a1).keys());
     const una = [...claves][0]!;
     claves.delete(una);
     const r = validatePack(a1, { audioKeys: claves });
     expect(r.ok ? [] : r.problems.map((p) => p.code)).toEqual(['audio-missing']);
+  });
+});
+
+describe('clips en un paquete', () => {
+  const codigos = (pack: unknown, opciones?: Parameters<typeof validatePack>[1]) => {
+    const r = validatePack(pack, opciones);
+    return r.ok ? [] : r.problems.map((p) => p.code);
+  };
+  const conClip = () => {
+    const [a1] = packs();
+    return { a1: a1!, clip: a1!.units[0]!.clips![0]! };
+  };
+
+  it('A1 trae dos clips y cada hablante tiene una voz por acento; el curso v1, ninguno', () => {
+    const [a1] = buildTestLevelPacks();
+    const acentos = a1!.units.flatMap((u) =>
+      (u.clips ?? []).flatMap((c) =>
+        c.speakers.map((s) => [clipAccent(s.voice), clipAccent(s.voiceGb!)]),
+      ),
+    );
+    expect(acentos).toEqual(Array.from({ length: 4 }, () => ['us', 'gb']));
+    for (const unit of seedCourse.units) expect(unit).not.toHaveProperty('clips');
+  });
+
+  it('una app vieja (la unidad sin clips) lee el paquete y los ignora', () => {
+    const { a1 } = conClip();
+    const leida = UnitSchema.parse(a1.units[0]);
+    expect(leida).not.toHaveProperty('clips');
+    expect(leida.lessons).toEqual(a1.units[0]!.lessons);
+  });
+
+  it('un paquete sin clips sigue siendo válido', () => {
+    const { a1 } = conClip();
+    for (const u of a1.units) delete u.clips;
+    expect(codigos(a1)).toEqual([]);
+  });
+
+  it('una voz desconocida no se publica, pero la app sí puede leer el paquete', () => {
+    const { a1, clip } = conClip();
+    clip.speakers[0]!.voice = 'xf_futura';
+    expect(codigos(a1)).toEqual(['clip-voice']);
+    expect(LevelPackSchema.safeParse(a1).success).toBe(true);
+  });
+
+  it('rechaza una línea sin español y señala la palabra sin glosa', () => {
+    const uno = conClip();
+    uno.clip.lines[0]!.es = ' ';
+    expect(codigos(uno.a1)).toEqual(['pack-schema']);
+    const dos = conClip();
+    dos.clip.glossary = dos.clip.glossary.filter((g) => g.en !== 'neighbor');
+    const r = validatePack(dos.a1);
+    expect(r.ok ? [] : r.problems).toEqual([
+      {
+        code: 'clip-gloss',
+        where: 'u-saludos.u-saludos-c1',
+        message: 'falta la glosa de «neighbor»',
+      },
+    ]);
+  });
+
+  it('rechaza lección anterior, hablante o id que no cuadran', () => {
+    for (const romper of [
+      (c: Clip) => (c.afterLessonId = 'u-saludos-l99'),
+      (c: Clip) => (c.lines[0]!.speaker = 'nadie'),
+      (c: Clip) => (c.id = 'otra-c1'),
+      (c: Clip) => c.glossary.push({ ...c.glossary[0]! }),
+      (c: Clip) => c.speakers.push({ ...c.speakers[0]! }),
+    ]) {
+      const { a1, clip } = conClip();
+      romper(clip);
+      expect(codigos(a1)).toEqual(['pack-schema']);
+    }
+  });
+
+  it('el audio de un clip debe ir en el paquete, aunque la app lo traiga empaquetado', () => {
+    const { a1 } = conClip();
+    const audioKeys = new Set(neededPackAudio(a1).keys());
+    expect(new Set(codigos(a1, { audioKeys }))).toEqual(new Set(['audio-missing']));
+    expect(codigos(conAudioDeClips(a1), { audioKeys })).toEqual([]);
+  });
+
+  it('un hablante sin voz británica, o con el acento cambiado, no se publica en ningún nivel', () => {
+    const sin = conClip();
+    delete sin.clip.speakers[0]!.voiceGb;
+    expect(codigos(sin.a1)).toEqual(['clip-accent']);
+    expect(LevelPackSchema.safeParse(sin.a1).success).toBe(true); // lo ya publicado se sigue leyendo
+    const cambiado = conClip();
+    cambiado.clip.speakers[0]!.voice = 'bf_emma';
+    cambiado.clip.speakers[0]!.voiceGb = 'af_heart';
+    expect(codigos(cambiado.a1)).toEqual(['clip-accent', 'clip-accent']);
+  });
+
+  it('un clip suena entero en un acento: sin todas las voces británicas, en americano', () => {
+    const { clip } = conClip();
+    const acentos = (c: Clip) =>
+      new Set(clipSpokenLines(c, 'gb').map((linea) => clipAccent(linea.voice)));
+    expect(acentos(clip)).toEqual(new Set(['gb']));
+    delete clip.speakers[1]!.voiceGb;
+    expect(acentos(clip)).toEqual(new Set(['us']));
+  });
+
+  it('parte una línea en palabras sin perder nada, con apóstrofos y sin glosa para números', () => {
+    const linea = 'I’m 20, well-known… OK?';
+    const partes = clipTokens(linea);
+    expect(partes.map((p) => p.text).join('')).toBe(linea);
+    expect(partes.flatMap((p) => p.word ?? [])).toEqual(["i'm", 'well-known', 'ok']);
   });
 });

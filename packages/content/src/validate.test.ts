@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { audioKey, collectPairTexts, collectSpokenTexts } from './audio';
+import { neededAudio } from './publish';
 import { READING_MIN_COVERAGE } from './reading';
 import { seedCourse, seedPairs, seedReadings } from './seed';
 import { withSpanishLines } from './translations';
@@ -107,7 +108,14 @@ describe('validateContent', () => {
         audioKey(x.text, x.speed, x.voice),
       ),
     );
-    expect(problemas(semilla(), { audioKeys: claves })).toEqual([]);
+    const keys = [...neededAudio({ course: seedCourse, pairs: seedPairs }, 'gb').keys()];
+    const baseUrl = 'https://x.example/audio/';
+    const con = (k: string[]) => ({ ...semilla(), audioGb: { baseUrl, keys: k } });
+    expect(problemas(con(keys), { audioKeys: claves })).toEqual([]);
+    // Sin una grabación británica no se publica: nadie debe oír los dos acentos mezclados.
+    const falta = problemas(con(keys.slice(1)), { audioKeys: claves });
+    expect(falta.map((p) => p.code)).toEqual(['audio-missing']);
+    expect(falta[0]!.where).toMatch(/^audioGb: /);
   });
 
   it('un par nuevo sin grabación en alguna voz se reporta por palabra', () => {

@@ -154,6 +154,10 @@
   font-weight: 800;
 }
 
+.pills {
+  white-space: nowrap;
+}
+
 .pillOn {
   border-color: var(--brand);
   background: rgba(255, 122, 26, 0.16);

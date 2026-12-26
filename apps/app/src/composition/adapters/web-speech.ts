@@ -1,3 +1,4 @@
+import type { Accent } from '@linguapop/content';
 import type { ListenOptions, ListenResult, SpeakOptions, Speech } from '@linguapop/domain';
 
 // Formas mínimas de la Web Speech API; permiten probar con navegadores falsos.
@@ -52,6 +53,14 @@ export function browserSpeechEnv(): SpeechEnv {
 const FEMALE =
   /(female|samantha|zira|jenny|aria|karen|moira|tessa|serena|victoria|susan|hazel|libby|sonia|catherine|fiona|allison|ava|emma|google us english|google uk english female)/i;
 
+const isBritish = (v: VoiceLike) => /^en[-_](GB|UK)/i.test(v.lang);
+
+/** La mejor voz británica, femenina si la hay; nula si el navegador no tiene ninguna. */
+export const pickBritishVoice = (voices: readonly VoiceLike[]): VoiceLike | null => {
+  const british = voices.filter(isBritish);
+  return british.find((v) => FEMALE.test(v.name)) ?? british[0] ?? null;
+};
+
 /** La mejor voz en inglés: femenina de EE. UU., luego cualquier femenina, luego de EE. UU., luego inglés. */
 export function pickVoice(voices: readonly VoiceLike[]): VoiceLike | null {
   const english = voices.filter((v) => /^en([-_]|$)/i.test(v.lang));
@@ -82,12 +91,18 @@ const PERMANENT_LISTEN_ERRORS: Record<string, Unavailable> = {
 /**
  * Voz del navegador (AD-11): habla con la síntesis y escucha con el reconocimiento, y degrada en
  * silencio. No usa servicios de voz de terceros: si el navegador no puede, `capabilities()` lo dice
- * y la interfaz ofrece escribir. Las capacidades se corrigen solas al fallar de forma definitiva.
+ * y la interfaz ofrece escribir. Habla y escucha con el acento de `accent` y, si el navegador no lo
+ * tiene, con el americano. Las capacidades se corrigen solas al fallar de forma definitiva.
  */
-export function createWebSpeech(env: SpeechEnv = browserSpeechEnv()): Speech {
+export function createWebSpeech(
+  env: SpeechEnv = browserSpeechEnv(),
+  accent: () => Accent = () => 'us',
+): Speech {
   const { synth = null, createUtterance = null, createRecognition = null } = env;
   let speakBroken = false;
   let listenFailure: Unavailable | null = null;
+  /** El reconocimiento dijo que no conoce el inglés británico: se usa el americano. */
+  let britishUnheard = false;
   let pendingSpeak: { settle: (ok: boolean) => void } | null = null;
   let pendingListen: { settle: (result: ListenResult) => void } | null = null;
   // Se guarda la frase en curso: algunos navegadores la descartan si nadie la referencia.
@@ -114,7 +129,8 @@ export function createWebSpeech(env: SpeechEnv = browserSpeechEnv()): Speech {
     return new Promise<boolean>((resolve) => {
       const run = (useVoice: boolean) => {
         const utterance = createUtterance(text);
-        const voice = useVoice ? pickVoice(synth.getVoices()) : null;
+        const voices = useVoice ? synth.getVoices() : [];
+        const voice = (accent() === 'gb' ? pickBritishVoice(voices) : null) ?? pickVoice(voices);
         utterance.lang = voice?.lang ?? 'en-US';
         utterance.voice = voice;
         utterance.rate = rate;
@@ -179,11 +195,7 @@ export function createWebSpeech(env: SpeechEnv = browserSpeechEnv()): Speech {
     cancelListening();
 
     return new Promise<ListenResult>((resolve) => {
-      const recognition = createRecognition();
-      recognition.lang = 'en-US';
-      recognition.interimResults = true;
-      recognition.maxAlternatives = 3;
-      recognition.continuous = false;
+      let recognition: RecognitionLike;
 
       let done = false;
       let timer: ReturnType<typeof setTimeout> | undefined;
@@ -206,7 +218,7 @@ export function createWebSpeech(env: SpeechEnv = browserSpeechEnv()): Speech {
       };
       pendingListen = handle;
 
-      recognition.onresult = (event) => {
+      const onresult: RecognitionLike['onresult'] = (event) => {
         if (done) return;
         const last = event.results[event.results.length - 1];
         if (!last) return;
@@ -214,9 +226,14 @@ export function createWebSpeech(env: SpeechEnv = browserSpeechEnv()): Speech {
         if (last.isFinal) finish({ kind: 'heard', alternatives });
         else if (alternatives[0] !== undefined) options.onInterim?.(alternatives[0]);
       };
-      recognition.onerror = (event) => {
+      const onerror: RecognitionLike['onerror'] = (event) => {
         if (done) return; // un error tardío no debe marcar el micrófono como averiado
         const error = event?.error ?? 'error';
+        if (error === 'language-not-supported' && recognition.lang === 'en-GB') {
+          britishUnheard = true;
+          recognition.onend = null; // el final de este intento no es silencio: sigue el americano
+          return begin();
+        }
         const permanent = PERMANENT_LISTEN_ERRORS[error];
         if (permanent) {
           listenFailure = permanent; // las próximas veces ya se sabe que no se puede
@@ -225,17 +242,26 @@ export function createWebSpeech(env: SpeechEnv = browserSpeechEnv()): Speech {
         if (error === 'no-speech' || error === 'aborted') return finish({ kind: 'silence' });
         finish({ kind: 'unavailable', reason: 'error' });
       };
-      recognition.onend = () => finish({ kind: 'silence' });
-
       timer = setTimeout(
         () => handle.settle({ kind: 'silence' }),
         options.timeoutMs ?? LISTEN_DEFAULT_TIMEOUT_MS,
       );
-      try {
-        recognition.start();
-      } catch {
-        finish({ kind: 'unavailable', reason: 'error' });
+      function begin() {
+        recognition = createRecognition!();
+        recognition.lang = accent() === 'gb' && !britishUnheard ? 'en-GB' : 'en-US';
+        recognition.interimResults = true;
+        recognition.maxAlternatives = 3;
+        recognition.continuous = false;
+        recognition.onresult = onresult;
+        recognition.onerror = onerror;
+        recognition.onend = () => finish({ kind: 'silence' });
+        try {
+          recognition.start();
+        } catch {
+          finish({ kind: 'unavailable', reason: 'error' });
+        }
       }
+      begin();
     });
   }
 
@@ -243,6 +269,9 @@ export function createWebSpeech(env: SpeechEnv = browserSpeechEnv()): Speech {
     capabilities: () => ({ canSpeak: canSpeak(), canListen: canListen() }),
     speak,
     listen,
+    hasAccentVoice: async (wanted) =>
+      canSpeak() &&
+      (wanted === 'gb' ? pickBritishVoice : pickVoice)(synth?.getVoices() ?? []) !== null,
     cancel() {
       cancelSpeech();
       cancelListening();

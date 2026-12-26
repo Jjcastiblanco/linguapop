@@ -3,20 +3,31 @@ import {
   RemoteAudioSchema,
   audioKey,
   collectSpokenTexts,
+  inBritish,
+  type Accent,
   type RemoteAudio,
   type SpokenText,
 } from './audio';
 import {
+  ClipSchema,
+  clipAccent,
+  clipGlosses,
+  clipTokens,
+  collectClipTexts,
+  type Clip,
+} from './clip';
+import {
   AchievementSchema,
   DialogueTopicSchema,
   LEVELS,
-  UnitSchema,
+  UnitShape,
+  checkUnit,
   type Exercise,
   type ExerciseSkill,
   type Level,
   type Unit,
 } from './schema';
-import { seedAchievements, seedDialogues, seedUnits } from './seed';
+import { seedAchievements, seedClips, seedDialogues, seedUnits } from './seed';
 import { findUntaughtTerms, type UntaughtTerm } from './teach';
 import { missingUnitTranslations } from './translations';
 import { RESERVED_EXERCISE_PREFIXES } from './validate';
@@ -28,18 +39,54 @@ export type LevelPackExercise = Exercise & { skill: ExerciseSkill };
 export type LevelPackUnit = Omit<Unit, 'level' | 'exercises'> & {
   level: Level;
   exercises: LevelPackExercise[];
+  /** Clips para escuchar; una app anterior los ignora. */
+  clips?: Clip[];
 };
+
+/** La unidad de un paquete: la del curso más sus clips, cada uno tras una lección de la unidad. */
+const PackUnitSchema = UnitShape.extend({
+  clips: z.array(ClipSchema).max(10).optional(),
+}).superRefine((unit, ctx) => {
+  checkUnit(unit, ctx);
+  const ids = new Set<string>();
+  unit.clips?.forEach((clip, i) => {
+    if (ids.has(clip.id)) {
+      ctx.addIssue({
+        code: 'custom',
+        message: `id de clip repetido: ${clip.id}`,
+        path: ['clips', i, 'id'],
+      });
+    }
+    ids.add(clip.id);
+    if (!clip.id.startsWith(`${unit.id}-`)) {
+      ctx.addIssue({
+        code: 'custom',
+        message: `el id ${clip.id} debe empezar por ${unit.id}-`,
+        path: ['clips', i, 'id'],
+      });
+    }
+    if (!unit.lessons.some((l) => l.id === clip.afterLessonId)) {
+      ctx.addIssue({
+        code: 'custom',
+        message: `el clip ${clip.id} va tras una lección inexistente: ${clip.afterLessonId}`,
+        path: ['clips', i, 'afterLessonId'],
+      });
+    }
+  });
+});
 
 const RawLevelPackSchema = z.object({
   schemaVersion: z.literal(2),
   from: z.literal('es'),
   to: z.literal('en'),
   level: z.enum(LEVELS),
-  units: z.array(UnitSchema).min(1),
+  units: z.array(PackUnitSchema).min(1),
   dialogues: z.array(DialogueTopicSchema),
   achievements: z.array(AchievementSchema),
   /** El audio que el paquete publica aparte de lo empaquetado en la app (aditivo). */
   audio: RemoteAudioSchema.optional(),
+  /** Lo mismo con acento británico: va aparte para que solo lo baje quien lo elige (aditivo). */
+  audioGb: RemoteAudioSchema.optional(),
 });
 
 /** Paquete de un solo nivel, la forma `schema_version` 2 (AD-17, AD-19, AD-35). */
@@ -146,7 +193,8 @@ export const SKILL_BY_TYPE: Record<Exercise['type'], ExerciseSkill> = {
 
 /**
  * Paquetes de prueba hechos con las 5 unidades de hoy: A1 (saludos, comida, familia) y A2 (viajes,
- * trabajo). Los logros cuentan estadísticas globales, así que van en A1, que todos tienen.
+ * trabajo), más los clips de prueba (`seed/clips.json`), que el curso v1 no
+ * lleva. Los logros cuentan estadísticas globales, así que van en A1, que todos tienen.
  */
 export function buildTestLevelPacks(): LevelPack[] {
   const plan: { level: Level; units: Unit[]; withAchievements: boolean }[] = [
@@ -164,6 +212,7 @@ export function buildTestLevelPacks(): LevelPack[] {
         ...u,
         level,
         exercises: u.exercises.map((e) => ({ ...e, skill: e.skill ?? SKILL_BY_TYPE[e.type] })),
+        ...(seedClips[u.id] ? { clips: seedClips[u.id] } : {}),
       })),
       dialogues: seedDialogues.filter((d) => unitIds.has(d.unitId)),
       achievements: withAchievements ? seedAchievements : [],
@@ -171,24 +220,49 @@ export function buildTestLevelPacks(): LevelPack[] {
   });
 }
 
-/** Todo lo que el paquete dice con la voz del curso, por clave (sin repetidos). */
-export function neededPackAudio(pack: Pick<LevelPack, 'units'>): Map<string, SpokenText> {
-  return new Map(
-    collectSpokenTexts(pack.units).map((s) => [audioKey(s.text, s.speed, s.voice), s]),
-  );
+const packClips = (pack: Pick<LevelPack, 'units'>): Clip[] =>
+  pack.units.flatMap((u) => u.clips ?? []);
+
+const byKey = (texts: readonly SpokenText[]): Map<string, SpokenText> =>
+  new Map(texts.map((s) => [audioKey(s.text, s.speed, s.voice), s]));
+
+/**
+ * El audio de los clips del paquete, por clave. Se publica siempre con el paquete, aunque una línea
+ * coincida con algo empaquetado en la app: así la app sabe si el clip entero está en el dispositivo.
+ */
+export const neededClipAudio = (
+  pack: Pick<LevelPack, 'units'>,
+  accent: Accent = 'us',
+): Map<string, SpokenText> => byKey(collectClipTexts(packClips(pack), accent));
+
+/** Todo lo que el paquete dice con las voces de la app, clips incluidos, por clave (sin repetidos). */
+export function neededPackAudio(
+  pack: Pick<LevelPack, 'units'>,
+  accent: Accent = 'us',
+): Map<string, SpokenText> {
+  const course = collectSpokenTexts(pack.units);
+  return new Map([
+    ...byKey(accent === 'gb' ? inBritish(course) : course),
+    ...neededClipAudio(pack, accent),
+  ]);
 }
 
 /**
  * El objeto que se guarda como borrador de un nivel: el paquete con el audio calculado aparte. Un
- * `audio` que ya traiga el paquete nunca se cuela; sin claves remotas no lleva `audio`.
+ * `audio` o `audioGb` que ya traiga el paquete nunca se cuela; sin claves no se escriben.
  */
 export function buildPackContent(
   pack: LevelPack,
   audio: RemoteAudio | null,
+  audioGb: RemoteAudio | null = null,
 ): Record<string, unknown> {
-  const { audio: _previo, ...rest } = pack;
-  void _previo;
-  return { ...rest, ...(audio && audio.keys.length > 0 ? { audio } : {}) };
+  const { audio: _previo, audioGb: _previoGb, ...rest } = pack;
+  void [_previo, _previoGb];
+  return {
+    ...rest,
+    ...(audio && audio.keys.length > 0 ? { audio } : {}),
+    ...(audioGb && audioGb.keys.length > 0 ? { audioGb } : {}),
+  };
 }
 
 export type PackProblemCode =
@@ -197,7 +271,10 @@ export type PackProblemCode =
   | 'unit-id-collision'
   | 'untaught-term'
   | 'audio-missing'
-  | 'missing-translation';
+  | 'missing-translation'
+  | 'clip-voice'
+  | 'clip-gloss'
+  | 'clip-accent';
 
 /** Un defecto de un paquete y dónde está, con la misma forma que los de `validateContent`. */
 export type PackProblem = { code: PackProblemCode; where: string; message: string };
@@ -223,12 +300,55 @@ function wherePath(raw: unknown, path: ReadonlyArray<PropertyKey>): string {
   return parts.join('.') || '(raíz)';
 }
 
+/** Lo que un clip debe cumplir para publicarse: una voz por acento para cada hablante y todas las glosas. */
+function clipProblems(pack: LevelPack): PackProblem[] {
+  const problems: PackProblem[] = [];
+  for (const unit of pack.units) {
+    for (const clip of unit.clips ?? []) {
+      const where = `${unit.id}.${clip.id}`;
+      for (const speaker of clip.speakers) {
+        for (const [accent, voice] of [
+          ['us', speaker.voice],
+          ['gb', speaker.voiceGb],
+        ] as const) {
+          const name = accent === 'us' ? 'estadounidense' : 'británica';
+          if (voice !== undefined && !clipAccent(voice)) {
+            problems.push({
+              code: 'clip-voice',
+              where: `${where}.${speaker.id}`,
+              message: `la voz «${voice}» no existe`,
+            });
+          } else if (voice === undefined || clipAccent(voice) !== accent) {
+            problems.push({
+              code: 'clip-accent',
+              where: `${where}.${speaker.id}`,
+              message: `falta su voz ${name}${voice ? `: «${voice}» no lo es` : ''}`,
+            });
+          }
+        }
+      }
+      const glosses = clipGlosses(clip);
+      const words = new Set(
+        clip.lines.flatMap((l) => clipTokens(l.en).flatMap((t) => (t.word ? [t.word] : []))),
+      );
+      for (const word of words) {
+        if (!glosses.has(word)) {
+          problems.push({ code: 'clip-gloss', where, message: `falta la glosa de «${word}»` });
+        }
+      }
+    }
+  }
+  return problems;
+}
+
 /**
  * Valida un paquete antes de guardarlo o publicarlo: su esquema, que ningún ejercicio use un prefijo
  * reservado, que explicaciones y enunciados estén también en inglés, que no evalúe nada sin enseñar
  * contando lo que enseñan los niveles inferiores publicados (`lowerPacks`, uno por nivel; los de su
  * nivel o superiores se ignoran) y, si se pasan las claves de audio disponibles, que todo lo que
- * dice tenga su grabación. Es pura y devuelve todos los problemas.
+ * dice tenga su grabación. Los clips se revisan aparte (`clipProblems`) y sus grabaciones deben ir en
+ * el `audio` del propio paquete. Con esas claves también exige la versión británica completa en
+ * `audioGb`. Es pura y devuelve todos los problemas.
  */
 export function validatePack(
   raw: unknown,
@@ -259,7 +379,7 @@ export function validatePack(
       }
     }
   }
-  problems.push(...missingUnitTranslations(pack.units));
+  problems.push(...missingUnitTranslations(pack.units), ...clipProblems(pack));
   const rank = LEVELS.indexOf(pack.level);
   const lower = (options.lowerPacks ?? []).filter((p) => LEVELS.indexOf(p.level) < rank);
   // Un id de unidad repetido entre niveles confunde a qué nivel pertenece y choca al cargarlos juntos.
@@ -285,14 +405,25 @@ export function validatePack(
     });
   }
   if (options.audioKeys) {
+    const clipKeys = neededClipAudio(pack);
+    const published = new Set(pack.audio?.keys);
     for (const [key, s] of neededPackAudio(pack)) {
-      if (!options.audioKeys.has(key)) {
+      if (!options.audioKeys.has(key) || (clipKeys.has(key) && !published.has(key))) {
         problems.push({
           code: 'audio-missing',
           where: `audio: ${s.text}`,
           message: `falta la grabación de «${s.text}» (${s.speed}${s.voice ? `, voz ${s.voice}` : ''})`,
         });
       }
+    }
+    const british = new Set(pack.audioGb?.keys);
+    for (const [key, s] of neededPackAudio(pack, 'gb')) {
+      if (british.has(key)) continue;
+      problems.push({
+        code: 'audio-missing',
+        where: `audioGb: ${s.text}`,
+        message: `falta la grabación británica de «${s.text}» (${s.speed}, voz ${s.voice})`,
+      });
     }
   }
   return problems.length > 0 ? { ok: false, problems } : { ok: true, pack };

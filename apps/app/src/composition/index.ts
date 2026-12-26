@@ -1,7 +1,9 @@
 import { seedCourse, seedPairs, seedReadings } from '@linguapop/content';
 import type { Course, MinimalPair, ReadingText, RemoteAudio } from '@linguapop/content';
 import type {
+  AccentAudio,
   Auth,
+  ClipAudio,
   ClientVersionRemote,
   Clock,
   ContentRemote,
@@ -29,6 +31,8 @@ import { createWebUpdate, type WebUpdate } from './adapters/web-update';
 import { createWebSound, type WebSound } from './adapters/web-sound';
 import { createWebSpeech } from './adapters/web-speech';
 import { createCachedContent } from './adapters/cached-content';
+import { createAccentAudio } from './adapters/accent-audio';
+import { unavailableClipAudio } from './adapters/clip-audio';
 import { createIndexedDbPackStore } from './adapters/indexeddb-pack-store';
 import { createSupabaseServices, type NativeGoogle } from './adapters/supabase';
 import { unavailableNovaConsent } from './adapters/supabase-nova-consent';
@@ -82,6 +86,10 @@ export type Composition = {
   levelPackRemote: LevelPackRemote;
   /** Paquetes por nivel guardados en el dispositivo, en IndexedDB (AD-17). */
   packStore: PackStore;
+  /** Audio de los clips de los paquetes; sin caché de clips (pruebas) nada está guardado ni suena. */
+  clipAudio: ClipAudio;
+  /** El acento con el que habla la app; sin caché de clips (pruebas) siempre es el americano. */
+  accentAudio: AccentAudio;
   /** Examen de nivel por la función `examen` (AD-38); sin Supabase configurado no hay examen. */
   exam: ExamRemote;
   /** Reproductor del audio de la escucha del examen (URL firmada que entrega `exam.listen`). */
@@ -127,6 +135,8 @@ export type CompositionOverrides = Partial<
     | 'examAudio'
     | 'examRecorder'
     | 'packStore'
+    | 'clipAudio'
+    | 'accentAudio'
     | 'novaIa'
     | 'store'
     | 'contentVersion'
@@ -203,6 +213,8 @@ export function createComposition(overrides: CompositionOverrides = {}): Composi
     clientVersion: overrides.clientVersion ?? supabase!.clientVersion,
     levelPackRemote: overrides.levelPackRemote ?? supabase!.levelPackRemote,
     packStore: overrides.packStore ?? createIndexedDbPackStore(),
+    clipAudio: overrides.clipAudio ?? unavailableClipAudio,
+    accentAudio: overrides.accentAudio ?? createAccentAudio(null),
     exam: overrides.exam ?? supabase?.exam ?? unavailableExam,
     examAudio: overrides.examAudio ?? browserExamAudio(),
     examRecorder: overrides.examRecorder ?? browserExamRecorder(),
@@ -226,8 +238,8 @@ export async function composeWithContent(
   make: (overrides: CompositionOverrides) => Composition = createComposition,
   overrides: CompositionOverrides & {
     contentRemote?: ContentRemote;
-    /** Recibe el audio remoto del snapshot (o `undefined`) al arrancar, para quien reproduce. */
-    onRemoteAudio?: (audio: RemoteAudio | undefined) => void;
+    /** Recibe el audio remoto del snapshot, y el británico, al arrancar, para quien reproduce. */
+    onRemoteAudio?: (audio: RemoteAudio | undefined, audioGb: RemoteAudio | undefined) => void;
     googleSignIn?: boolean;
     nativeGoogle?: NativeGoogle;
   } = {},
@@ -246,8 +258,8 @@ export async function composeWithContent(
     seed: overrides.course ?? seedCourse,
     schemaVersion: CONTENT_SCHEMA_VERSION,
   });
-  const { course, version, readings, pairs, audio } = await content.loadLocal();
-  overrides.onRemoteAudio?.(audio);
+  const { course, version, readings, pairs, audio, audioGb } = await content.loadLocal();
+  overrides.onRemoteAudio?.(audio, audioGb);
   const composition = make({
     auth: supabase.auth,
     progressRemote: supabase.progressRemote,

@@ -1,3 +1,4 @@
+import { ACCENT_VOICES } from '@linguapop/content';
 import { buildEarSession, type EarAttempt } from '@linguapop/domain';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
@@ -13,7 +14,12 @@ export function EarTrainingScreen() {
   const { composition, progress } = useServices();
   const navigate = useNavigate();
   const [attempts] = useState<EarAttempt[]>(() =>
-    buildEarSession(composition.pairs, composition.random),
+    buildEarSession(
+      composition.pairs,
+      composition.random,
+      undefined,
+      ACCENT_VOICES[composition.accentAudio.current()],
+    ),
   );
   const [index, setIndex] = useState(0);
   const [picked, setPicked] = useState<string | null>(null);

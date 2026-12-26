@@ -1,4 +1,5 @@
 import achievements from '../seed/achievements.json';
+import clips from '../seed/clips.json';
 import tAeropuertoYMigracion from '../seed/dialogues/t-aeropuerto-y-migracion.json';
 import tComoNativo from '../seed/dialogues/t-como-nativo.json';
 import tConocerAAlguien from '../seed/dialogues/t-conocer-a-alguien.json';
@@ -18,6 +19,7 @@ import familia from '../seed/units/familia.json';
 import saludos from '../seed/units/saludos.json';
 import trabajo from '../seed/units/trabajo.json';
 import viajes from '../seed/units/viajes.json';
+import { ClipSchema, type Clip } from './clip';
 import { ReadingTextsSchema, type ReadingText } from './reading';
 import {
   AchievementSchema,
@@ -62,6 +64,11 @@ export const seedPairs: MinimalPair[] = MinimalPairsSchema.parse(pairs);
 
 /** Textos de «Lectura corta»: contenido aparte del curso, validado al cargarse. */
 export const seedReadings: ReadingText[] = ReadingTextsSchema.parse(readings);
+
+/** Clips de prueba por unidad: solo van en los paquetes de prueba, nunca en el curso v1. */
+export const seedClips: Readonly<Record<string, Clip[]>> = Object.fromEntries(
+  Object.entries(clips).map(([unitId, list]) => [unitId, list.map((c) => ClipSchema.parse(c))]),
+);
 
 /** El curso completo (español a inglés, A1–A2) validado, con todas sus referencias cruzadas. */
 export const seedCourse: Course = CourseSchema.parse({

@@ -1,4 +1,4 @@
-import { AUDIO_KEY_PATTERN, type RemoteAudio } from '@linguapop/content';
+import { AUDIO_KEY_PATTERN, type Accent, type RemoteAudio } from '@linguapop/content';
 
 /** La parte de la API de caché que se usa; las pruebas la reemplazan por una en memoria. */
 export type ClipCache = {
@@ -23,11 +23,22 @@ export type RemoteClipsOptions = {
   prefetchTimeoutMs?: number;
   /** Si el dispositivo pidió ahorrar datos no se guarda por adelantado. */
   saveData?: () => boolean;
+  /**
+   * El audio de los paquetes guardados en el dispositivo, estén o no en uso (AD-17): sus archivos no
+   * se retiran. Si lanza, no se sabe qué hay guardado y no se retira nada.
+   */
+  storedAudio?: () => Promise<readonly RemoteAudio[]>;
   log?: (message: string) => void;
 };
 
+/** De dónde sale el audio del curso; cada paquete usa el código de su nivel. */
+const COURSE = 'curso';
+
 /** Un clip pesa unos 10 KB; el bucket admite 1 MiB: más que eso no es un clip. */
 export const MAX_CLIP_BYTES = 1024 * 1024;
+
+/** El audio de una fuente: el americano y, aparte, el británico, que solo se guarda si se eligió. */
+type Source = { audio?: RemoteAudio; audioGb?: RemoteAudio };
 
 export const CLIP_CACHE_NAME = 'linguapop-audio-remote-v1';
 
@@ -45,10 +56,10 @@ export function browserClipCache(): Promise<ClipCache | null> {
 }
 
 /**
- * Los clips de audio que publica el snapshot y no vienen empaquetados en la app. Un clip se
- * descarga una vez, se guarda en la caché del dispositivo y suena sin red después. Los nombres son
- * huellas del contenido, así que lo guardado nunca queda viejo: solo se retira lo que el snapshot
- * ya no menciona. Todo lo que falle (red, caché, un archivo que no es audio) lanza, y quien llama
+ * Los clips de audio que publican el snapshot del curso y los paquetes de nivel y no vienen
+ * empaquetados en la app. Todos comparten una caché. Un clip se descarga una vez, se guarda en el
+ * dispositivo y suena sin red después. Los nombres son huellas del contenido, así que lo guardado
+ * nunca queda viejo: solo se retira lo que ya no menciona ninguna fuente, ni en uso ni guardada. Todo lo que falle (red, caché, un archivo que no es audio) lanza, y quien llama
  * cae a la voz de respaldo.
  */
 export function createRemoteClips({
@@ -62,16 +73,50 @@ export function createRemoteClips({
   saveData = () =>
     (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData ===
     true,
+  storedAudio = async () => [],
   log = (m) => console.warn(m),
 }: RemoteClipsOptions) {
-  let audio: RemoteAudio | null = null;
-  let keys: ReadonlySet<string> = new Set();
+  /** El audio en uso de cada fuente (el curso y cada nivel). */
+  const sources = new Map<string, Source>();
+  let accent: Accent = 'us';
+  /** La persona pidió bajar el británico aunque el dispositivo ahorre datos. */
+  let britishRequested = false;
+  /** Cuántas fuentes están bajando audio británico ahora. */
+  let britishRunning = 0;
+  /** La dirección de cada clave en uso. */
+  let located: ReadonlyMap<string, string> = new Map();
   let cache: Promise<ClipCache | null> | null = null;
-  const urls = new Map<string, string>();
+  /** Direcciones reproducibles ya creadas, con la dirección de red de la que salieron. */
+  const urls = new Map<string, { from: string; playable: string }>();
+  const listeners = new Set<() => void>();
   const inFlight = new Map<string, Promise<Blob>>();
 
   const cacheOf = () => (cache ??= openCache().catch(() => null));
-  const clipUrl = (key: string) => `${audio!.baseUrl}${key}.mp3`;
+  const clipUrl = (audio: RemoteAudio, key: string) => `${audio.baseUrl}${key}.mp3`;
+  const validKeys = (audio: RemoteAudio) => audio.keys.filter((k) => AUDIO_KEY_PATTERN.test(k));
+  const changed = () => listeners.forEach((listener) => listener());
+
+  const inUse = (url: string) => {
+    const key = url.slice(url.lastIndexOf('/') + 1).replace(/\.mp3$/, '');
+    return located.get(key) === url;
+  };
+
+  /** Recalcula dónde está cada clave y suelta las direcciones que ya no corresponden. */
+  function locate() {
+    const next = new Map<string, string>();
+    for (const { audio, audioGb } of sources.values()) {
+      for (const piece of [audio, audioGb]) {
+        if (!piece) continue;
+        for (const key of validKeys(piece)) if (!next.has(key)) next.set(key, clipUrl(piece, key));
+      }
+    }
+    located = next;
+    for (const [key, { from, playable }] of urls) {
+      if (next.get(key) === from) continue;
+      revokeUrl(playable);
+      urls.delete(key);
+    }
+  }
 
   /** Lee el cuerpo sin pasar de `MAX_CLIP_BYTES`: corta en cuanto se excede. */
   async function readLimited(response: Response): Promise<Blob> {
@@ -98,8 +143,7 @@ export function createRemoteClips({
     return new Blob(chunks, { type: response.headers.get('content-type') ?? '' });
   }
 
-  async function blobOf(key: string, timeoutMs: number): Promise<Blob> {
-    const url = clipUrl(key);
+  async function blobOf(url: string, timeoutMs: number): Promise<Blob> {
     const store = await cacheOf();
     const saved = await store?.match(url).catch(() => undefined);
     if (saved) return saved.blob();
@@ -116,7 +160,8 @@ export function createRemoteClips({
         if (blob.size === 0 || !blob.type.startsWith('audio/')) {
           throw new Error('el archivo no es un clip de audio válido');
         }
-        await store?.put(url, response).catch(() => undefined); // sin caché sigue sonando, solo no se guarda
+        // Sin caché sigue sonando, solo no se guarda.
+        await store?.put(url, response).then(changed, () => undefined);
         return blob;
       } catch (error) {
         void response.body?.cancel().catch(() => undefined);
@@ -127,63 +172,188 @@ export function createRemoteClips({
     return download;
   }
 
-  function forgetUrls() {
-    for (const url of urls.values()) revokeUrl(url);
-    urls.clear();
+  /** Se queda con una dirección reproducible de lo bajado, si la clave sigue estando ahí. */
+  function remember(key: string, from: string, blob: Blob): string {
+    if (located.get(key) !== from) {
+      throw new Error('el audio cambió mientras se descargaba el clip');
+    }
+    const known = urls.get(key);
+    if (known) return known.playable;
+    const playable = objectUrl(blob);
+    urls.set(key, { from, playable });
+    return playable;
+  }
+
+  /** Retira lo que no menciona ninguna fuente, ni en uso ni guardada en el dispositivo. */
+  async function prune(store: ClipCache): Promise<void> {
+    let stored: readonly RemoteAudio[];
+    let present: readonly string[];
+    try {
+      [stored, present] = await Promise.all([storedAudio(), store.keys()]);
+    } catch {
+      return; // no se sabe qué hace falta: mejor que sobre a borrar la voz de un nivel
+    }
+    const kept = new Set(stored.flatMap((a) => validKeys(a).map((k) => clipUrl(a, k))));
+    for (const url of present) {
+      // `located` se mira en cada paso: otra fuente pudo registrarse mientras se retiraba.
+      if (kept.has(url) || inUse(url)) continue;
+      await store.delete(url).catch(() => undefined);
+    }
+  }
+
+  /** Guarda lo que falta de una fuente que se pueda guardar por adelantado: primero el americano. */
+  async function prefetch(id: string, store: ClipCache): Promise<void> {
+    if (!saveData()) await prefetchPiece(id, 'audio', store);
+    await prefetchBritish(id, store);
+  }
+
+  const wantsBritish = () => accent === 'gb' && (britishRequested || !saveData());
+
+  async function prefetchBritish(id: string, store: ClipCache): Promise<void> {
+    if (!wantsBritish() || !sources.get(id)?.audioGb) return;
+    britishRunning++;
+    changed();
+    await prefetchPiece(id, 'audioGb', store).finally(() => britishRunning--);
+    changed();
+  }
+
+  async function prefetchPiece(id: string, piece: keyof Source, store: ClipCache): Promise<void> {
+    const mine = sources.get(id);
+    const audio = mine?.[piece];
+    if (!audio) return;
+    const present = new Set(await store.keys().catch((): string[] => []));
+    const missing = validKeys(audio).flatMap((key) => {
+      const url = located.get(key);
+      return url && !present.has(url) ? [{ key, url }] : [];
+    });
+    for (let i = 0; i < missing.length; i += concurrency) {
+      if (sources.get(id) !== mine) return; // llegó otro audio: lo que queda lo guarda quien lo registró
+      if (piece === 'audioGb' && !wantsBritish()) return; // volvió al americano
+      await Promise.all(
+        missing.slice(i, i + concurrency).map(({ key, url }) =>
+          blobOf(url, prefetchTimeoutMs).catch((error: unknown) => {
+            log(
+              `Clip ${key} sin guardar: ${error instanceof Error ? error.message : String(error)}`,
+            );
+          }),
+        ),
+      );
+    }
+  }
+
+  async function useSource(id: string, audio?: RemoteAudio, audioGb?: RemoteAudio): Promise<void> {
+    const next = audio ?? audioGb;
+    if (next) sources.set(id, { audio, audioGb });
+    else sources.delete(id);
+    locate();
+    changed();
+    const store = await cacheOf();
+    if (!store) return;
+    // Con ahorro de datos los clips se guardan al reproducirlos, no por adelantado.
+    if (next && saveData() && !wantsBritish()) return;
+    await prune(store);
+    await prefetch(id, store);
+  }
+
+  /** Las direcciones del audio británico de todas las fuentes, sin repetir. */
+  const britishUrls = () =>
+    new Set(
+      [...sources.values()].flatMap(({ audioGb }) =>
+        audioGb ? validKeys(audioGb).flatMap((key) => located.get(key) ?? []) : [],
+      ),
+    );
+
+  async function fetchBritish(): Promise<void> {
+    const store = await cacheOf();
+    if (store) await Promise.all([...sources.keys()].map((id) => prefetchBritish(id, store)));
+  }
+
+  async function isSaved(key: string): Promise<boolean> {
+    const url = located.get(key);
+    if (!url) return false;
+    if (urls.has(key)) return true;
+    const store = await cacheOf();
+    return (await store?.match(url).catch(() => undefined)) !== undefined;
   }
 
   return {
-    /** Registra el audio del snapshot, retira lo que ya no menciona y guarda por adelantado lo que falta. */
-    async use(next: RemoteAudio | undefined): Promise<void> {
-      const mine = next ?? null;
-      audio = mine;
-      forgetUrls();
-      keys = new Set(next?.keys.filter((k) => AUDIO_KEY_PATTERN.test(k)) ?? []);
-      const store = await cacheOf();
-      if (!store) return;
-      if (!mine) {
-        // Un snapshot sin audio remoto: nada de lo guardado se vuelve a usar.
-        for (const url of await store.keys().catch(() => [])) {
-          await store.delete(url).catch(() => undefined);
-        }
-        return;
-      }
-      if (saveData()) return; // los clips se guardan al reproducirlos, no por adelantado
-      const wanted = new Set([...keys].map(clipUrl));
-      const present = new Set<string>();
-      for (const url of await store.keys().catch(() => [])) {
-        if (wanted.has(url)) present.add(url);
-        else await store.delete(url).catch(() => undefined);
-      }
-      const missing = [...keys].filter((k) => !present.has(clipUrl(k)));
-      for (let i = 0; i < missing.length; i += concurrency) {
-        if (mine !== audio) return; // llegó otro snapshot: lo que queda lo guarda quien lo registró
-        await Promise.all(
-          missing.slice(i, i + concurrency).map((k) =>
-            blobOf(k, prefetchTimeoutMs).catch((error: unknown) => {
-              log(
-                `Clip ${k} sin guardar: ${error instanceof Error ? error.message : String(error)}`,
-              );
-            }),
-          ),
-        );
-      }
+    /** Registra el audio del curso, retira lo que ya nadie menciona y guarda por adelantado lo que falta. */
+    use: (audio: RemoteAudio | undefined, audioGb?: RemoteAudio) =>
+      useSource(COURSE, audio, audioGb),
+    /** Lo mismo con el audio del paquete de un nivel, que se suma al del curso y al de los demás. */
+    useLevel: (level: string, audio: RemoteAudio | undefined, audioGb?: RemoteAudio) =>
+      useSource(level, audio, audioGb),
+    /** Elige el acento. Con `gb` guarda sus grabaciones; al volver a `us` deja de bajarlas, sin borrar nada. */
+    async setAccent(next: Accent): Promise<void> {
+      if (accent === next) return;
+      accent = next;
+      changed();
+      await fetchBritish();
     },
-    has: (key: string) => keys.has(key),
+    /** El británico elegido y el contenido lo trae: con eso suena la app. */
+    accent: (): Accent => (accent === 'gb' && britishUrls().size > 0 ? 'gb' : 'us'),
+    /** Guarda lo que falta del británico; `asked` si lo pidió la persona, aun con ahorro de datos. */
+    async fetchBritish(asked = false): Promise<void> {
+      britishRequested ||= asked;
+      await fetchBritish();
+    },
+    /** Cuántas grabaciones británicas hay, cuántas están guardadas y si se están bajando. */
+    async british(): Promise<{ total: number; saved: number; downloading: boolean }> {
+      const wanted = britishUrls();
+      const store = wanted.size > 0 ? await cacheOf() : null;
+      const present = new Set(await store?.keys().catch((): string[] => []));
+      return {
+        total: wanted.size,
+        saved: [...wanted].filter((url) => present.has(url)).length,
+        downloading: britishRunning > 0,
+      };
+    },
+    /** Vuelve a intentar lo que falte de los paquetes de nivel; con ahorro de datos, nada. */
+    async retryLevels(): Promise<void> {
+      const store = await cacheOf();
+      if (!store || saveData()) return;
+      await Promise.all(
+        [...sources.keys()].filter((id) => id !== COURSE).map((id) => prefetch(id, store)),
+      );
+    },
+    has: (key: string) => located.has(key),
+    /** ¿Están todas en el dispositivo? */
+    saved: async (keys: readonly string[]): Promise<boolean> =>
+      (await Promise.all(keys.map(isSaved))).every(Boolean),
+    /**
+     * Guarda ya estas claves, porque alguien lo pidió. Si el dispositivo no deja guardar, quedan en
+     * memoria mientras la app siga abierta. Dice si quedaron todas.
+     */
+    async save(keys: readonly string[]): Promise<boolean> {
+      const store = await cacheOf();
+      const pending = [...new Set(keys)];
+      let complete = true;
+      const worker = async () => {
+        for (let key = pending.shift(); key !== undefined; key = pending.shift()) {
+          const url = located.get(key);
+          try {
+            if (!url) throw new Error('clip desconocido');
+            const blob = await blobOf(url, prefetchTimeoutMs);
+            if (!(await store?.match(url).catch(() => undefined))) remember(key, url, blob);
+          } catch {
+            complete = false;
+          }
+        }
+      };
+      await Promise.all(Array.from({ length: concurrency }, worker));
+      changed();
+      return complete;
+    },
     /** Una dirección reproducible del clip; lanza si no se pudo obtener. */
     async urlOf(key: string): Promise<string> {
-      if (!keys.has(key)) throw new Error('clip desconocido');
-      const known = urls.get(key);
-      if (known) return known;
-      const snapshot = audio;
-      const url = objectUrl(await blobOf(key, playTimeoutMs));
-      if (snapshot !== audio) {
-        // Llegó otro snapshot mientras bajaba: esta dirección ya no se guarda.
-        revokeUrl(url);
-        throw new Error('el audio cambió mientras se descargaba el clip');
-      }
-      urls.set(key, url);
-      return url;
+      const url = located.get(key);
+      if (!url) throw new Error('clip desconocido');
+      return urls.get(key)?.playable ?? remember(key, url, await blobOf(url, playTimeoutMs));
+    },
+    /** Avisa cuando cambia lo que hay guardado; devuelve cómo dejar de escuchar. */
+    subscribe(listener: () => void): () => void {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
     },
   };
 }

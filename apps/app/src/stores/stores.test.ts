@@ -127,7 +127,12 @@ describe('almacén de progreso: lecciones de un mundo', () => {
 describe('almacén de preferencias', () => {
   it('empieza con tema automático, sonido y subtítulos activados', async () => {
     const { ui } = await arrancar();
-    expect(ui.getState()).toMatchObject({ theme: 'auto', sound: true, subtitles: true });
+    expect(ui.getState()).toMatchObject({
+      theme: 'auto',
+      sound: true,
+      subtitles: true,
+      accent: 'us',
+    });
   });
 
   it('guarda cada cambio y lo recuerda al recargar', async () => {
@@ -136,8 +141,14 @@ describe('almacén de preferencias', () => {
     await a.ui.getState().setTheme('dark');
     await a.ui.getState().setSound(false);
     await a.ui.getState().setSubtitles(false);
+    await a.ui.getState().setAccent('gb');
     const b = await arrancar(m);
-    expect(b.ui.getState()).toMatchObject({ theme: 'dark', sound: false, subtitles: false });
+    expect(b.ui.getState()).toMatchObject({
+      theme: 'dark',
+      sound: false,
+      subtitles: false,
+      accent: 'gb',
+    });
   });
 
   it('las ofertas de prueba de nivel descartadas se guardan sin repetirse y sobreviven al reinicio', async () => {

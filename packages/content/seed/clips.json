@@ -1,0 +1,423 @@
+{
+  "u-saludos": [
+    {
+      "id": "u-saludos-c1",
+      "afterLessonId": "u-saludos-l2",
+      "title": "El nuevo vecino",
+      "en": {
+        "title": "The new neighbor"
+      },
+      "speakers": [
+        {
+          "id": "lucy",
+          "name": "Lucy",
+          "voice": "af_bella",
+          "voiceGb": "bf_isabella"
+        },
+        {
+          "id": "mark",
+          "name": "Mark",
+          "voice": "am_michael",
+          "voiceGb": "bm_fable"
+        }
+      ],
+      "lines": [
+        {
+          "speaker": "lucy",
+          "en": "Good morning! Are you my new neighbor?",
+          "es": "¡Buenos días! ¿Eres mi nuevo vecino?"
+        },
+        {
+          "speaker": "mark",
+          "en": "Good morning! Yes, I am. My name is Mark.",
+          "es": "¡Buenos días! Sí, lo soy. Me llamo Mark."
+        },
+        {
+          "speaker": "lucy",
+          "en": "Nice to meet you, Mark. I am Lucy.",
+          "es": "Mucho gusto, Mark. Soy Lucy."
+        },
+        {
+          "speaker": "mark",
+          "en": "Nice to meet you, Lucy. How are you?",
+          "es": "Mucho gusto, Lucy. ¿Cómo estás?"
+        },
+        {
+          "speaker": "lucy",
+          "en": "I am fine, thank you. Where are you from?",
+          "es": "Estoy bien, gracias. ¿De dónde eres?"
+        },
+        {
+          "speaker": "mark",
+          "en": "I am from Spain. And you?",
+          "es": "Soy de España. ¿Y tú?"
+        },
+        {
+          "speaker": "lucy",
+          "en": "I am from here. Welcome to your new home!",
+          "es": "Yo soy de aquí. ¡Bienvenido a tu nueva casa!"
+        },
+        {
+          "speaker": "mark",
+          "en": "Thank you, Lucy. See you later!",
+          "es": "Gracias, Lucy. ¡Hasta luego!"
+        }
+      ],
+      "glossary": [
+        {
+          "en": "good",
+          "es": "bueno, buenos"
+        },
+        {
+          "en": "morning",
+          "es": "mañana (parte del día)"
+        },
+        {
+          "en": "are",
+          "es": "eres, estás"
+        },
+        {
+          "en": "you",
+          "es": "tú"
+        },
+        {
+          "en": "my",
+          "es": "mi"
+        },
+        {
+          "en": "new",
+          "es": "nuevo, nueva"
+        },
+        {
+          "en": "neighbor",
+          "es": "vecino, vecina"
+        },
+        {
+          "en": "yes",
+          "es": "sí"
+        },
+        {
+          "en": "i",
+          "es": "yo"
+        },
+        {
+          "en": "am",
+          "es": "soy, estoy"
+        },
+        {
+          "en": "name",
+          "es": "nombre"
+        },
+        {
+          "en": "is",
+          "es": "es"
+        },
+        {
+          "en": "mark",
+          "es": "Mark (nombre)"
+        },
+        {
+          "en": "nice",
+          "es": "agradable"
+        },
+        {
+          "en": "to",
+          "es": "a; también acompaña al verbo"
+        },
+        {
+          "en": "meet",
+          "es": "conocer"
+        },
+        {
+          "en": "lucy",
+          "es": "Lucy (nombre)"
+        },
+        {
+          "en": "how",
+          "es": "cómo"
+        },
+        {
+          "en": "fine",
+          "es": "bien"
+        },
+        {
+          "en": "thank",
+          "es": "agradecer"
+        },
+        {
+          "en": "where",
+          "es": "dónde"
+        },
+        {
+          "en": "from",
+          "es": "de (origen)"
+        },
+        {
+          "en": "spain",
+          "es": "España"
+        },
+        {
+          "en": "and",
+          "es": "y"
+        },
+        {
+          "en": "here",
+          "es": "aquí"
+        },
+        {
+          "en": "welcome",
+          "es": "bienvenido, bienvenida"
+        },
+        {
+          "en": "your",
+          "es": "tu"
+        },
+        {
+          "en": "home",
+          "es": "casa, hogar"
+        },
+        {
+          "en": "see",
+          "es": "ver"
+        },
+        {
+          "en": "later",
+          "es": "más tarde"
+        }
+      ]
+    }
+  ],
+  "u-comida": [
+    {
+      "id": "u-comida-c1",
+      "afterLessonId": "u-comida-l2",
+      "title": "Una mesa para dos",
+      "en": {
+        "title": "A table for two"
+      },
+      "speakers": [
+        {
+          "id": "emma",
+          "name": "Emma",
+          "voice": "af_heart",
+          "voiceGb": "bf_emma"
+        },
+        {
+          "id": "george",
+          "name": "George",
+          "voice": "am_fenrir",
+          "voiceGb": "bm_george"
+        }
+      ],
+      "lines": [
+        {
+          "speaker": "george",
+          "en": "Good afternoon. A table for two, please.",
+          "es": "Buenas tardes. Una mesa para dos, por favor."
+        },
+        {
+          "speaker": "emma",
+          "en": "Good afternoon. This table is free. Here is the menu.",
+          "es": "Buenas tardes. Esta mesa está libre. Aquí tiene el menú."
+        },
+        {
+          "speaker": "george",
+          "en": "Thank you. I am very hungry!",
+          "es": "Gracias. ¡Tengo mucha hambre!"
+        },
+        {
+          "speaker": "emma",
+          "en": "The chicken soup is delicious today.",
+          "es": "La sopa de pollo está deliciosa hoy."
+        },
+        {
+          "speaker": "george",
+          "en": "Good! I would like the soup and some bread, please.",
+          "es": "¡Bien! Quisiera la sopa y un poco de pan, por favor."
+        },
+        {
+          "speaker": "emma",
+          "en": "Would you like some water or a juice?",
+          "es": "¿Quiere un poco de agua o un jugo?"
+        },
+        {
+          "speaker": "george",
+          "en": "Water, please. My friend would like a coffee with milk.",
+          "es": "Agua, por favor. Mi amigo quisiera un café con leche."
+        },
+        {
+          "speaker": "emma",
+          "en": "Of course. Soup, bread, water and a coffee.",
+          "es": "Claro. Sopa, pan, agua y un café."
+        },
+        {
+          "speaker": "george",
+          "en": "Perfect. Thank you very much.",
+          "es": "Perfecto. Muchas gracias."
+        }
+      ],
+      "glossary": [
+        {
+          "en": "good",
+          "es": "bueno, buena; bien"
+        },
+        {
+          "en": "afternoon",
+          "es": "tarde (parte del día)"
+        },
+        {
+          "en": "a",
+          "es": "un, una"
+        },
+        {
+          "en": "table",
+          "es": "mesa"
+        },
+        {
+          "en": "for",
+          "es": "para"
+        },
+        {
+          "en": "two",
+          "es": "dos"
+        },
+        {
+          "en": "please",
+          "es": "por favor"
+        },
+        {
+          "en": "this",
+          "es": "este, esta"
+        },
+        {
+          "en": "is",
+          "es": "es, está"
+        },
+        {
+          "en": "free",
+          "es": "libre"
+        },
+        {
+          "en": "here",
+          "es": "aquí"
+        },
+        {
+          "en": "the",
+          "es": "el, la, los, las"
+        },
+        {
+          "en": "menu",
+          "es": "menú, carta"
+        },
+        {
+          "en": "thank",
+          "es": "agradecer"
+        },
+        {
+          "en": "you",
+          "es": "tú, usted"
+        },
+        {
+          "en": "i",
+          "es": "yo"
+        },
+        {
+          "en": "am",
+          "es": "soy, estoy"
+        },
+        {
+          "en": "very",
+          "es": "muy"
+        },
+        {
+          "en": "hungry",
+          "es": "con hambre"
+        },
+        {
+          "en": "chicken",
+          "es": "pollo"
+        },
+        {
+          "en": "soup",
+          "es": "sopa"
+        },
+        {
+          "en": "delicious",
+          "es": "delicioso, deliciosa"
+        },
+        {
+          "en": "today",
+          "es": "hoy"
+        },
+        {
+          "en": "would",
+          "es": "indica cortesía: «quisiera»"
+        },
+        {
+          "en": "like",
+          "es": "gustar"
+        },
+        {
+          "en": "and",
+          "es": "y"
+        },
+        {
+          "en": "some",
+          "es": "un poco de, algunos"
+        },
+        {
+          "en": "bread",
+          "es": "pan"
+        },
+        {
+          "en": "water",
+          "es": "agua"
+        },
+        {
+          "en": "or",
+          "es": "o"
+        },
+        {
+          "en": "juice",
+          "es": "jugo"
+        },
+        {
+          "en": "my",
+          "es": "mi"
+        },
+        {
+          "en": "friend",
+          "es": "amigo, amiga"
+        },
+        {
+          "en": "coffee",
+          "es": "café"
+        },
+        {
+          "en": "with",
+          "es": "con"
+        },
+        {
+          "en": "milk",
+          "es": "leche"
+        },
+        {
+          "en": "of",
+          "es": "de"
+        },
+        {
+          "en": "course",
+          "es": "con «of»: claro, por supuesto"
+        },
+        {
+          "en": "perfect",
+          "es": "perfecto"
+        },
+        {
+          "en": "much",
+          "es": "mucho"
+        }
+      ]
+    }
+  ]
+}
