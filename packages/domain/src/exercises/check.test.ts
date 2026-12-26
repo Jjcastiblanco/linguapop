@@ -1,7 +1,7 @@
 import { seedUnits, type Exercise } from '@linguapop/content';
 import { describe, expect, it } from 'vitest';
 import type { Answer, ExerciseOf } from './answer';
-import { checkAnswer, correctAnswerOf, isCorrectPair } from './check';
+import { checkAnswer, speakRetryOf, correctAnswerOf, isCorrectPair } from './check';
 
 const mc: ExerciseOf<'mc'> = {
   id: 'u-demo-e01',
@@ -370,4 +370,73 @@ describe('contenido semilla', () => {
       expect(checkAnswer(e, wrongAnswer(e)).correctAnswer).toBe(correctAnswerOf(e));
     },
   );
+});
+
+describe('segundo intento al hablar (speakRetryOf)', () => {
+  const frase = (en: string): ExerciseOf<'speak'> => ({ ...speak, en });
+  const pide = (en: string, ...heard: string[]) =>
+    speakRetryOf(frase(en), { type: 'speak', heard });
+
+  it('un acierto limpio o con sustituciones de baja carga no lo pide', () => {
+    expect(pide('I am fine, thank you', 'i am fine thank you')).toBeNull();
+    expect(pide('I am fine, thank you', 'i am fine tank you')).toBeNull();
+    // Basta una alternativa buena.
+    expect(pide('Good morning', 'banana split', 'good morning')).toBeNull();
+  });
+
+  it('nombra el sonido aunque la frase pase: b/v y vocal larga', () => {
+    expect(pide('My brother is very funny', 'my brother is berry funny')).toEqual({
+      kind: 'b-v',
+      expected: 'very',
+      heard: 'berry',
+    });
+    expect(pide('I like the sheep', 'i like the ship')).toMatchObject({ kind: 'long-short-i' });
+  });
+
+  it('con las mismas palabras en número nombra la primera distinta', () => {
+    expect(pide('I am fine, thank you', 'i am fine banana banana')).toEqual({
+      kind: 'word',
+      expected: 'thank',
+      heard: 'banana',
+    });
+  });
+
+  it('con otro número de palabras nombra la primera que no se oyó', () => {
+    expect(pide('I work from nine to five', 'i work nine')).toEqual({
+      kind: 'missing',
+      expected: 'from',
+    });
+    // Una sustitución aceptada cuenta como oída.
+    expect(pide('I speak with my mother', 'i espeak')).toEqual({
+      kind: 'missing',
+      expected: 'with',
+    });
+    // Una palabra repetida en la frase tiene que oírse las dos veces.
+    expect(pide('The dog and the cat', 'the dog')).toEqual({
+      kind: 'missing',
+      expected: 'and',
+    });
+  });
+
+  it('mira la alternativa más parecida, no la primera', () => {
+    expect(pide('I work from nine to five', 'banana', 'i work from')).toEqual({
+      kind: 'missing',
+      expected: 'nine',
+    });
+  });
+
+  it('sin nada reconocible no nombra ninguna palabra', () => {
+    expect(pide('I am fine, thank you', 'banana split')).toEqual({ kind: 'unclear' });
+    expect(pide('I am fine, thank you')).toEqual({ kind: 'unclear' });
+    expect(pide('Hello', 'hello banana split monkey')).toEqual({ kind: 'unclear' });
+    // Tampoco con el mismo número de palabras: en el repaso hay ejercicios de una sola.
+    expect(pide('Hello', 'banana')).toEqual({ kind: 'unclear' });
+    expect(pide('Very', 'berry')).toMatchObject({ kind: 'b-v' });
+  });
+
+  it('escribir, omitir u otro ejercicio no lo piden', () => {
+    expect(speakRetryOf(speak, { type: 'speak-typed', text: 'zzz' })).toBeNull();
+    expect(speakRetryOf(speak, { type: 'speak-skipped' })).toBeNull();
+    expect(speakRetryOf(listen, { type: 'speak', heard: ['zzz'] })).toBeNull();
+  });
 });

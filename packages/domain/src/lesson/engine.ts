@@ -1,6 +1,12 @@
 import type { Exercise, Level } from '@linguapop/content';
 import type { PendingEvent, SessionMode } from '../events';
-import { checkAnswer, type Answer, type AnswerResult } from '../exercises';
+import {
+  checkAnswer,
+  speakRetryOf,
+  type Answer,
+  type AnswerResult,
+  type SpeakRetry,
+} from '../exercises';
 import type { SoundEffect } from '../ports';
 import { scoreSession, type SessionScore } from '../scoring';
 import type { StreakPlan } from '../streak';
@@ -22,6 +28,8 @@ export type LessonConfig = {
   timeLimitSec?: number;
   /** Repaso extra para reparar la racha rota: va marcado en `session_completed@1`. */
   streakRepair?: boolean;
+  /** Al fallar hablando, pedir un segundo intento antes de calificar (currículo nuevo). */
+  speakRetry?: boolean;
 };
 
 export type LessonSummary = {
@@ -43,6 +51,8 @@ export type LessonState = {
   skipped: number;
   outOfHearts: boolean;
   feedback: { exerciseId: string; result: AnswerResult } | null;
+  /** Qué corregir en el segundo intento de hablar, mientras se espera; el primero no se calificó. */
+  retry: SpeakRetry | null;
   summary: LessonSummary | null;
 };
 
@@ -87,6 +97,7 @@ export function startLesson(config: LessonConfig, nowMs: number): StartResult {
     skipped: 0,
     outOfHearts: false,
     feedback: null,
+    retry: null,
     summary: null,
   };
   return { ok: true, state, effects: enter(config.exercises[0]) };
@@ -116,11 +127,17 @@ export function lessonProgress(state: LessonState): number {
 function submit(state: LessonState, answer: Answer): LessonStep {
   const exercise = state.config.exercises[state.index];
   if (state.phase !== 'answering' || !exercise) return unchanged(state);
+  // El primer intento de hablar con un fallo no se califica: ni sonido, ni vidas, ni evento.
+  if (state.config.speakRetry && !state.retry) {
+    const retry = speakRetryOf(exercise, answer);
+    if (retry) return { state: { ...state, retry }, effects: [] };
+  }
   const result = checkAnswer(exercise, answer);
   const effects: LessonEffect[] = [];
   const next: LessonState = {
     ...state,
     phase: 'feedback',
+    retry: null,
     feedback: { exerciseId: exercise.id, result },
   };
 

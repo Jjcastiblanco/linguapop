@@ -1,12 +1,18 @@
 // @vitest-environment jsdom
-import { seedCourse, type Exercise } from '@linguapop/content';
+import { seedCourse, type Course, type Exercise } from '@linguapop/content';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ListenOptions, ListenResult, ProgressEvent, SoundEffect } from '@linguapop/domain';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createWebSound } from '../../composition/adapters/web-sound';
 import { cursoConLeccion } from '../../test/curso-de-prueba';
-import { crearServicios, memoria, relojFalso, renderApp } from '../../test/helpers';
+import {
+  crearServicios,
+  interruptorFingido,
+  memoria,
+  relojFalso,
+  renderApp,
+} from '../../test/helpers';
 import { WRONG_FLASH_MS } from './exercises/MatchExercise';
 import { SLOW_RATE } from './exercises/ListenExercise';
 
@@ -15,6 +21,17 @@ const RUTA = '/leccion/u-saludos/u-saludos-l1';
 const MATCH = 'u-saludos-e06';
 const LISTEN = 'u-saludos-e04';
 const SPEAK = 'u-saludos-e08';
+
+const conFrase = (course: Course, en?: string): Course =>
+  en === undefined
+    ? course
+    : {
+        ...course,
+        units: course.units.map((u) => ({
+          ...u,
+          exercises: u.exercises.map((e) => (e.id === SPEAK ? ({ ...e, en } as Exercise) : e)),
+        })),
+      };
 
 type Voz = {
   canSpeak?: boolean;
@@ -27,7 +44,8 @@ type Voz = {
 async function abrir(
   ids: readonly string[] | null,
   voz: Voz = {},
-  extra: { random?: number } = {},
+  /** `frase` cambia lo que pide decir el ejercicio de hablar. */
+  extra: { random?: number; curriculo?: boolean; frase?: string } = {},
 ) {
   const sonidos: SoundEffect[] = [];
   const dichas: Array<{ texto: string; rate?: number }> = [];
@@ -50,10 +68,11 @@ async function abrir(
   const services = await crearServicios({
     storage: memoria().storage,
     clock: relojFalso(),
-    ...(ids ? { course: cursoConLeccion(ids) } : {}),
+    ...(ids ? { course: conFrase(cursoConLeccion(ids), extra.frase) } : {}),
     random: { next: () => extra.random ?? 0.3 },
     sound,
     speech,
+    featureFlags: interruptorFingido(extra.curriculo ?? false),
   });
   const app = renderApp(services, RUTA);
   const eventos = () => services.progress.getState().events;
@@ -464,6 +483,115 @@ describe('hablar', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Omitir ejercicio' }));
     await continuar();
     expect(speech.cancel).toHaveBeenCalled();
+  });
+});
+
+describe('hablar con segundo intento (currículo nuevo)', () => {
+  const e = ejercicio(SPEAK) as Extract<Exercise, { type: 'speak' }>;
+  const oyo = (...alts: string[]): ListenResult => ({ kind: 'heard', alternatives: alts });
+  const nuevo = (oidos: Voz['oidos'], frase?: string) =>
+    abrir([SPEAK], { oidos }, { curriculo: true, ...(frase ? { frase } : {}) });
+  const mic = () => screen.getByRole('button', { name: 'Hablar' });
+  const hablar = async () => {
+    await userEvent.click(mic());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Comprobar' })).toBeEnabled());
+    await comprobar();
+  };
+  const respuestas = (ctx: Awaited<ReturnType<typeof abrir>>) =>
+    ctx.eventos().filter((x) => x.type === 'exercise_answered@1');
+
+  it('un fallo nombra la palabra y pide repetir sin mostrar respuesta; el segundo se califica', async () => {
+    const ctx = await nuevo([oyo('i am fine banana banana'), oyo(e.en)]);
+    await hablar();
+    const aviso = screen.getByTestId('speak-retry');
+    expect(aviso).toHaveTextContent('¡Casi! Inténtalo otra vez.');
+    expect(aviso).toHaveTextContent('Revisa la palabra «thank»: se oyó «banana».');
+    expect(screen.getByText(e.en)).toBeInTheDocument();
+    expect(screen.queryByText('Respuesta correcta:')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Escuchar/ })).toBeNull();
+    expect(screen.getByTestId('heard')).toHaveTextContent('Toca el micrófono y habla');
+    expect(screen.getByRole('button', { name: 'Comprobar' })).toBeDisabled();
+    expect(mic()).toHaveFocus();
+    expect(ctx.sonidos).not.toContain('bad');
+    expect(respuestas(ctx)).toHaveLength(0);
+
+    await hablar();
+    expect(screen.getByTestId('bubble')).toHaveTextContent('¡Bien hecho!');
+    expect(screen.queryByTestId('speak-retry')).toBeNull();
+    expect(screen.getByRole('button', { name: /Escuchar/ })).toBeInTheDocument();
+    expect(respuestas(ctx)).toHaveLength(1);
+    expect(respuestas(ctx)[0]!.payload).toMatchObject({ exerciseId: SPEAK, correct: true });
+  });
+
+  it('comprobar mientras se escucha otra vez no deja el aviso de silencio en el segundo intento', async () => {
+    let cortar = (_: ListenResult) => {};
+    const ctx = await nuevo([
+      oyo('banana split'),
+      () => new Promise<ListenResult>((r) => (cortar = r)),
+    ]);
+    await userEvent.click(mic());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Comprobar' })).toBeEnabled());
+    ctx.speech.cancel.mockImplementation(() => cortar({ kind: 'silence' }));
+    await userEvent.click(mic());
+    await comprobar();
+    expect(await screen.findByTestId('speak-retry')).toBeInTheDocument();
+    await waitFor(() => expect(mic()).toHaveAttribute('aria-pressed', 'false'));
+    expect(screen.getByTestId('heard')).toHaveTextContent('Toca el micrófono y habla');
+  });
+
+  it('si vuelve a fallar muestra la respuesta', async () => {
+    const ctx = await nuevo([oyo('banana split'), oyo('banana split')]);
+    await hablar();
+    expect(screen.getByTestId('speak-retry')).toHaveTextContent('No se entendió la frase');
+    await hablar();
+    expect(screen.getByText('Respuesta correcta:')).toBeInTheDocument();
+    expect(respuestas(ctx)).toHaveLength(1);
+  });
+
+  it('el silencio no gasta el segundo intento, y omitir sigue disponible', async () => {
+    const ctx = await nuevo([oyo('i am'), { kind: 'silence' }]);
+    await hablar();
+    expect(screen.getByTestId('speak-retry')).toHaveTextContent('No se oyó la palabra «fine».');
+    await userEvent.click(mic());
+    await waitFor(() =>
+      expect(screen.getByTestId('heard')).toHaveTextContent('No te escuché, inténtalo otra vez.'),
+    );
+    expect(screen.getByTestId('speak-retry')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Omitir ejercicio' }));
+    expect(screen.getByText('Omitido')).toBeInTheDocument();
+    expect(respuestas(ctx)[0]!.payload).toMatchObject({ skipped: true });
+  });
+
+  it('si el micrófono cae en el segundo intento, lo escrito se califica', async () => {
+    await nuevo([oyo('banana split'), { kind: 'unavailable', reason: 'no-microphone' }]);
+    await hablar();
+    await userEvent.click(mic());
+    await userEvent.type(await screen.findByRole('textbox'), 'zzz');
+    await comprobar();
+    expect(screen.getByText('Respuesta correcta:')).toBeInTheDocument();
+  });
+
+  it('sin el interruptor muestra la respuesta de una vez', async () => {
+    await abrir([SPEAK], { oidos: [oyo('i am fine banana banana')] });
+    await hablar();
+    expect(screen.queryByTestId('speak-retry')).toBeNull();
+    expect(screen.getByText('Respuesta correcta:')).toBeInTheDocument();
+  });
+
+  it('«berry» por «very» pide repetir y explica la v, aunque la frase se entienda', async () => {
+    await nuevo(
+      [oyo('my brother is berry funny'), oyo('my brother is berry funny')],
+      'My brother is very funny',
+    );
+    await hablar();
+    expect(screen.getByTestId('speak-retry')).toHaveTextContent(
+      'La v se dice con los dientes de arriba',
+    );
+    expect(screen.queryByText(/Pronunciación:/)).toBeNull();
+    // Al segundo se califica como siempre: pasa, con el aviso.
+    await hablar();
+    expect(screen.getByTestId('bubble')).toHaveTextContent('¡Bien hecho!');
+    expect(screen.getByText(/La v se dice con los dientes/)).toBeInTheDocument();
   });
 });
 

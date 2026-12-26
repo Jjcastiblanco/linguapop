@@ -336,6 +336,16 @@
   animation: pulse 1s infinite;
 }
 
+.retry {
+  margin: 12px 0;
+  padding: 12px;
+  border-radius: 14px;
+  border: 2px solid var(--gold);
+  background: var(--card);
+  color: var(--ink);
+  line-height: 1.4;
+}
+
 .heard {
   text-align: center;
   color: var(--muted);
