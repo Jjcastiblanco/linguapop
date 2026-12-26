@@ -4,8 +4,10 @@ import type { ClipAudio } from '@linguapop/domain';
 type Source<S> = { getState(): S; subscribe(listener: (s: S) => void): () => void };
 
 /** Dos lecturas del mismo paquete traen objetos distintos: se compara lo que dicen. */
-const signature = (audio: LevelPack['audio']) =>
-  audio ? `${audio.baseUrl} ${audio.keys.join(' ')}` : '';
+const signature = (pack?: Pick<LevelPack, 'audio' | 'audioGb'>) =>
+  [pack?.audio, pack?.audioGb]
+    .map((audio) => (audio ? `${audio.baseUrl} ${audio.keys.join(' ')}` : ''))
+    .join('|');
 
 /**
  * Registra el audio que publica cada paquete listo, solo con el interruptor encendido (AD-23), y al
@@ -22,10 +24,10 @@ export function startPackAudio(
   const follow = () => {
     const current = flag.getState().enabled ? packs.getState().packs : {};
     for (const level of LEVELS) {
-      const next = current[level]?.audio;
-      if (signature(next) === (registered.get(level) ?? '')) continue;
+      const next = current[level];
+      if (signature(next) === (registered.get(level) ?? signature())) continue;
       registered.set(level, signature(next));
-      audio.use(level, next);
+      audio.use(level, next?.audio, next?.audioGb);
     }
   };
   follow();

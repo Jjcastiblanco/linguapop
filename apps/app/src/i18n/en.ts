@@ -420,6 +420,17 @@ export const en: Record<TextKey, string> = {
   'profile.sound': 'Sounds',
   'profile.subtitles': 'Subtitles in calls',
   'profile.immersion': 'Immersion mode (interface in English)',
+  'profile.accent': 'English accent',
+  'profile.accent.us': 'American',
+  'profile.accent.gb': 'British',
+  'profile.accent.size': 'British downloads about {mb} MB the first time.',
+  'profile.accent.unavailable':
+    'British English is not ready on this device yet. You will hear American English for now.',
+  'profile.accent.downloading': 'Saving the British audio: {n} of {total}',
+  'profile.accent.ready': 'British audio saved: it also plays offline.',
+  'profile.accent.offline': 'The British audio will be saved when you are back online.',
+  'profile.accent.missing': 'Some British audio is not saved yet (about {mb} MB in total).',
+  'profile.accent.download': 'Download',
   'profile.plan': 'PRO plan (everything unlocked)',
   'profile.goal': 'Daily goal',
   'profile.proIncludes':

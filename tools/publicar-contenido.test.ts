@@ -53,7 +53,7 @@ const fuenteConParNuevo = () => {
 };
 const empaquetadas = async () => {
   const { neededAudio } = await import('../packages/content/src');
-  return new Set(neededAudio(fuente()).keys());
+  return new Set<string>(neededAudio(fuente()).keys());
 };
 
 type Estado = {
@@ -177,17 +177,23 @@ describe('crearBorrador', () => {
     const yaSubidas = previas.plan.remote.slice(0, 3);
     const { api, rpc, subidos } = apiFalsa({
       role: 'author',
-      names: yaSubidas.map((k: string) => `${k}.mp3`),
+      names: [...yaSubidas, ...previas.planGb.remote.slice(2)].map((k: string) => `${k}.mp3`),
     });
     const o = opciones(fuenteConParNuevo(), bundled);
     const r = await crearBorrador({ api, ...o });
-    expect(subidos.sort()).toEqual(previas.plan.remote.slice(3).sort());
+    expect(subidos.sort()).toEqual(
+      [...previas.plan.remote.slice(3), ...previas.planGb.remote.slice(0, 2)].sort(),
+    );
+    expect(o.generar).toHaveBeenCalledWith(
+      expect.objectContaining({ voice: expect.stringMatching(/^b/) }),
+    );
     expect(rpc).toHaveBeenCalledTimes(1);
     const [nombre, args] = rpc.mock.calls[0] as unknown as [string, any];
     expect(nombre).toBe('save_content_draft');
     expect(args.p_schema_version).toBe(1);
     expect(args.p_content.audio.baseUrl).toBe(BASE);
     expect(args.p_content.audio.keys).toEqual(previas.plan.remote);
+    expect(args.p_content.audioGb).toEqual({ baseUrl: BASE, keys: previas.planGb.remote });
     expect(r.version).toBe(2);
     expect(r.changes.join('\n')).toMatch(/Pares nuevos: .*pair-wolf-woof/);
   });
@@ -202,7 +208,10 @@ describe('crearBorrador', () => {
     const f = fuente();
     f.readings[0]!.title = 'Otro título';
     const r = await crearBorrador({ api, ...opciones(f, bundled) });
-    expect(r.changes).toEqual([expect.stringMatching(/Lecturas cambiadas: read-saludos-1/)]);
+    expect(r.changes).toEqual([
+      expect.stringMatching(/Lecturas cambiadas: read-saludos-1/),
+      expect.stringMatching(/^Audio británico: \d+ clips nuevos, 0 quitados$/),
+    ]);
   });
 });
 
@@ -374,12 +383,16 @@ describe('revisar y publicar', () => {
   });
 
   it('no pide clips a una dirección que no es la de este proyecto', async () => {
-    const { bundled, draft } = await borrador(
-      (c) => (c.audio.baseUrl = 'https://otro.ejemplo.dev/audio/'),
-    );
+    const { bundled, draft } = await borrador((c) => {
+      for (const pieza of [c.audio, c.audioGb]) pieza.baseUrl = 'https://otro.ejemplo.dev/audio/';
+    });
     const { api } = apiFalsa({ draft });
     const spy = vi.spyOn(api, 'audioPublic');
-    await revisar({ api, bundledKeys: bundled, schemaVersion: 1 });
+    const r = await revisar({ api, bundledKeys: bundled, schemaVersion: 1 });
+    expect(r!.problems.map((p: { where: string }) => p.where)).toEqual([
+      'audio.baseUrl',
+      'audioGb.baseUrl',
+    ]);
     expect(spy).not.toHaveBeenCalled();
   });
 
@@ -461,6 +474,7 @@ describe('paquetes por nivel', () => {
   const conAudio = (pack: LevelPack): LevelPack => ({
     ...pack,
     audio: { baseUrl: BASE, keys: [...neededClipAudio(pack).keys()].sort() },
+    audioGb: { baseUrl: BASE, keys: [...neededPackAudio(pack, 'gb').keys()].sort() },
   });
 
   it('con todo empaquetado, solo el audio de los clips viaja con el paquete', () => {
@@ -476,7 +490,9 @@ describe('paquetes por nivel', () => {
       baseUrl: BASE,
     });
     expect(sinClips.plan.remote).toEqual([]);
-    expect(sinClips.content).toEqual(a2);
+    const { audio: _sin, ...a2ConGb } = conAudio(a2!);
+    void _sin;
+    expect(sinClips.content).toEqual(a2ConGb);
   });
 
   it('una frase nueva va al audio remoto y se sube solo lo que falta', async () => {
@@ -498,7 +514,9 @@ describe('paquetes por nivel', () => {
     expect(args.p_level).toBe('A1');
     expect(args.p_content.audio.baseUrl).toBe(BASE);
     expect(args.p_content.audio.keys.length).toBeGreaterThan(0);
-    expect(api.uploadAudio).toHaveBeenCalledTimes(args.p_content.audio.keys.length);
+    expect(api.uploadAudio).toHaveBeenCalledTimes(
+      args.p_content.audio.keys.length + args.p_content.audioGb.keys.length,
+    );
   });
 
   it('un estudiante no guarda, y un paquete inválido no sube audio ni guarda', async () => {

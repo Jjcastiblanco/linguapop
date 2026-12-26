@@ -440,3 +440,35 @@ describe('segundo intento al hablar (speakRetryOf)', () => {
     expect(speakRetryOf(listen, { type: 'speak', heard: ['zzz'] })).toBeNull();
   });
 });
+
+describe('ortografía británica y americana', () => {
+  const escribir = (en: string): ExerciseOf<'write'> => ({ ...write, en, alternatives: [] });
+  it.each([
+    ['Mom', 'Mum'],
+    ['Mum', 'Mom'],
+    ['My favorite color is gray', 'My favourite colour is grey'],
+    ['The neighbors apologized', 'The neighbours apologised'],
+  ])('«%s» acepta «%s» sin contarlo como errata', (en, text) => {
+    expect(checkAnswer(escribir(en), { type: 'write', text })).toEqual({
+      ok: true,
+      correctAnswer: en,
+    });
+  });
+
+  it('vale igual al escuchar, al hablar y al escribir en vez de hablar', () => {
+    const en = 'I love my mom';
+    const oido = { id: 'x', type: 'listen', en, es: '…' } as ExerciseOf<'listen'>;
+    const voz = { id: 'y', type: 'speak', en, es: '…' } as ExerciseOf<'speak'>;
+    const dicho = 'I love my mum';
+    expect(checkAnswer(oido, { type: 'listen', text: dicho }).ok).toBe(true);
+    expect(checkAnswer(voz, { type: 'speak', heard: [dicho] })).toMatchObject({
+      ok: true,
+      pronunciation: 100,
+    });
+    expect(checkAnswer(voz, { type: 'speak-typed', text: dicho }).ok).toBe(true);
+  });
+
+  it('otra palabra parecida sigue sin valer', () => {
+    expect(checkAnswer(escribir('Mom'), { type: 'write', text: 'Mug' }).ok).toBe(false);
+  });
+});

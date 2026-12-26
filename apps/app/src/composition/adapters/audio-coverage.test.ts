@@ -5,6 +5,7 @@ import {
   audioKey,
   collectPairTexts,
   collectSpokenTexts,
+  neededAudio,
   seedCourse,
   seedPairs,
   seedReadings,
@@ -35,8 +36,14 @@ describe('audio pregrabado del curso', () => {
   });
 
   it('la semilla completa (curso, lecturas, pares y audio) pasa el validador único', () => {
+    // El británico no viene en la app: se publica aparte, con lo que diga el curso.
+    const audioGb = {
+      baseUrl: 'https://x.example/audio/',
+      keys: [...neededAudio({ course: seedCourse, pairs: seedPairs }, 'gb').keys()],
+    };
+    expect(audioGb.keys.filter((k) => keys.has(k))).toEqual([]);
     const r = validateContent(
-      { course: seedCourse, readings: seedReadings, pairs: seedPairs },
+      { course: seedCourse, readings: seedReadings, pairs: seedPairs, audioGb },
       { audioKeys: keys },
     );
     expect(r.ok ? [] : r.problems).toEqual([]);

@@ -4,7 +4,8 @@ import { createStore } from 'zustand/vanilla';
 import { startPackAudio } from './pack-audio';
 
 const audioDe = (...keys: string[]) => ({ baseUrl: 'https://x.example/audio/', keys });
-const pack = (audio?: ReturnType<typeof audioDe>) => ({ audio }) as LevelPack;
+const pack = (audio?: ReturnType<typeof audioDe>, audioGb?: ReturnType<typeof audioDe>) =>
+  ({ audio, audioGb }) as LevelPack;
 type Packs = { packs: Partial<Record<'A1' | 'A2', LevelPack>> };
 
 function montar(enabled: boolean, inicial: Packs['packs'] = {}) {
@@ -22,10 +23,16 @@ describe('audio de los paquetes listos', () => {
     packs.setState({ packs: { A1: pack(audioDe('a')), A2: pack(audioDe('b')) } });
     packs.setState({ packs: { A1: pack(audioDe('a', 'c')), A2: pack(audioDe('b')) } });
     expect(audio.use.mock.calls).toEqual([
-      ['A1', audioDe('a')],
-      ['A2', audioDe('b')],
-      ['A1', audioDe('a', 'c')],
+      ['A1', audioDe('a'), undefined],
+      ['A2', audioDe('b'), undefined],
+      ['A1', audioDe('a', 'c'), undefined],
     ]);
+  });
+
+  it('una versión que solo agrega el británico también se registra', () => {
+    const { packs, audio } = montar(true, { A1: pack(audioDe('a')) });
+    packs.setState({ packs: { A1: pack(audioDe('a'), audioDe('g')) } });
+    expect(audio.use).toHaveBeenLastCalledWith('A1', audioDe('a'), audioDe('g'));
   });
 
   it('con el interruptor apagado no registra ni reintenta nada; al encenderse, sí', () => {
@@ -34,9 +41,9 @@ describe('audio de los paquetes listos', () => {
     expect(audio.use).not.toHaveBeenCalled();
     expect(audio.retry).not.toHaveBeenCalled();
     flag.setState({ enabled: true });
-    expect(audio.use).toHaveBeenCalledExactlyOnceWith('A1', audioDe('a'));
+    expect(audio.use).toHaveBeenCalledExactlyOnceWith('A1', audioDe('a'), undefined);
     flag.setState({ enabled: false });
-    expect(audio.use).toHaveBeenLastCalledWith('A1', undefined);
+    expect(audio.use).toHaveBeenLastCalledWith('A1', undefined, undefined);
   });
 
   it('reintenta al volver la red y deja de hacerlo al parar', () => {

@@ -404,3 +404,37 @@ describe('escuchar', () => {
     expect(voz.capabilities().canListen).toBe(true);
   });
 });
+
+describe('acento británico', () => {
+  const CON_BRITANICA = [...VOCES, { name: 'Daniel', lang: 'en-GB' }];
+
+  it('habla con la voz británica y, si no hay, con la de siempre', async () => {
+    for (const [voces, nombre, tiene] of [
+      [CON_BRITANICA, 'Daniel', true],
+      [VOCES, 'Samantha', false],
+    ] as const) {
+      const { env, dichas } = sintesisFalsa('termina', [...voces]);
+      const voz = createWebSpeech(env, () => 'gb');
+      const p = voz.speak('Hello');
+      await vi.runAllTimersAsync();
+      expect(await p).toBe(true);
+      expect(dichas[0]!.voice?.name).toBe(nombre);
+      expect(await voz.hasAccentVoice!('gb')).toBe(tiene);
+    }
+  });
+
+  it('escucha en inglés británico; si el navegador no lo conoce, sigue en americano', async () => {
+    const rec = reconocimientoFalso();
+    const voz = createWebSpeech({ createRecognition: rec.crear }, () => 'gb');
+    const p = voz.listen();
+    expect(rec.instancias[0]!.lang).toBe('en-GB');
+    rec.instancias[0]!.onerror?.({ error: 'language-not-supported' });
+    rec.instancias[0]!.onend?.();
+    expect(rec.instancias[1]!.lang).toBe('en-US');
+    rec.resultado(rec.instancias[1]!, { isFinal: true, alternativas: ['hello'] });
+    expect(await p).toEqual({ kind: 'heard', alternatives: ['hello'] });
+    void voz.listen();
+    expect(rec.instancias[2]!.lang).toBe('en-US'); // ya se sabe: no se vuelve a probar
+    voz.cancel();
+  });
+});

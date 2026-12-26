@@ -1,4 +1,4 @@
-import { AUDIO_KEY_PATTERN, type RemoteAudio } from '@linguapop/content';
+import { AUDIO_KEY_PATTERN, type Accent, type RemoteAudio } from '@linguapop/content';
 
 /** La parte de la API de caché que se usa; las pruebas la reemplazan por una en memoria. */
 export type ClipCache = {
@@ -37,6 +37,9 @@ const COURSE = 'curso';
 /** Un clip pesa unos 10 KB; el bucket admite 1 MiB: más que eso no es un clip. */
 export const MAX_CLIP_BYTES = 1024 * 1024;
 
+/** El audio de una fuente: el americano y, aparte, el británico, que solo se guarda si se eligió. */
+type Source = { audio?: RemoteAudio; audioGb?: RemoteAudio };
+
 export const CLIP_CACHE_NAME = 'linguapop-audio-remote-v1';
 
 export function browserClipCache(): Promise<ClipCache | null> {
@@ -74,7 +77,12 @@ export function createRemoteClips({
   log = (m) => console.warn(m),
 }: RemoteClipsOptions) {
   /** El audio en uso de cada fuente (el curso y cada nivel). */
-  const sources = new Map<string, RemoteAudio>();
+  const sources = new Map<string, Source>();
+  let accent: Accent = 'us';
+  /** La persona pidió bajar el británico aunque el dispositivo ahorre datos. */
+  let britishRequested = false;
+  /** Cuántas fuentes están bajando audio británico ahora. */
+  let britishRunning = 0;
   /** La dirección de cada clave en uso. */
   let located: ReadonlyMap<string, string> = new Map();
   let cache: Promise<ClipCache | null> | null = null;
@@ -96,8 +104,11 @@ export function createRemoteClips({
   /** Recalcula dónde está cada clave y suelta las direcciones que ya no corresponden. */
   function locate() {
     const next = new Map<string, string>();
-    for (const audio of sources.values()) {
-      for (const key of validKeys(audio)) if (!next.has(key)) next.set(key, clipUrl(audio, key));
+    for (const { audio, audioGb } of sources.values()) {
+      for (const piece of [audio, audioGb]) {
+        if (!piece) continue;
+        for (const key of validKeys(piece)) if (!next.has(key)) next.set(key, clipUrl(piece, key));
+      }
     }
     located = next;
     for (const [key, { from, playable }] of urls) {
@@ -190,16 +201,34 @@ export function createRemoteClips({
     }
   }
 
+  /** Guarda lo que falta de una fuente que se pueda guardar por adelantado: primero el americano. */
   async function prefetch(id: string, store: ClipCache): Promise<void> {
+    if (!saveData()) await prefetchPiece(id, 'audio', store);
+    await prefetchBritish(id, store);
+  }
+
+  const wantsBritish = () => accent === 'gb' && (britishRequested || !saveData());
+
+  async function prefetchBritish(id: string, store: ClipCache): Promise<void> {
+    if (!wantsBritish() || !sources.get(id)?.audioGb) return;
+    britishRunning++;
+    changed();
+    await prefetchPiece(id, 'audioGb', store).finally(() => britishRunning--);
+    changed();
+  }
+
+  async function prefetchPiece(id: string, piece: keyof Source, store: ClipCache): Promise<void> {
     const mine = sources.get(id);
-    if (!mine) return;
+    const audio = mine?.[piece];
+    if (!audio) return;
     const present = new Set(await store.keys().catch((): string[] => []));
-    const missing = validKeys(mine).flatMap((key) => {
+    const missing = validKeys(audio).flatMap((key) => {
       const url = located.get(key);
       return url && !present.has(url) ? [{ key, url }] : [];
     });
     for (let i = 0; i < missing.length; i += concurrency) {
       if (sources.get(id) !== mine) return; // llegó otro audio: lo que queda lo guarda quien lo registró
+      if (piece === 'audioGb' && !wantsBritish()) return; // volvió al americano
       await Promise.all(
         missing.slice(i, i + concurrency).map(({ key, url }) =>
           blobOf(url, prefetchTimeoutMs).catch((error: unknown) => {
@@ -212,17 +241,31 @@ export function createRemoteClips({
     }
   }
 
-  async function useSource(id: string, next: RemoteAudio | undefined): Promise<void> {
-    if (next) sources.set(id, next);
+  async function useSource(id: string, audio?: RemoteAudio, audioGb?: RemoteAudio): Promise<void> {
+    const next = audio ?? audioGb;
+    if (next) sources.set(id, { audio, audioGb });
     else sources.delete(id);
     locate();
     changed();
     const store = await cacheOf();
     if (!store) return;
     // Con ahorro de datos los clips se guardan al reproducirlos, no por adelantado.
-    if (next && saveData()) return;
+    if (next && saveData() && !wantsBritish()) return;
     await prune(store);
     await prefetch(id, store);
+  }
+
+  /** Las direcciones del audio británico de todas las fuentes, sin repetir. */
+  const britishUrls = () =>
+    new Set(
+      [...sources.values()].flatMap(({ audioGb }) =>
+        audioGb ? validKeys(audioGb).flatMap((key) => located.get(key) ?? []) : [],
+      ),
+    );
+
+  async function fetchBritish(): Promise<void> {
+    const store = await cacheOf();
+    if (store) await Promise.all([...sources.keys()].map((id) => prefetchBritish(id, store)));
   }
 
   async function isSaved(key: string): Promise<boolean> {
@@ -235,9 +278,36 @@ export function createRemoteClips({
 
   return {
     /** Registra el audio del curso, retira lo que ya nadie menciona y guarda por adelantado lo que falta. */
-    use: (next: RemoteAudio | undefined) => useSource(COURSE, next),
+    use: (audio: RemoteAudio | undefined, audioGb?: RemoteAudio) =>
+      useSource(COURSE, audio, audioGb),
     /** Lo mismo con el audio del paquete de un nivel, que se suma al del curso y al de los demás. */
-    useLevel: (level: string, next: RemoteAudio | undefined) => useSource(level, next),
+    useLevel: (level: string, audio: RemoteAudio | undefined, audioGb?: RemoteAudio) =>
+      useSource(level, audio, audioGb),
+    /** Elige el acento. Con `gb` guarda sus grabaciones; al volver a `us` deja de bajarlas, sin borrar nada. */
+    async setAccent(next: Accent): Promise<void> {
+      if (accent === next) return;
+      accent = next;
+      changed();
+      await fetchBritish();
+    },
+    /** El británico elegido y el contenido lo trae: con eso suena la app. */
+    accent: (): Accent => (accent === 'gb' && britishUrls().size > 0 ? 'gb' : 'us'),
+    /** Guarda lo que falta del británico; `asked` si lo pidió la persona, aun con ahorro de datos. */
+    async fetchBritish(asked = false): Promise<void> {
+      britishRequested ||= asked;
+      await fetchBritish();
+    },
+    /** Cuántas grabaciones británicas hay, cuántas están guardadas y si se están bajando. */
+    async british(): Promise<{ total: number; saved: number; downloading: boolean }> {
+      const wanted = britishUrls();
+      const store = wanted.size > 0 ? await cacheOf() : null;
+      const present = new Set(await store?.keys().catch((): string[] => []));
+      return {
+        total: wanted.size,
+        saved: [...wanted].filter((url) => present.has(url)).length,
+        downloading: britishRunning > 0,
+      };
+    },
     /** Vuelve a intentar lo que falte de los paquetes de nivel; con ahorro de datos, nada. */
     async retryLevels(): Promise<void> {
       const store = await cacheOf();

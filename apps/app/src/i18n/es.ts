@@ -413,6 +413,17 @@ export const es = {
   'profile.sound': 'Sonidos',
   'profile.subtitles': 'Subtítulos en llamadas',
   'profile.immersion': 'Modo inmersión (interfaz en inglés)',
+  'profile.accent': 'Acento del inglés',
+  'profile.accent.us': 'Americano',
+  'profile.accent.gb': 'Británico',
+  'profile.accent.size': 'El británico descarga unos {mb} MB la primera vez.',
+  'profile.accent.unavailable':
+    'El inglés británico aún no está listo en este dispositivo. Mientras tanto suena el americano.',
+  'profile.accent.downloading': 'Guardando el audio británico: {n} de {total}',
+  'profile.accent.ready': 'Audio británico guardado: también suena sin conexión.',
+  'profile.accent.offline': 'El audio británico se guardará al volver la conexión.',
+  'profile.accent.missing': 'Falta guardar audio británico (unos {mb} MB en total).',
+  'profile.accent.download': 'Descargar',
   'profile.plan': 'Plan PRO (todo desbloqueado)',
   'profile.goal': 'Meta diaria',
   'profile.proIncludes':

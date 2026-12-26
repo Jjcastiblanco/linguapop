@@ -324,3 +324,82 @@ describe('audio del curso y de los paquetes juntos', () => {
     expect(await clips.urlOf(A)).toBe('blob:100');
   });
 });
+
+describe('audio británico', () => {
+  const C = 'fedcba9876543a';
+  const url = (k: string) => `${BASE}${k}.mp3`;
+  const us = { baseUrl: BASE, keys: [A] };
+  const gb = { baseUrl: BASE, keys: [B, C] };
+
+  it('sin elegirlo no se baja y todo suena americano; al elegirlo, se guarda y suena sin red', async () => {
+    const { clips, fetchClip } = montar();
+    await clips.use(us, gb);
+    expect(fetchClip.mock.calls.map(([u]) => u)).toEqual([url(A)]);
+    expect(clips.accent()).toBe('us');
+    await clips.setAccent('gb');
+    expect(clips.accent()).toBe('gb');
+    expect(await clips.british()).toEqual({ total: 2, saved: 2, downloading: false });
+    fetchClip.mockRejectedValue(new Error('sin red'));
+    expect(await clips.urlOf(B)).toMatch(/^blob:/);
+  });
+
+  it('volver al americano no borra ni pide nada, y una limpieza posterior conserva lo británico', async () => {
+    const { clips, fetchClip } = montar();
+    await clips.use(us, gb);
+    await clips.setAccent('gb');
+    const antes = fetchClip.mock.calls.length;
+    await clips.setAccent('us');
+    expect(clips.accent()).toBe('us');
+    await clips.useLevel('A1', us);
+    expect((await clips.british()).saved).toBe(2);
+    expect(fetchClip).toHaveBeenCalledTimes(antes);
+  });
+
+  it('volver al americano a mitad de la descarga la detiene', async () => {
+    const keys = Array.from({ length: 10 }, (_, i) => `0123456789abc${i}`);
+    const soltar: Array<() => void> = [];
+    const fetchClip = vi.fn(() => new Promise<Response>((r) => soltar.push(() => r(clip()))));
+    const { clips } = montar({ fetchClip: fetchClip as never });
+    await clips.use(undefined, { baseUrl: BASE, keys });
+    const bajando = clips.setAccent('gb');
+    await vi.waitFor(() => expect(soltar).toHaveLength(2));
+    expect((await clips.british()).downloading).toBe(true);
+    await clips.setAccent('us');
+    soltar.forEach((s) => s());
+    await bajando;
+    expect(fetchClip).toHaveBeenCalledTimes(2);
+    expect((await clips.british()).downloading).toBe(false);
+  });
+
+  it('elegido sin red, se guarda al reintentar', async () => {
+    const fetchClip = vi.fn(async () => {
+      throw new Error('sin red');
+    });
+    const { clips } = montar({ fetchClip: fetchClip as never });
+    await clips.use(undefined, gb);
+    await clips.setAccent('gb');
+    expect(clips.accent()).toBe('gb');
+    expect((await clips.british()).saved).toBe(0);
+    fetchClip.mockImplementation((async () => clip()) as never);
+    await clips.fetchBritish();
+    expect((await clips.british()).saved).toBe(2);
+  });
+
+  it('con ahorro de datos solo se baja si la persona lo pide', async () => {
+    const { clips, fetchClip } = montar({ saveData: true });
+    await clips.use(us, gb);
+    await clips.setAccent('gb');
+    await clips.fetchBritish();
+    expect(fetchClip).not.toHaveBeenCalled();
+    await clips.fetchBritish(true);
+    expect(fetchClip.mock.calls.map(([u]) => u)).toEqual([url(B), url(C)]); // el americano, no
+  });
+
+  it('un contenido sin británico suena americano aunque se elija', async () => {
+    const { clips } = montar();
+    await clips.use(us);
+    await clips.setAccent('gb');
+    expect(clips.accent()).toBe('us');
+    expect((await clips.british()).total).toBe(0);
+  });
+});

@@ -3,6 +3,8 @@ import {
   RemoteAudioSchema,
   audioKey,
   collectSpokenTexts,
+  inBritish,
+  type Accent,
   type RemoteAudio,
   type SpokenText,
 } from './audio';
@@ -83,6 +85,8 @@ const RawLevelPackSchema = z.object({
   achievements: z.array(AchievementSchema),
   /** El audio que el paquete publica aparte de lo empaquetado en la app (aditivo). */
   audio: RemoteAudioSchema.optional(),
+  /** Lo mismo con acento británico: va aparte para que solo lo baje quien lo elige (aditivo). */
+  audioGb: RemoteAudioSchema.optional(),
 });
 
 /** Paquete de un solo nivel, la forma `schema_version` 2 (AD-17, AD-19, AD-35). */
@@ -226,25 +230,39 @@ const byKey = (texts: readonly SpokenText[]): Map<string, SpokenText> =>
  * El audio de los clips del paquete, por clave. Se publica siempre con el paquete, aunque una línea
  * coincida con algo empaquetado en la app: así la app sabe si el clip entero está en el dispositivo.
  */
-export const neededClipAudio = (pack: Pick<LevelPack, 'units'>): Map<string, SpokenText> =>
-  byKey(collectClipTexts(packClips(pack)));
+export const neededClipAudio = (
+  pack: Pick<LevelPack, 'units'>,
+  accent: Accent = 'us',
+): Map<string, SpokenText> => byKey(collectClipTexts(packClips(pack), accent));
 
 /** Todo lo que el paquete dice con las voces de la app, clips incluidos, por clave (sin repetidos). */
-export function neededPackAudio(pack: Pick<LevelPack, 'units'>): Map<string, SpokenText> {
-  return new Map([...byKey(collectSpokenTexts(pack.units)), ...neededClipAudio(pack)]);
+export function neededPackAudio(
+  pack: Pick<LevelPack, 'units'>,
+  accent: Accent = 'us',
+): Map<string, SpokenText> {
+  const course = collectSpokenTexts(pack.units);
+  return new Map([
+    ...byKey(accent === 'gb' ? inBritish(course) : course),
+    ...neededClipAudio(pack, accent),
+  ]);
 }
 
 /**
  * El objeto que se guarda como borrador de un nivel: el paquete con el audio calculado aparte. Un
- * `audio` que ya traiga el paquete nunca se cuela; sin claves remotas no lleva `audio`.
+ * `audio` o `audioGb` que ya traiga el paquete nunca se cuela; sin claves no se escriben.
  */
 export function buildPackContent(
   pack: LevelPack,
   audio: RemoteAudio | null,
+  audioGb: RemoteAudio | null = null,
 ): Record<string, unknown> {
-  const { audio: _previo, ...rest } = pack;
-  void _previo;
-  return { ...rest, ...(audio && audio.keys.length > 0 ? { audio } : {}) };
+  const { audio: _previo, audioGb: _previoGb, ...rest } = pack;
+  void [_previo, _previoGb];
+  return {
+    ...rest,
+    ...(audio && audio.keys.length > 0 ? { audio } : {}),
+    ...(audioGb && audioGb.keys.length > 0 ? { audioGb } : {}),
+  };
 }
 
 export type PackProblemCode =
@@ -282,22 +300,31 @@ function wherePath(raw: unknown, path: ReadonlyArray<PropertyKey>): string {
   return parts.join('.') || '(raíz)';
 }
 
-/** Desde este nivel, los clips de un paquete deben sonar con más de un acento (FR-20). */
-const ACCENTS_FROM: Level = 'B2';
-
-/** Lo que un clip debe cumplir para publicarse: voces conocidas, todas las glosas y acentos variados. */
+/** Lo que un clip debe cumplir para publicarse: una voz por acento para cada hablante y todas las glosas. */
 function clipProblems(pack: LevelPack): PackProblem[] {
   const problems: PackProblem[] = [];
   for (const unit of pack.units) {
     for (const clip of unit.clips ?? []) {
       const where = `${unit.id}.${clip.id}`;
       for (const speaker of clip.speakers) {
-        if (!clipAccent(speaker.voice)) {
-          problems.push({
-            code: 'clip-voice',
-            where: `${where}.${speaker.id}`,
-            message: `la voz «${speaker.voice}» no existe`,
-          });
+        for (const [accent, voice] of [
+          ['us', speaker.voice],
+          ['gb', speaker.voiceGb],
+        ] as const) {
+          const name = accent === 'us' ? 'estadounidense' : 'británica';
+          if (voice !== undefined && !clipAccent(voice)) {
+            problems.push({
+              code: 'clip-voice',
+              where: `${where}.${speaker.id}`,
+              message: `la voz «${voice}» no existe`,
+            });
+          } else if (voice === undefined || clipAccent(voice) !== accent) {
+            problems.push({
+              code: 'clip-accent',
+              where: `${where}.${speaker.id}`,
+              message: `falta su voz ${name}${voice ? `: «${voice}» no lo es` : ''}`,
+            });
+          }
         }
       }
       const glosses = clipGlosses(clip);
@@ -311,21 +338,6 @@ function clipProblems(pack: LevelPack): PackProblem[] {
       }
     }
   }
-  if (LEVELS.indexOf(pack.level) >= LEVELS.indexOf(ACCENTS_FROM)) {
-    // Solo cuentan los acentos que se oyen: un hablante sin líneas no suma.
-    const heard = packClips(pack).flatMap((clip) =>
-      clip.speakers
-        .filter((s) => clip.lines.some((l) => l.speaker === s.id))
-        .flatMap((s) => clipAccent(s.voice) ?? []),
-    );
-    if (new Set(heard).size === 1) {
-      problems.push({
-        code: 'clip-accent',
-        where: 'clips',
-        message: `desde ${ACCENTS_FROM} los clips deben tener más de un acento y todos suenan con el mismo`,
-      });
-    }
-  }
   return problems;
 }
 
@@ -335,7 +347,8 @@ function clipProblems(pack: LevelPack): PackProblem[] {
  * contando lo que enseñan los niveles inferiores publicados (`lowerPacks`, uno por nivel; los de su
  * nivel o superiores se ignoran) y, si se pasan las claves de audio disponibles, que todo lo que
  * dice tenga su grabación. Los clips se revisan aparte (`clipProblems`) y sus grabaciones deben ir en
- * el `audio` del propio paquete. Es pura y devuelve todos los problemas.
+ * el `audio` del propio paquete. Con esas claves también exige la versión británica completa en
+ * `audioGb`. Es pura y devuelve todos los problemas.
  */
 export function validatePack(
   raw: unknown,
@@ -402,6 +415,15 @@ export function validatePack(
           message: `falta la grabación de «${s.text}» (${s.speed}${s.voice ? `, voz ${s.voice}` : ''})`,
         });
       }
+    }
+    const british = new Set(pack.audioGb?.keys);
+    for (const [key, s] of neededPackAudio(pack, 'gb')) {
+      if (british.has(key)) continue;
+      problems.push({
+        code: 'audio-missing',
+        where: `audioGb: ${s.text}`,
+        message: `falta la grabación británica de «${s.text}» (${s.speed}, voz ${s.voice})`,
+      });
     }
   }
   return problems.length > 0 ? { ok: false, problems } : { ok: true, pack };

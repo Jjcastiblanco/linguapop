@@ -52,6 +52,7 @@ export {
   type ClientVersionStore,
   type SyncGate,
 } from './client-version-store';
+export { startAccentAudio } from './accent-audio';
 export { startPackAudio } from './pack-audio';
 export { createUiStore, type Theme, type UiState, type UiStore } from './ui-store';
 export {

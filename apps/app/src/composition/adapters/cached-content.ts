@@ -26,6 +26,7 @@ export type LocalContent = {
   readings?: ReadingText[];
   pairs?: MinimalPair[];
   audio?: RemoteAudio;
+  audioGb?: RemoteAudio;
 };
 
 export type RefreshResult = 'updated' | 'unchanged' | 'offline' | 'invalid' | 'skipped';
@@ -59,7 +60,7 @@ export function createCachedContent({
    * Sin campo, o con `null`, no hay pieza propia y se usa la de la semilla.
    */
   function pieceOf<T>(
-    piece: 'readings' | 'pairs' | 'audio',
+    piece: 'readings' | 'pairs' | 'audio' | 'audioGb',
     label: string,
     discarded: string,
     schema: { safeParse(v: unknown): { success: true; data: T } | { success: false } },
@@ -100,10 +101,15 @@ export function createCachedContent({
       version,
     );
 
-  const audioOf = (course: Course, content: unknown, version: number) =>
+  const audioOf = (
+    course: Course,
+    content: unknown,
+    version: number,
+    piece: 'audio' | 'audioGb' = 'audio',
+  ) =>
     pieceOf(
-      'audio',
-      'Audio',
+      piece,
+      piece === 'audio' ? 'Audio' : 'Audio británico',
       'descartado',
       RemoteAudioSchema,
       (c) => c === 'audio-schema',
@@ -138,6 +144,7 @@ export function createCachedContent({
     const readings = readingsOf(parsed.course, content, version);
     const pairs = pairsOf(parsed.course, content, version);
     const audio = audioOf(parsed.course, content, version);
+    const audioGb = audioOf(parsed.course, content, version, 'audioGb');
     return {
       course: parsed.course,
       version,
@@ -145,6 +152,7 @@ export function createCachedContent({
       ...(readings ? { readings: withSpanishLines(readings, seedReadings) } : {}),
       ...(pairs ? { pairs } : {}),
       ...(audio ? { audio } : {}),
+      ...(audioGb ? { audioGb } : {}),
     };
   }
 
@@ -199,6 +207,7 @@ export function createCachedContent({
       readingsOf(parsed.course, snapshot.content, snapshot.version);
       pairsOf(parsed.course, snapshot.content, snapshot.version);
       audioOf(parsed.course, snapshot.content, snapshot.version);
+      audioOf(parsed.course, snapshot.content, snapshot.version, 'audioGb');
       await store.set(
         CONTENT_CACHE_KEY,
         JSON.stringify({ schemaVersion, version: snapshot.version, content: snapshot.content }),

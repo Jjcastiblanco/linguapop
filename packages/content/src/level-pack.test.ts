@@ -10,7 +10,7 @@ import {
   validatePack,
   type LevelPack,
 } from './level-pack';
-import { clipAccent, clipTokens, type Clip } from './clip';
+import { clipAccent, clipSpokenLines, clipTokens, type Clip } from './clip';
 import { CourseSchema, UnitSchema, type Level } from './schema';
 import { seedCourse } from './seed';
 
@@ -171,6 +171,7 @@ function a2ConPalabraDeA1() {
 const conAudioDeClips = (pack: LevelPack): LevelPack => ({
   ...pack,
   audio: { baseUrl: BASE, keys: [...neededClipAudio(pack).keys()] },
+  audioGb: { baseUrl: BASE, keys: [...neededPackAudio(pack, 'gb').keys()] },
 });
 
 describe('neededPackAudio y buildPackContent', () => {
@@ -333,12 +334,14 @@ describe('clips en un paquete', () => {
     return { a1: a1!, clip: a1!.units[0]!.clips![0]! };
   };
 
-  it('A1 trae dos clips, los dos con acento estadounidense; el curso v1, ninguno', () => {
+  it('A1 trae dos clips y cada hablante tiene una voz por acento; el curso v1, ninguno', () => {
     const [a1] = buildTestLevelPacks();
     const acentos = a1!.units.flatMap((u) =>
-      (u.clips ?? []).map((c) => [...new Set(c.speakers.map((s) => clipAccent(s.voice)))]),
+      (u.clips ?? []).flatMap((c) =>
+        c.speakers.map((s) => [clipAccent(s.voice), clipAccent(s.voiceGb!)]),
+      ),
     );
-    expect(acentos).toEqual([['us'], ['us']]);
+    expect(acentos).toEqual(Array.from({ length: 4 }, () => ['us', 'gb']));
     for (const unit of seedCourse.units) expect(unit).not.toHaveProperty('clips');
   });
 
@@ -399,22 +402,24 @@ describe('clips en un paquete', () => {
     expect(codigos(conAudioDeClips(a1), { audioKeys })).toEqual([]);
   });
 
-  it('desde B2 un paquete con clips de un solo acento se rechaza', () => {
-    const { a1 } = conClip();
-    const enNivel = (level: Level, soloUnAcento: boolean): LevelPack => {
-      const pack = JSON.parse(JSON.stringify(a1)) as LevelPack;
-      pack.level = level;
-      for (const u of pack.units) u.level = level;
-      if (!soloUnAcento) pack.units[1]!.clips![0]!.speakers[0]!.voice = 'bf_emma';
-      return pack;
-    };
-    expect(codigos(enNivel('B2', true))).toEqual(['clip-accent']);
-    expect(codigos(enNivel('C1', true))).toEqual(['clip-accent']);
-    expect(codigos(enNivel('B2', false))).toEqual([]);
-    expect(codigos(enNivel('B1', true))).toEqual([]);
-    const sinClips = enNivel('B2', false);
-    for (const u of sinClips.units) delete u.clips;
-    expect(codigos(sinClips)).toEqual([]);
+  it('un hablante sin voz británica, o con el acento cambiado, no se publica en ningún nivel', () => {
+    const sin = conClip();
+    delete sin.clip.speakers[0]!.voiceGb;
+    expect(codigos(sin.a1)).toEqual(['clip-accent']);
+    expect(LevelPackSchema.safeParse(sin.a1).success).toBe(true); // lo ya publicado se sigue leyendo
+    const cambiado = conClip();
+    cambiado.clip.speakers[0]!.voice = 'bf_emma';
+    cambiado.clip.speakers[0]!.voiceGb = 'af_heart';
+    expect(codigos(cambiado.a1)).toEqual(['clip-accent', 'clip-accent']);
+  });
+
+  it('un clip suena entero en un acento: sin todas las voces británicas, en americano', () => {
+    const { clip } = conClip();
+    const acentos = (c: Clip) =>
+      new Set(clipSpokenLines(c, 'gb').map((linea) => clipAccent(linea.voice)));
+    expect(acentos(clip)).toEqual(new Set(['gb']));
+    delete clip.speakers[1]!.voiceGb;
+    expect(acentos(clip)).toEqual(new Set(['us']));
   });
 
   it('parte una línea en palabras sin perder nada, con apóstrofos y sin glosa para números', () => {

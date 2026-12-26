@@ -39,17 +39,35 @@ function OpenClip({ level, pack }: { level: Level; pack: LevelPack }) {
   }
   const world = `/mundo/${level}`;
   if (!pinned.current) return <Navigate to={world} replace />;
-  return <Player key={pinned.current.id} clip={pinned.current} exitTo={world} />;
+  return (
+    <Player
+      key={pinned.current.id}
+      clip={pinned.current}
+      hasBritish={!!pack.audioGb}
+      exitTo={world}
+    />
+  );
 }
 
 /** `null` mientras se mira si el audio está en el dispositivo; una vez completo, ya no vuelve atrás. */
 type Saved = boolean | null;
 
-function Player({ clip, exitTo }: { clip: Clip; exitTo: string }) {
-  const { clipAudio } = useServices().composition;
+function Player({
+  clip,
+  hasBritish,
+  exitTo,
+}: {
+  clip: Clip;
+  /** ¿Publica el paquete las grabaciones británicas? */
+  hasBritish: boolean;
+  exitTo: string;
+}) {
+  const { clipAudio, accentAudio } = useServices().composition;
   const online = useOnline();
   const navigate = useNavigate();
-  const lines = useMemo(() => clipSpokenLines(clip), [clip]);
+  /** El clip entero suena con el acento que había al abrirlo. */
+  const [accent] = useState(() => (hasBritish ? accentAudio.current() : 'us'));
+  const lines = useMemo(() => clipSpokenLines(clip, accent), [clip, accent]);
   const [saved, setSaved] = useState<Saved>(null);
   const [download, setDownload] = useState<'idle' | 'running' | 'failed'>('idle');
   const [playing, setPlaying] = useState(false);

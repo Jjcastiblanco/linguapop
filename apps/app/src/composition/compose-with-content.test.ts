@@ -225,15 +225,16 @@ describe('audio remoto del contenido publicado', () => {
       contentRemote: sinRed,
       onRemoteAudio: aviso,
     });
-    expect(aviso).toHaveBeenLastCalledWith(undefined);
+    expect(aviso).toHaveBeenLastCalledWith(undefined, undefined);
     const p = publicado(2);
-    (p.content as Record<string, unknown>).audio = audio;
+    const audioGb = { ...audio, keys: ['fedcba9876543a'] };
+    Object.assign(p.content as object, { audio, audioGb });
     m.data.set(CONTENT_CACHE_KEY, JSON.stringify({ schemaVersion: 1, ...p }));
     await composeWithContent(undefined, {
       storage: m.storage,
       contentRemote: sinRed,
       onRemoteAudio: aviso,
     });
-    expect(aviso).toHaveBeenLastCalledWith(audio);
+    expect(aviso).toHaveBeenLastCalledWith(audio, audioGb);
   });
 });

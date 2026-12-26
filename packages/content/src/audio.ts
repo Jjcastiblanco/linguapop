@@ -19,6 +19,26 @@ export const AUDIO_VOICES = [
   'am_fenrir',
 ] as const;
 
+/** Los dos acentos que se pueden elegir. Todo suena en `us` mientras no se elija otro. */
+export type Accent = 'us' | 'gb';
+
+/** Voces británicas: solo se graban aparte y se bajan si la persona elige ese acento. */
+export const BRITISH_VOICES = ['bf_emma', 'bm_george', 'bf_isabella', 'bm_fable'] as const;
+
+/** La voz americana que ocupa el lugar de cada británica cuando no hay con qué decirla. */
+export const AMERICAN_FOR: Readonly<Record<string, string>> = {
+  bf_emma: 'af_heart',
+  bm_george: 'am_michael',
+  bf_isabella: 'af_bella',
+  bm_fable: 'am_fenrir',
+};
+
+/** Las voces de cada acento; la primera es la que dice el curso. */
+export const ACCENT_VOICES: Readonly<Record<Accent, readonly string[]>> = {
+  us: AUDIO_VOICES,
+  gb: BRITISH_VOICES,
+};
+
 /** La voz del resto del curso; su clave no lleva la voz, para no renombrar lo ya grabado. */
 export const DEFAULT_VOICE: string = AUDIO_VOICES[0];
 
@@ -115,15 +135,22 @@ export function collectSpokenTexts(units: readonly Unit[]): SpokenText[] {
   ];
 }
 
-/** Las palabras de los pares mínimos, a velocidad normal y con cada una de las voces. */
-export function collectPairTexts(pairs: readonly MinimalPair[]): SpokenText[] {
+/** Lo mismo que dice el curso, con la voz británica. */
+export const inBritish = (texts: readonly SpokenText[]): SpokenText[] =>
+  texts.map((s) => ({ ...s, voice: BRITISH_VOICES[0] }));
+
+/** Las palabras de los pares mínimos, a velocidad normal y con cada una de las voces del acento. */
+export function collectPairTexts(
+  pairs: readonly MinimalPair[],
+  accent: Accent = 'us',
+): SpokenText[] {
   const words = new Set<string>();
   for (const pair of pairs) {
     words.add(audioText(pair.a.en));
     words.add(audioText(pair.b.en));
   }
   return [...words].flatMap((text) =>
-    AUDIO_VOICES.map((voice): SpokenText => ({ text, speed: 'normal', voice })),
+    ACCENT_VOICES[accent].map((voice): SpokenText => ({ text, speed: 'normal', voice })),
   );
 }
 

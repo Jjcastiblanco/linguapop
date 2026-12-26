@@ -68,6 +68,7 @@ export function withWhisperRecognition(
       canListen: baseCanListen() || pack.state() === 'ready',
     }),
     speak: (text, options) => base.speak(text, options),
+    ...(base.hasAccentVoice ? { hasAccentVoice: base.hasAccentVoice } : {}),
     async listen(options = {}) {
       if (!baseCanListen() && pack.state() === 'ready') return whisperListen(options);
       const result = await base.listen(options);

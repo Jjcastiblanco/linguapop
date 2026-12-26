@@ -37,15 +37,21 @@ export function preparar({ fuente, bundledKeys, uploadedKeys = new Set(), baseUr
   const needed = neededAudio(fuente);
   const plan = planAudio(needed, bundledKeys, uploadedKeys);
   const audio = { baseUrl, keys: plan.remote };
+  // El audio británico va aparte y entero: nada de él viene empaquetado en la app.
+  const neededGb = neededAudio(fuente, 'gb');
+  const planGb = planAudio(neededGb, new Set(), uploadedKeys);
+  const audioGb = { baseUrl, keys: planGb.remote };
   // La comprobación de audio de aquí vale por construcción (todo lo necesario está empaquetado o en
   // el plan): la que de verdad lo comprueba es `revisar`, que mira el bucket.
   const result = validateContent(
-    { course: fuente.course, readings: fuente.readings, pairs: fuente.pairs, audio },
+    { course: fuente.course, readings: fuente.readings, pairs: fuente.pairs, audio, audioGb },
     { audioKeys: new Set(needed.keys()) },
   );
   // Se guarda lo validado (datos ya parseados, sin campos desconocidos), no el JSON crudo.
-  const content = result.ok ? buildContent(result.content, result.content.audio ?? null) : null;
-  return { needed, plan, content, problems: result.ok ? [] : result.problems };
+  const content = result.ok
+    ? buildContent(result.content, result.content.audio ?? null, result.content.audioGb ?? null)
+    : null;
+  return { needed, plan, neededGb, planGb, content, problems: result.ok ? [] : result.problems };
 }
 
 /** Exige que la sesión tenga uno de los roles permitidos; devuelve el rol. */
@@ -59,6 +65,23 @@ export async function exigirRol(api, permitidos) {
   return role;
 }
 
+/** Genera y sube el audio que falta de los dos acentos. */
+async function subirAudio({ api, listo, generar, log }) {
+  const faltan = [
+    ...listo.plan.toGenerate.map((clave) => [clave, listo.needed.get(clave)]),
+    ...listo.planGb.toGenerate.map((clave) => [clave, listo.neededGb.get(clave)]),
+  ];
+  log(
+    `${listo.plan.remote.length} clips remotos y ${listo.planGb.remote.length} británicos, ${faltan.length} por generar y subir`,
+  );
+  let n = 0;
+  for (const [clave, texto] of faltan) {
+    const resultado = await api.uploadAudio(clave, await generar(texto));
+    n += 1;
+    if (n % 10 === 0 || n === faltan.length) log(`  ${n}/${faltan.length} (${resultado})`);
+  }
+}
+
 /** Valida, genera y sube el audio que falta y guarda el borrador. Con contenido inválido no cambia nada. */
 export async function crearBorrador({ api, fuente, bundledKeys, generar, schemaVersion, log }) {
   await exigirRol(api, ['author', 'publisher']);
@@ -66,14 +89,7 @@ export async function crearBorrador({ api, fuente, bundledKeys, generar, schemaV
   const listo = preparar({ fuente, bundledKeys, uploadedKeys: subidas, baseUrl: api.publicBase() });
   if (listo.problems.length > 0) throw new ContenidoInvalido(listo.problems);
 
-  const { toGenerate } = listo.plan;
-  log(`${listo.plan.remote.length} clips remotos, ${toGenerate.length} por generar y subir`);
-  let n = 0;
-  for (const clave of toGenerate) {
-    const resultado = await api.uploadAudio(clave, await generar(listo.needed.get(clave)));
-    n += 1;
-    if (n % 10 === 0 || n === toGenerate.length) log(`  ${n}/${toGenerate.length} (${resultado})`);
-  }
+  await subirAudio({ api, listo, generar, log });
 
   const [guardado] = await api.rpc('save_content_draft', {
     p_schema_version: schemaVersion,
@@ -91,13 +107,13 @@ export async function crearBorrador({ api, fuente, bundledKeys, generar, schemaV
  * pública. Solo se piden clips a la dirección de este proyecto, nunca a la que escriba un borrador
  * ajeno.
  */
-async function problemasDeAudio(api, audio, concurrency) {
+async function problemasDeAudio(api, audio, concurrency, pieza = 'audio') {
   const problems = [];
   const propia = audio.baseUrl === api.publicBase();
   if (!propia) {
     problems.push({
       code: 'audio-schema',
-      where: 'audio.baseUrl',
+      where: `${pieza}.baseUrl`,
       message: `no es la dirección pública de este proyecto (${api.publicBase()})`,
     });
   }
@@ -113,7 +129,7 @@ async function problemasDeAudio(api, audio, concurrency) {
   for (const clave of faltan.sort()) {
     problems.push({
       code: 'audio-missing',
-      where: `audio.${clave}`,
+      where: `${pieza}.${clave}`,
       message: 'el clip no se sirve desde el bucket público',
     });
   }
@@ -125,16 +141,20 @@ export async function revisar({ api, bundledKeys, schemaVersion, concurrency = 8
   const draft = await api.draft(schemaVersion);
   if (!draft) return null;
   const content = draft.content;
-  const audio = content.audio;
+  const { audio, audioGb } = content;
   const audioKeys = new Set([...bundledKeys, ...(audio?.keys ?? [])]);
   const result = validateContent(
-    { course: content, readings: content.readings, pairs: content.pairs, audio },
+    { course: content, readings: content.readings, pairs: content.pairs, audio, audioGb },
     { audioKeys },
   );
   const problems = result.ok ? [] : [...result.problems];
   if (result.ok) {
     // Lo guardado debe ser exactamente lo validado: un campo que el validador no reconoce no se publica.
-    const esperado = buildContent(result.content, result.content.audio ?? null);
+    const esperado = buildContent(
+      result.content,
+      result.content.audio ?? null,
+      result.content.audioGb ?? null,
+    );
     if (stableStringify(esperado) !== stableStringify(content)) {
       problems.push({
         code: 'course-schema',
@@ -144,6 +164,7 @@ export async function revisar({ api, bundledKeys, schemaVersion, concurrency = 8
     }
   }
   if (audio) problems.push(...(await problemasDeAudio(api, audio, concurrency)));
+  if (audioGb) problems.push(...(await problemasDeAudio(api, audioGb, concurrency, 'audioGb')));
   const publicado = await api.published(schemaVersion);
   return {
     version: draft.version,
@@ -230,9 +251,9 @@ export async function nivelesInferiores(api, nivel) {
 }
 
 /** Las claves de audio que pide un paquete crudo, o ninguna si ni siquiera se pueden recorrer. */
-function audioDeCrudo(pack) {
+function audioDeCrudo(pack, acento) {
   try {
-    return neededPackAudio(pack);
+    return neededPackAudio(pack, acento);
   } catch {
     return new Map();
   }
@@ -252,14 +273,20 @@ export function prepararNivel({
   const deClips = primero.ok ? neededClipAudio(primero.pack) : new Map();
   const empaquetadas = new Set([...bundledKeys].filter((clave) => !deClips.has(clave)));
   const plan = planAudio(needed, empaquetadas, uploadedKeys);
-  if (!primero.ok) return { needed, plan, content: null, problems: primero.problems };
+  const neededGb = primero.ok ? neededPackAudio(primero.pack, 'gb') : audioDeCrudo(pack, 'gb');
+  const planGb = planAudio(neededGb, new Set(), uploadedKeys);
+  const partes = { needed, plan, neededGb, planGb };
+  if (!primero.ok) return { ...partes, content: null, problems: primero.problems };
   // Se guarda lo validado (sin campos desconocidos) con el audio calculado aquí, y se vuelve a
   // validar así: la comprobación de audio vale por construcción, la de `baseUrl` no.
-  const content = buildPackContent(primero.pack, { baseUrl, keys: plan.remote });
+  const content = buildPackContent(
+    primero.pack,
+    { baseUrl, keys: plan.remote },
+    { baseUrl, keys: planGb.remote },
+  );
   const result = validatePack(content, { lowerPacks, audioKeys: new Set(needed.keys()) });
   return {
-    needed,
-    plan,
+    ...partes,
     content: result.ok ? content : null,
     problems: result.ok ? [] : result.problems,
   };
@@ -286,14 +313,7 @@ export async function crearBorradorNivel({ api, nivel, pack, bundledKeys, genera
   });
   if (listo.problems.length > 0) throw new ContenidoInvalido(listo.problems);
 
-  const { toGenerate } = listo.plan;
-  log(`${listo.plan.remote.length} clips remotos, ${toGenerate.length} por generar y subir`);
-  let n = 0;
-  for (const clave of toGenerate) {
-    const resultado = await api.uploadAudio(clave, await generar(listo.needed.get(clave)));
-    n += 1;
-    if (n % 10 === 0 || n === toGenerate.length) log(`  ${n}/${toGenerate.length} (${resultado})`);
-  }
+  await subirAudio({ api, listo, generar, log });
 
   const [guardado] = await api.rpc('save_pack_draft', { p_level: nivel, p_content: listo.content });
   const publicado = await api.publishedPack(nivel);
@@ -310,6 +330,7 @@ export async function revisarNivel({ api, nivel, bundledKeys, concurrency = 8 })
   if (!draft) return null;
   const content = draft.content;
   const audio = content?.audio;
+  const audioGb = content?.audioGb;
   const audioKeys = new Set([...bundledKeys, ...(Array.isArray(audio?.keys) ? audio.keys : [])]);
   const lowerPacks = await nivelesInferiores(api, nivel);
   const result = validatePack(content, { lowerPacks, audioKeys });
@@ -323,7 +344,11 @@ export async function revisarNivel({ api, nivel, bundledKeys, concurrency = 8 })
       });
     }
     // Lo guardado debe ser exactamente lo validado: un campo que el validador no reconoce no se publica.
-    const esperado = buildPackContent(result.pack, result.pack.audio ?? null);
+    const esperado = buildPackContent(
+      result.pack,
+      result.pack.audio ?? null,
+      result.pack.audioGb ?? null,
+    );
     if (stableStringify(esperado) !== stableStringify(content)) {
       problems.push({
         code: 'pack-schema',
@@ -334,6 +359,9 @@ export async function revisarNivel({ api, nivel, bundledKeys, concurrency = 8 })
   }
   if (audio && typeof audio === 'object') {
     problems.push(...(await problemasDeAudio(api, audio, concurrency)));
+  }
+  if (audioGb && typeof audioGb === 'object') {
+    problems.push(...(await problemasDeAudio(api, audioGb, concurrency, 'audioGb')));
   }
   const publicado = await api.publishedPack(nivel);
   return {

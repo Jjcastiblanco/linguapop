@@ -223,3 +223,48 @@ describe('translateListenError', () => {
     expect(isPermanent).toBe(permanent);
   });
 });
+
+describe('acento británico en el teléfono', () => {
+  it('habla en en-GB si el teléfono lo tiene y, si no, en en-US', async () => {
+    for (const [languages, lang] of [
+      [['es-ES', 'en-US', 'en-GB'], 'en-GB'],
+      [['en-US'], 'en-US'],
+    ] as const) {
+      const fake = fakePlugins();
+      Object.assign(fake.tts, { getSupportedLanguages: async () => ({ languages }) });
+      await createNativeSpeech(fake.plugins, () => 'gb').speak('Hello');
+      expect(fake.tts.speak).toHaveBeenCalledWith(expect.objectContaining({ lang }));
+    }
+  });
+
+  it('escucha en en-GB y, si el teléfono no lo reconoce, sigue en en-US', async () => {
+    vi.useFakeTimers();
+    const fake = fakePlugins();
+    const speech = createNativeSpeech(fake.plugins, () => 'gb');
+    const pending = speech.listen();
+    await flush();
+    fake.fail({
+      code: 'UNKNOWN_12',
+      message: "Didn't understand, please try again. Error code: 12",
+    });
+    await flush();
+    fake.heard(['hello']);
+    expect(await pending).toEqual({ kind: 'heard', alternatives: ['hello'] });
+    const idiomas = (fake.recognition.start.mock.calls as unknown as [{ language: string }][]).map(
+      ([o]) => o.language,
+    );
+    expect(idiomas).toEqual(['en-GB', 'en-US']);
+    vi.useRealTimers();
+  });
+
+  it('un silencio en británico no se repite en americano', async () => {
+    vi.useFakeTimers();
+    const fake = fakePlugins();
+    const pending = createNativeSpeech(fake.plugins, () => 'gb').listen();
+    await flush();
+    fake.fail({ code: 'NO_MATCH', message: 'No match' });
+    expect(await pending).toEqual({ kind: 'silence' });
+    expect(fake.recognition.start).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+  });
+});

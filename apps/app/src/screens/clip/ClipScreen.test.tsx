@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { buildTestLevelPacks, type LevelPack } from '@linguapop/content';
 import type { ClipAudio, ClipLineAudio } from '@linguapop/domain';
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createAccentAudio } from '../../composition/adapters/accent-audio';
 import { createMemoryPackStore } from '../../composition/adapters/indexeddb-pack-store';
 import {
   crearServicios,
@@ -269,5 +270,47 @@ describe('reproductor de clips', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('El audio no pudo sonar');
     await userEvent.click(await boton('Reproducir'));
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
+
+describe('clips con acento británico', () => {
+  const GB = { baseUrl: 'https://x.example/audio/', keys: ['0123456789abcd'] };
+  const enBritanico = async (pack: LevelPack) => {
+    const fingido = audioFingido();
+    const packStore = createMemoryPackStore();
+    await packStore.put('A1', { version: 1, content: pack });
+    const services = await crearServicios({
+      storage: memoria().storage,
+      clock: relojFalso(),
+      featureFlags: interruptorFingido(true),
+      levelPackRemote: paquetesFingidos({ A1: { version: 1, content: pack } }).remoto,
+      packStore,
+      clipAudio: fingido.audio,
+      accentAudio: { ...createAccentAudio(null), current: () => 'gb' },
+    });
+    await services.progress.getState().record(
+      SALUDOS.lessons.slice(0, 2).map((l) => ({
+        type: 'session_completed@1' as const,
+        payload: {
+          mode: 'lesson' as const,
+          unitId: SALUDOS.id,
+          lessonId: l.id,
+          correct: 10,
+          wrong: 0,
+          answered: 10,
+          durationSec: 60,
+          outOfHearts: false,
+        },
+      })),
+    );
+    renderApp(services, RUTA);
+    await userEvent.click(await boton(/Reproducir|Escuchar/));
+    return fingido.sonadas[0]!.voice;
+  };
+
+  it('suena con la voz británica si el paquete la publica; si no, entero en americano', async () => {
+    expect(await enBritanico({ ...A1, audioGb: GB })).toBe(CLIP.speakers[0]!.voiceGb);
+    cleanup();
+    expect(await enBritanico(A1)).toBe(CLIP.speakers[0]!.voice);
   });
 });
