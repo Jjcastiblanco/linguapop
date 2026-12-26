@@ -714,6 +714,119 @@ describe.skipIf(!url || !anonKey || !serviceKey)(
       expect(await tomas(dora.id, intento.id)).toEqual([]);
     });
 
+    it('apelar: en revisión, y resuelta con marcas que aprueban corrige la nota y abre A2 una sola vez', async () => {
+      const banco = await cargarYCalibrar();
+      const fede = await cuenta({ interruptor: true });
+      await aprobarSimulacro(fede.id);
+      const intento = (await examen(fede.token, { op: 'empezar' })).body.attempt as {
+        id: string;
+        questions: Pregunta[];
+      };
+      const acertar = async (preguntas: Pregunta[]) => {
+        for (const q of preguntas) {
+          const item = banco.items.find((i) => i.question === q.question)!;
+          const opcion = q.options.indexOf(item.options!.find((o) => o.id === item.answer)!.text);
+          await examen(fede.token, {
+            op: 'responder',
+            attempt_id: intento.id,
+            slot: q.slot,
+            opcion,
+          });
+        }
+      };
+      await acertar(intento.questions);
+      await acertar(await pasarA(fede.token, intento.id, 'listen'));
+      // Una escritura sin respuesta (0) y la otra en 80; el habla, sin grabar.
+      const [escrita, vacia] = await pasarA(fede.token, intento.id, 'write');
+      const texto = 'My best friend is Ana. She is funny.';
+      await examen(fede.token, {
+        op: 'responder',
+        attempt_id: intento.id,
+        slot: escrita!.slot,
+        texto,
+      });
+      await pasarA(fede.token, intento.id, 'speak');
+      const enviado = await examen(fede.token, { op: 'enviar', attempt_id: intento.id });
+      expect(enviado.body).toMatchObject({
+        appeals: [],
+        result: { passed: false, scores: { write: 40, speak: 0, total: 60 } },
+      });
+
+      const apelar = (habilidades: string[]) =>
+        examen(fede.token, {
+          op: 'apelar',
+          attempt_id: intento.id,
+          habilidades,
+          razon: 'Creo que mi texto estaba bien',
+        });
+      const no = { status: 400, body: { error: 'invalid', detalle: 'no_apelable' } };
+      expect(await apelar(['speak'])).toEqual(no);
+      expect(await apelar(['read'])).toEqual(no);
+      const enRevision = {
+        attempt_id: intento.id,
+        level: 'A1',
+        skills: ['write'],
+        status: 'en_revision',
+        revision: 1,
+      };
+      expect((await apelar(['write'])).body.appeals).toEqual([enRevision]);
+      expect((await apelar(['write', 'speak'])).body.appeals).toEqual([enRevision]);
+
+      // Lo que hace el guion. `exam_appeal_resolve` está cerrada hasta para la clave de servicio, y con dos tareas en
+      // blanco no alcanza para aprobar: las notas de la IA se suben aquí para llegar al caso de la nota aprobada.
+      const cambiar = async (ruta: string, cuerpo: Record<string, unknown>) => {
+        const r = await api(`/rest/v1/${ruta}`, {
+          method: 'PATCH',
+          servicio: true,
+          body: JSON.stringify(cuerpo),
+        });
+        expect(r.ok).toBe(true);
+      };
+      const cerrada = await api('/rest/v1/rpc/exam_appeal_resolve', {
+        method: 'POST',
+        servicio: true,
+        body: JSON.stringify({ p_attempt: intento.id, p_marks: [], p_reason: 'x' }),
+      });
+      expect(cerrada.ok).toBe(false);
+      await cambiar(`exam_answers?attempt_id=eq.${intento.id}&skill=eq.speak`, { score: 70 });
+      await cambiar(`exam_answers?attempt_id=eq.${intento.id}&slot=eq.${vacia!.slot}`, {
+        score: 60,
+      });
+      await cambiar(`exam_appeals?attempt_id=eq.${intento.id}`, {
+        status: 'resuelta',
+        marks: { [escrita!.slot]: 's t n s s' },
+        answer: 'Sí se entiende',
+        resolved_at: new Date().toISOString(),
+      });
+
+      // Dos a la vez: se aplica una sola.
+      await Promise.all([
+        examen(fede.token, { op: 'estado' }),
+        examen(fede.token, { op: 'estado', modo: 'simulacro' }),
+      ]);
+      const estado = await examen(fede.token, { op: 'estado' });
+      const scores = { read: 100, write: 73, listen: 100, speak: 70, total: 86 };
+      expect(estado.body).toMatchObject({ level: 'A2', result: { passed: true, scores } });
+      expect(estado.body.appeals).toEqual([
+        {
+          ...enRevision,
+          status: 'aplicada',
+          revision: 2,
+          answer: 'Sí se entiende',
+          previous_scores: { read: 100, write: 40, listen: 100, speak: 0, total: 60 },
+          scores,
+          passed: true,
+        },
+      ]);
+      expect(JSON.stringify(estado.body)).not.toMatch(/marks|s t n s s|appeals_ready|best friend/);
+      expect(await tiposDeEventos(fede.token)).toEqual([
+        'server.exam_attempt@1',
+        'server.exam_attempt@1',
+        'server.level_passed@1',
+        'server.mock_passed@1',
+      ]);
+    });
+
     it('una sesión no llama a las funciones del examen por su cuenta', async () => {
       const ana = await cuenta({ interruptor: true });
       const empezar = await api('/rest/v1/rpc/exam_start', {

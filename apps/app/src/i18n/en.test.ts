@@ -48,6 +48,7 @@ describe('catálogo en inglés (modo inmersión)', () => {
       [
         'app.name',
         'app.pro',
+        'appeal.score',
         'topbar.unlimited',
         'speak.heard',
         'result.xp',

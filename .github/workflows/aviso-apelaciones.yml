@@ -1,0 +1,116 @@
+name: Aviso de apelaciones
+
+# Aviso de apelaciones de la nota del examen (épica examen de nivel, historia 10; AD-48). Cada hora cuenta en cada base
+# las que esperan a Jhon con `exam_appeals_waiting()` por el session pooler y, si hay, abre un issue de título fijo que
+# nombra el entorno. Si ya hay uno abierto solo actualiza la cantidad (GitHub no avisa por eso), y cuando no queda
+# ninguna lo cierra, para que la siguiente abra otro. El repositorio es público: el issue lleva solo la cantidad y el nombre del
+# guion, nunca textos, intentos ni cuentas. Sin secretos nuevos.
+#
+# Entornos y programación: como `aviso-presupuesto.yml`. Una base sin la migración de apelaciones se salta.
+on:
+  schedule:
+    - cron: '43 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: aviso-apelaciones
+  cancel-in-progress: false
+
+jobs:
+  revisar:
+    name: revisar-${{ matrix.nombre }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: ${{ matrix.entorno }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - entorno: staging
+            nombre: staging
+          - entorno: respaldo-produccion
+            nombre: produccion
+    steps:
+      - name: Comprobar credenciales de Supabase
+        id: credenciales
+        env:
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+          SUPABASE_POOLER_HOST: ${{ vars.SUPABASE_POOLER_HOST }}
+        run: |
+          if [ -z "$SUPABASE_DB_PASSWORD" ] || [ -z "$SUPABASE_PROJECT_REF" ] || [ -z "$SUPABASE_POOLER_HOST" ]; then
+            echo "::warning::Faltan el secreto SUPABASE_DB_PASSWORD o las variables SUPABASE_PROJECT_REF y SUPABASE_POOLER_HOST en este entorno: no se revisan las apelaciones."
+            echo "listas=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! printf '%s' "$SUPABASE_PROJECT_REF" | grep -Eq '^[a-z0-9]{20}$'; then
+            echo "::error::SUPABASE_PROJECT_REF no parece un identificador de proyecto (20 letras minúsculas y números)."
+            exit 1
+          fi
+          if ! printf '%s' "$SUPABASE_POOLER_HOST" | grep -Eq '^aws-[0-9]+-[a-z0-9-]+\.pooler\.supabase\.com$'; then
+            echo "::error::SUPABASE_POOLER_HOST debe ser el host del session pooler (aws-N-<región>.pooler.supabase.com), sin usuario, puerto ni base."
+            exit 1
+          fi
+          echo "listas=true" >> "$GITHUB_OUTPUT"
+
+      # Como en aviso-presupuesto.yml. Primero mira si la función existe: producción puede ir una migración atrás.
+      - name: Contar las apelaciones
+        id: apelaciones
+        if: steps.credenciales.outputs.listas == 'true'
+        env:
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+          SUPABASE_POOLER_HOST: ${{ vars.SUPABASE_POOLER_HOST }}
+          ENTORNO: ${{ matrix.nombre }}
+        run: |
+          set -euo pipefail
+          clave=$(node -e 'process.stdout.write(encodeURIComponent(process.env.SUPABASE_DB_PASSWORD))')
+          echo "::add-mask::$clave"
+          consultar() {
+            psql "postgresql://postgres.$SUPABASE_PROJECT_REF:$clave@$SUPABASE_POOLER_HOST:5432/postgres" \
+              -X -A -t -v ON_ERROR_STOP=1 -c "$1"
+          }
+          existe=$(consultar "select to_regprocedure('public.exam_appeals_waiting()') is not null")
+          if [ "$existe" = "f" ]; then
+            echo "La base de $ENTORNO aún no tiene apelaciones."
+            echo "cantidad=0" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          cantidad=$(consultar 'select public.exam_appeals_waiting()')
+          if ! printf '%s' "$cantidad" | grep -Eq '^[0-9]+$'; then
+            echo "::error::exam_appeals_waiting() no devolvió una cantidad."
+            exit 1
+          fi
+          echo "cantidad=$cantidad" >> "$GITHUB_OUTPUT"
+          echo "Apelaciones por revisar en $ENTORNO: $cantidad" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Abrir, actualizar o cerrar el aviso
+        if: steps.credenciales.outputs.listas == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ENTORNO: ${{ matrix.nombre }}
+          CANTIDAD: ${{ steps.apelaciones.outputs.cantidad }}
+        run: |
+          set -euo pipefail
+          titulo="Apelaciones del examen por revisar en $ENTORNO"
+          cuerpo="Apelaciones por revisar en **$ENTORNO**: **$CANTIDAD**.
+
+          Se ven y se resuelven con \`supabase/guiones/apelaciones.sql\` en el editor SQL del panel. Este issue se cierra solo cuando no queda ninguna."
+          abiertos=$(gh issue list --state open --search "\"$titulo\" in:title" --limit 200 --json number,title,body)
+          previo=$(printf '%s' "$abiertos" | jq -c --arg t "$titulo" '[.[] | select(.title == $t)][0] // empty')
+          if [ "$CANTIDAD" = "0" ]; then
+            if [ -n "$previo" ]; then
+              gh issue close "$(printf '%s' "$previo" | jq -r '.number')"
+            fi
+          elif [ -z "$previo" ]; then
+            gh issue create --title "$titulo" --body "$cuerpo"
+          elif [ "$(printf '%s' "$previo" | jq -r '.body' | tr -d '\r')" != "$cuerpo" ]; then
+            gh issue edit "$(printf '%s' "$previo" | jq -r '.number')" --body "$cuerpo"
+          else
+            echo "El aviso abierto ya dice $CANTIDAD."
+          fi

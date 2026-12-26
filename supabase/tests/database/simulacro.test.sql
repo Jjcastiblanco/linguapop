@@ -107,7 +107,7 @@ select is(pg_temp.empezar('a', null), '{"error": "invalid"}'::jsonb, 'sin modo, 
 -- Sin simulacro aprobado -----------------------------------------------------------------------------------------
 
 select is(pg_temp.empezar('a', 'examen'), pg_temp.sin_simulacro(), 'sin simulacro aprobado el examen no empieza');
-select is(pg_temp.estado('a', 'examen') - 'sections' - 'pending', jsonb_build_object('level', 'A1', 'can_start', false,
+select is(pg_temp.estado('a', 'examen') - 'sections' - 'pending' - 'appeals' - 'appeals_ready', jsonb_build_object('level', 'A1', 'can_start', false,
     'blocked', 'not_eligible', 'detalle', 'sin_simulacro', 'reopens_at', null, 'attempt', null, 'result', null,
     'annulled', null, 'mocks', '{"used": 0, "limit": 2, "passed": false}'::jsonb), 'estado del examen lo dice');
 select is(pg_temp.estado('a') -> 'can_start', 'true'::jsonb, 'el simulacro sí se puede empezar');

@@ -34,6 +34,7 @@ const base: ExamStatus = {
   attempt: null,
   result: null,
   annulled: null,
+  appeals: [],
   mocks: { used: 0, limit: 2, passed: false },
   sections: [
     { skill: 'read', count: 8, minutes: 20 },
@@ -89,6 +90,7 @@ async function preparar(
     closeSection: vi.fn(async () => base),
     startSection: vi.fn(async () => base),
     submit: vi.fn(async () => base),
+    appeal: vi.fn(async () => base),
   };
   const examRecorder = {
     check: vi.fn<ExamRecorder['check']>(async () => null),

@@ -25,6 +25,7 @@ import { useDark } from '../../shell/AppShell';
 import { Modal } from '../../ui/Modal';
 import { eraseProgress } from '../../stores';
 import { AccountCard } from './AccountCard';
+import { AppealCard } from './AppealCard';
 import styles from './ProfileScreen.module.css';
 import { buildExport, parseImport } from './progress-file';
 
@@ -178,6 +179,8 @@ export function ProfileScreen() {
         <Stat label={t('profile.calls')} value={stats.calls} />
         <Stat label={t('profile.units')} value={`${unitsDone}/${units.length}`} />
       </dl>
+
+      {curriculum && <AppealCard />}
 
       {curriculum ? (
         <section className={styles.card} aria-label={t('profile.mastery.title')}>

@@ -241,3 +241,8 @@
 .legal a {
   color: var(--muted);
 }
+
+.appealScore {
+  display: block;
+  font-weight: 800;
+}

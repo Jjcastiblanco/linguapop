@@ -1,5 +1,5 @@
-// Función `examen` (épica examen de nivel, historias 2, 3 y 5 a 8; AD-38, AD-43, AD-44): estado, empezar, responder,
-// escuchar, url_voz, seccion y enviar el examen de nivel o su simulacro, y calibrar (solo publicadores). Exige una persona con sesión (la clave
+// Función `examen` (épica examen de nivel, historias 2, 3, 5 a 8 y 10; AD-38, AD-43, AD-44, AD-48): estado, empezar, responder,
+// escuchar, url_voz, seccion y enviar el examen de nivel o su simulacro, apelar su nota, y calibrar (solo publicadores). Exige una persona con sesión (la clave
 // anónima sola recibe 401), salvo `limpiar`, que llama la base cada hora y solo borra voz vencida. Usa las funciones SQL
 // `exam_*` con `service_role`. El habla se transcribe con Whisper y, como la escritura, se califica con `EXAM_MODEL` por
 // el módulo común de IA. Nunca escribe preguntas, respuestas, textos, transcripciones ni claves en los registros.
@@ -121,6 +121,20 @@ const db: ExamDb = {
       p_passed: passed,
       p_lease: lease,
     }),
+  appeal: (userId, attemptId, skills, reason) =>
+    rpc('exam_appeal', {
+      p_user: userId,
+      p_attempt: attemptId,
+      p_skills: skills,
+      p_reason: reason,
+    }),
+  appealApply: (attemptId, slotScores, scores, passed) =>
+    rpc('exam_appeal_apply', {
+      p_attempt: attemptId,
+      p_slot_scores: slotScores,
+      p_scores: scores,
+      p_passed: passed,
+    }),
   isPublisher: (userId) => rpcBool('exam_is_publisher', { p_user: userId }),
   aiTasks: async (level, skill) => {
     const { data, error } = await service.rpc('exam_ai_tasks', { p_level: level, p_skill: skill });
@@ -202,7 +216,7 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS_HEADERS });
   if (req.method !== 'POST') return json(405, { error: 'method' });
 
-  // Se lee hasta el límite mayor y luego se aplica el de la operación (`bodyLimit`): 4 KB para responder, 8 KB
+  // Se lee hasta el límite mayor y luego se aplica el de la operación (`bodyLimit`): 4 KB para responder y apelar, 8 KB
   // para calibrar, 2 KB para lo demás.
   let body: unknown = null;
   const raw = await req.text().catch(() => '');

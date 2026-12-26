@@ -13,6 +13,8 @@ export type { DialogueAgent, DialogueFailure, DialogueMessage } from './dialogue
 export { DialogueAgentError } from './dialogue-agent';
 export type { ClientVersionRemote } from './client-version';
 export type {
+  ExamAiSkill,
+  ExamAppeal,
   ExamAttemptStatus,
   ExamFailure,
   ExamListen,
@@ -25,7 +27,7 @@ export type {
   ExamStatus,
   ExamVoiceClip,
 } from './exam-remote';
-export { ExamError } from './exam-remote';
+export { APPEAL_REASON_MAX, APPEAL_REASON_MIN, ExamError } from './exam-remote';
 export type { FeatureFlags } from './feature-flags';
 export type { LeagueRemote, LeagueStanding } from './league-remote';
 export type { LevelPackRemote, LevelPackSnapshot, PackLevel } from './level-pack-remote';

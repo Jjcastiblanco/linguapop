@@ -56,11 +56,12 @@ select ok(not has_function_privilege('anon', 'public.exam_load_bank(jsonb)', 'ex
   'anon no ejecuta exam_load_bank');
 select is((select count(*)::integer from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and (p.proname like 'exam\_%' or p.proname = 'feature_enabled_for')
-      and p.proname <> 'exam_load_bank' and not has_function_privilege('service_role', p.oid, 'execute')),
-  0, 'service_role ejecuta las demás');
+      and p.proname not in ('exam_load_bank', 'exam_appeal_resolve', 'exam_appeals_waiting')
+      and not has_function_privilege('service_role', p.oid, 'execute')),
+  0, 'service_role ejecuta las demás, menos las dos de apelaciones que solo corre postgres');
 select is((select count(*)::integer from pg_class c join pg_namespace n on n.oid = c.relnamespace
-    where n.nspname = 'public' and c.relkind = 'r' and c.relname like 'exam\_%' and c.relrowsecurity), 7,
-  'las siete tablas del examen (con exam_calibration y exam_voice_cleanup) tienen RLS');
+    where n.nspname = 'public' and c.relkind = 'r' and c.relname like 'exam\_%' and c.relrowsecurity), 8,
+  'las ocho tablas del examen (con exam_calibration, exam_voice_cleanup y exam_appeals) tienen RLS');
 select is((select count(*)::integer from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind = 'r' and c.relname like 'exam\_%'
       and (has_table_privilege('anon', c.oid, 'select') or has_table_privilege('authenticated', c.oid, 'select')

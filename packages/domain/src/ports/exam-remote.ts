@@ -52,6 +52,24 @@ export type ExamVoiceClip = {
 /** Lo que devuelve `listen`: la URL firmada (de vida corta) del audio y las reproducciones contadas. */
 export type ExamListen = { url: string; plays: number };
 
+/** Habilidades que califica la IA: las únicas que se pueden apelar. */
+export type ExamAiSkill = Extract<ExamSkill, 'write' | 'speak'>;
+
+/** Largo de la razón de una apelación, en caracteres (sin los espacios de los extremos). */
+export const APPEAL_REASON_MIN = 10;
+export const APPEAL_REASON_MAX = 500;
+
+/** Apelación de la nota de un intento (AD-48): una persona vuelve a revisar su escritura o su habla. */
+export type ExamAppeal = {
+  attemptId: string;
+  level: Level;
+  skills: ExamAiSkill[];
+  /** Revisión vigente de la nota del intento en el servidor (como `ProgressState.examAttempts`). */
+  revision: number;
+  /** `null` mientras está en revisión. La nota nunca baja: `scores` es la vigente. */
+  outcome: { reason: string; previous: ExamScores; scores: ExamScores; passed: boolean } | null;
+};
+
 export type ExamAttemptStatus =
   'abierto' | 'enviado' | 'vencido' | 'calificando' | 'calificado' | 'pendiente_ia';
 
@@ -91,6 +109,11 @@ export type ExamStatus = {
    * `null` si la función del servidor es anterior a los simulacros.
    */
   mocks: { used: number; limit: number; passed: boolean } | null;
+  /**
+   * Apelaciones del progreso actual (hasta 5): primero las que esperan y luego las aplicadas, de la más nueva a la más
+   * vieja; `null` si la función del servidor es anterior a las apelaciones.
+   */
+  appeals: ExamAppeal[] | null;
   /** Secciones del examen con su cantidad de preguntas y minutos. */
   sections: { skill: ExamSkill; count: number; minutes: number }[];
 };
@@ -100,7 +123,8 @@ export type ExamStatus = {
  * en curso, intento del día usado, sin derecho a presentar (C2 aprobado, sin banco, sin calibrar o sin simulacro
  * aprobado), sin cupo de IA para empezar (`quota`; no gasta el intento), entrada
  * rechazada (`invalid`; su `detail` dice cuáles: `listen_used`, una escucha ya oída dos veces; `seccion_cerrada`, fuera
- * de la sección abierta; `cerrado`, el intento ya no está abierto; `faltan_secciones`, enviar antes de la última),
+ * de la sección abierta; `cerrado`, el intento ya no está abierto; `faltan_secciones`, enviar antes de la última; `no_apelable`, un
+ * intento o una habilidad que no se puede apelar),
  * servidor caído o sin red.
  */
 export type ExamFailure =
@@ -174,4 +198,9 @@ export interface ExamRemote {
   startSection(attemptId: string, skill: ExamSkill, mode?: ExamMode): Promise<ExamStatus>;
   /** Envía el intento y devuelve el estado ya calificado (o pendiente, si la IA falló). */
   submit(attemptId: string, mode?: ExamMode): Promise<ExamStatus>;
+  /**
+   * Pide que una persona revise la nota de un examen reprobado hoy, una vez por intento, y devuelve el estado con la
+   * apelación. Repetirla no cambia nada. Si no se puede apelar falla con `invalid` y `detail: 'no_apelable'`.
+   */
+  appeal(attemptId: string, skills: ExamAiSkill[], reason: string): Promise<ExamStatus>;
 }

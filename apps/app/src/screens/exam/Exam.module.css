@@ -288,3 +288,34 @@
   font-weight: 900;
   font-variant-numeric: tabular-nums;
 }
+
+/* Apelación: qué revisar y por qué. */
+.appealSkills {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-weight: 800;
+}
+
+.appealSkills label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+
+.appealSkills input {
+  width: 22px;
+  height: 22px;
+}
+
+.reason {
+  padding: 12px 14px;
+  resize: vertical;
+  background: var(--card);
+  color: var(--ink);
+  border: 2px solid var(--line);
+  border-radius: 16px;
+  font: inherit;
+}
