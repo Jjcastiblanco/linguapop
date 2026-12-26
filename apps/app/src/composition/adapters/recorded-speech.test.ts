@@ -1,7 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import { audioKey } from '@linguapop/content';
 import type { Speech } from '@linguapop/domain';
-import { withRecordings, type ClipPlayer, type RecordingsEnv } from './recorded-speech';
+import { createMemoryPackStore } from './indexeddb-pack-store';
+import {
+  audioOfStoredPacks,
+  withRecordings,
+  type ClipPlayer,
+  type RecordingsEnv,
+} from './recorded-speech';
 
 function baseFalsa(canSpeak = true) {
   const base: Speech = {
@@ -200,5 +206,17 @@ describe('voz pregrabada con clips remotos', () => {
     await withRecordings(base, { ...env, remote }).speak('Hello', { voice: 'am_michael' });
     expect(player.play).toHaveBeenCalledWith(`/audio/${audioKey('Hello')}.mp3`, 1);
     expect(base.speak).not.toHaveBeenCalled();
+  });
+});
+
+describe('audio de los paquetes guardados', () => {
+  it('lee el audio de cada paquete y salta los que no lo traen o está dañado', async () => {
+    const audio = { baseUrl: 'https://x.example/audio/', keys: ['0123456789abcd'] };
+    const packs = createMemoryPackStore();
+    await packs.put('A1', { version: 1, content: { audio, units: 'lo que sea' } });
+    await packs.put('A2', { version: 1, content: {} });
+    await packs.put('B1', { version: 1, content: null });
+    await packs.put('B2', { version: 1, content: { audio: { baseUrl: 'http://x/', keys: [] } } });
+    expect(await audioOfStoredPacks(packs)).toEqual([audio]);
   });
 });

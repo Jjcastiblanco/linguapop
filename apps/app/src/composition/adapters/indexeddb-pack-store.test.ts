@@ -45,6 +45,24 @@ describe('paquetes por nivel en IndexedDB', () => {
     expect(await createIndexedDbPackStore(factory).get('A1')).toBeNull();
   });
 
+  it('lee todos los guardados de una vez, y lanza si no se puede leer', async () => {
+    const store = createIndexedDbPackStore(new IDBFactory());
+    expect(await store.all()).toEqual([]);
+    await store.put('A2', { version: 2, content: { b: 1 } });
+    await store.put('A1', { version: 1, content: { a: 1 } });
+    expect(await store.all()).toEqual([
+      { version: 1, content: { a: 1 } },
+      { version: 2, content: { b: 1 } },
+    ]);
+    const roto = {
+      open: () => {
+        throw new Error('sin acceso');
+      },
+    } as unknown as IDBFactory;
+    expect(await createIndexedDbPackStore(roto).get('A1')).toBeNull();
+    await expect(createIndexedDbPackStore(roto).all()).rejects.toThrow('sin acceso');
+  });
+
   it('una entrada dañada cuenta como faltante', async () => {
     const factory = new IDBFactory();
     const store = createIndexedDbPackStore(factory);

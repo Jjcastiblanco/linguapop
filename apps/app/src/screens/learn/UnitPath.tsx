@@ -1,5 +1,5 @@
 import { rollChestReward, type PathUnit } from '@linguapop/domain';
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { Fragment, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useServices } from '../../composition/context';
 import { localized, t } from '../../i18n';
@@ -17,6 +17,8 @@ type Props = {
   path: PathUnit[];
   /** Ruta que abre una lección. */
   lessonHref: (unitId: string, lessonId: string) => string;
+  /** Ruta que abre un clip; sin ella el camino no muestra clips. */
+  clipHref?: (unitId: string, clipId: string) => string;
   /** Muestra «Saltar» (prueba de la unidad) en las unidades sin terminar. */
   skip?: boolean;
   /**
@@ -31,7 +33,7 @@ type Props = {
  * camino de siempre y el mundo de un nivel del currículo nuevo. Al abrir, la lección actual se
  * centra en pantalla; el cofre listo se abre aquí mismo (`chest_opened@1`).
  */
-export function UnitPath({ path, lessonHref, skip = false, lessonPercent }: Props) {
+export function UnitPath({ path, lessonHref, clipHref, skip = false, lessonPercent }: Props) {
   const { composition, progress: store } = useServices();
   const navigate = useNavigate();
   const [reward, setReward] = useState<Reward | null>(null);
@@ -104,34 +106,65 @@ export function UnitPath({ path, lessonHref, skip = false, lessonPercent }: Prop
                 const label =
                   percent === null ? base : `${base}, ${t('learn.lesson.percent', { n: percent })}`;
                 return (
-                  <button
-                    key={lesson.id}
-                    type="button"
-                    className={`${styles.node} ${status === 'current' ? styles.current : ''} `}
-                    style={style}
-                    data-testid={`node-${lesson.id}`}
-                    data-status={status}
-                    data-label={t('learn.start')}
-                    aria-label={label}
-                    disabled={status === 'locked'}
-                    onClick={() => navigate(lessonHref(unit.id, lesson.id))}
-                  >
-                    <span aria-hidden="true">{status === 'done' ? '✓' : unit.emoji}</span>
-                    {status === 'done' && (
-                      <span className={styles.star} aria-hidden="true">
-                        ⭐
-                      </span>
-                    )}
-                    {percent !== null && (
-                      <span
-                        className={`${styles.percent} ${x < 0 ? styles.percentRight : styles.percentLeft}`}
-                        aria-hidden="true"
-                        data-testid={`percent-${lesson.id}`}
-                      >
-                        {percent} %
-                      </span>
-                    )}
-                  </button>
+                  <Fragment key={lesson.id}>
+                    <button
+                      type="button"
+                      className={`${styles.node} ${status === 'current' ? styles.current : ''} `}
+                      style={style}
+                      data-testid={`node-${lesson.id}`}
+                      data-status={status}
+                      data-label={t('learn.start')}
+                      aria-label={label}
+                      disabled={status === 'locked'}
+                      onClick={() => navigate(lessonHref(unit.id, lesson.id))}
+                    >
+                      <span aria-hidden="true">{status === 'done' ? '✓' : unit.emoji}</span>
+                      {status === 'done' && (
+                        <span className={styles.star} aria-hidden="true">
+                          ⭐
+                        </span>
+                      )}
+                      {percent !== null && (
+                        <span
+                          className={`${styles.percent} ${x < 0 ? styles.percentRight : styles.percentLeft}`}
+                          aria-hidden="true"
+                          data-testid={`percent-${lesson.id}`}
+                        >
+                          {percent} %
+                        </span>
+                      )}
+                    </button>
+                    {clipHref &&
+                      entry.clips
+                        .filter(({ clip }) => clip.afterLessonId === lesson.id)
+                        .map(({ clip, status: clipStatus }) => {
+                          const title = localized(clip.title, clip.en.title);
+                          return (
+                            <button
+                              key={clip.id}
+                              type="button"
+                              className={styles.node}
+                              style={nodeStyle(
+                                unit.color,
+                                unit.colorDark,
+                                ZIGZAG[k++ % ZIGZAG.length]!,
+                              )}
+                              data-testid={`clip-${clip.id}`}
+                              data-status={clipStatus}
+                              aria-label={t(
+                                clipStatus === 'open' ? 'clip.node' : 'clip.node.locked',
+                                {
+                                  title,
+                                },
+                              )}
+                              disabled={clipStatus === 'locked'}
+                              onClick={() => navigate(clipHref(unit.id, clip.id))}
+                            >
+                              <span aria-hidden="true">🎧</span>
+                            </button>
+                          );
+                        })}
+                  </Fragment>
                 );
               })}
               <button

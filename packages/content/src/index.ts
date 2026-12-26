@@ -1,4 +1,5 @@
 export * from './audio';
+export * from './clip';
 export * from './level-pack';
 export * from './reading';
 export * from './publish';

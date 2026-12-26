@@ -1,3 +1,4 @@
+import type { RemoteAudio } from '@linguapop/content';
 import { describe, expect, it, vi } from 'vitest';
 import { createRemoteClips, type ClipCache } from './remote-clips';
 
@@ -20,21 +21,36 @@ const clip = (bytes = 100, type = 'audio/mpeg') =>
   new Response(new Blob([new Uint8Array(bytes)], { type }), { status: 200 });
 
 function montar(
-  opciones: { fetchClip?: typeof fetch; cache?: ClipCache | null; saveData?: boolean } = {},
+  opciones: {
+    fetchClip?: typeof fetch;
+    cache?: ClipCache | null;
+    saveData?: boolean | (() => boolean);
+    storedAudio?: () => Promise<RemoteAudio[]>;
+  } = {},
 ) {
   const revokeUrl = vi.fn();
+  const objectUrl = vi.fn((blob: Blob) => `blob:${blob.size}`);
   const cache = opciones.cache === undefined ? cacheEnMemoria() : opciones.cache;
   const fetchClip = opciones.fetchClip ?? vi.fn(async () => clip());
   const log = vi.fn();
   const clips = createRemoteClips({
     openCache: async () => cache,
     fetchClip: fetchClip as typeof fetch,
-    objectUrl: (blob) => `blob:${blob.size}`,
+    objectUrl,
+    storedAudio: opciones.storedAudio,
     revokeUrl,
-    saveData: () => opciones.saveData ?? false,
+    saveData: () =>
+      typeof opciones.saveData === 'function' ? opciones.saveData() : (opciones.saveData ?? false),
     log,
   });
-  return { clips, cache, fetchClip: fetchClip as ReturnType<typeof vi.fn>, log, revokeUrl };
+  return {
+    clips,
+    cache,
+    fetchClip: fetchClip as ReturnType<typeof vi.fn>,
+    log,
+    revokeUrl,
+    objectUrl,
+  };
 }
 
 describe('clips de audio remotos', () => {
@@ -182,13 +198,129 @@ describe('clips de audio remotos', () => {
       await lenta;
       return clip();
     });
-    const { clips, revokeUrl } = montar({ fetchClip: fetchClip as never, saveData: true });
+    const { clips, objectUrl } = montar({ fetchClip: fetchClip as never, saveData: true });
     await clips.use({ baseUrl: BASE, keys: [A] });
     const pedido = clips.urlOf(A);
     const rechazado = expect(pedido).rejects.toThrow('cambió');
     await clips.use({ baseUrl: 'https://cdn.ejemplo.dev/audio/', keys: [B] });
     soltar();
     await rechazado;
-    expect(revokeUrl).toHaveBeenCalledWith('blob:100');
+    expect(objectUrl).not.toHaveBeenCalled(); // no queda ninguna dirección por soltar
+  });
+});
+
+describe('audio del curso y de los paquetes juntos', () => {
+  const C = 'cccccccccccccc';
+  const urlDe = (key: string) => `${BASE}${key}.mp3`;
+  const guardado = (cache: ClipCache | null) =>
+    [...(cache as ReturnType<typeof cacheEnMemoria>).datos.keys()].sort();
+
+  it('dos niveles y el curso conviven: ninguno borra lo de otro', async () => {
+    const { clips, cache } = montar();
+    await clips.use({ baseUrl: BASE, keys: [A] });
+    await clips.useLevel('A1', { baseUrl: BASE, keys: [B] });
+    await clips.useLevel('A2', { baseUrl: BASE, keys: [C] });
+    expect(guardado(cache)).toEqual([A, B, C].map(urlDe).sort());
+    expect(await clips.saved([A, B, C])).toBe(true);
+    // Una versión nueva de A2 retira solo lo suyo.
+    await clips.useLevel('A2', { baseUrl: BASE, keys: [] });
+    expect(guardado(cache)).toEqual([A, B].map(urlDe).sort());
+  });
+
+  it('al arrancar, el curso no borra el audio de un paquete guardado que aún no se ha leído', async () => {
+    const cache = cacheEnMemoria();
+    await cache.put(urlDe(B), clip());
+    await cache.put(urlDe(C), clip());
+    const { clips } = montar({ cache, storedAudio: async () => [{ baseUrl: BASE, keys: [B] }] });
+    await clips.use({ baseUrl: BASE, keys: [A] });
+    expect(guardado(cache)).toEqual([A, B].map(urlDe).sort()); // C no lo menciona nadie
+    await clips.use(undefined);
+    expect(guardado(cache)).toEqual([urlDe(B)]);
+  });
+
+  it('si no se sabe qué paquetes hay guardados, no retira nada', async () => {
+    const cache = cacheEnMemoria();
+    await cache.put(urlDe(B), clip());
+    const { clips } = montar({ cache, storedAudio: () => Promise.reject(new Error('IndexedDB')) });
+    await clips.use({ baseUrl: BASE, keys: [A] });
+    expect(guardado(cache)).toEqual([A, B].map(urlDe).sort());
+  });
+
+  it('un paquete que se registra mientras se retira lo viejo no pierde lo suyo', async () => {
+    let soltar!: (audio: RemoteAudio[]) => void;
+    const cache = cacheEnMemoria();
+    await cache.put(urlDe(B), clip());
+    const { clips } = montar({
+      cache,
+      storedAudio: vi
+        .fn<() => Promise<RemoteAudio[]>>()
+        .mockImplementationOnce(() => new Promise((r) => (soltar = r)))
+        .mockResolvedValue([]),
+    });
+    const curso = clips.use({ baseUrl: BASE, keys: [A] });
+    await vi.waitFor(() => expect(soltar).toBeDefined());
+    const nivel = clips.useLevel('A1', { baseUrl: BASE, keys: [B] });
+    soltar([]);
+    await Promise.all([curso, nivel]);
+    expect(guardado(cache)).toEqual([A, B].map(urlDe).sort());
+  });
+
+  it('registrar un nivel no suelta la dirección de lo que está sonando', async () => {
+    const { clips, revokeUrl } = montar();
+    await clips.use({ baseUrl: BASE, keys: [A] });
+    const url = await clips.urlOf(A);
+    await clips.useLevel('A1', { baseUrl: BASE, keys: [B] });
+    expect(revokeUrl).not.toHaveBeenCalled();
+    expect(await clips.urlOf(A)).toBe(url);
+  });
+
+  it('un archivo que falló se reintenta al volver la red, sin repetir lo guardado', async () => {
+    let sinRed = true;
+    const fetchClip = vi.fn(async (url: string) => {
+      if (sinRed && url === urlDe(B)) throw new Error('sin red');
+      return clip();
+    });
+    const { clips } = montar({ fetchClip: fetchClip as never });
+    await clips.useLevel('A1', { baseUrl: BASE, keys: [A, B] });
+    expect(await clips.saved([A, B])).toBe(false);
+    sinRed = false;
+    await clips.retryLevels();
+    expect(await clips.saved([A, B])).toBe(true);
+    expect(fetchClip.mock.calls.map(([u]) => u)).toEqual([A, B, B].map(urlDe));
+  });
+
+  it('con ahorro de datos no baja solo ni al volver la red; «Descargar» sí', async () => {
+    const { clips, fetchClip } = montar({ saveData: true });
+    await clips.useLevel('A1', { baseUrl: BASE, keys: [A, B] });
+    await clips.retryLevels();
+    expect(fetchClip).not.toHaveBeenCalled();
+    const avisos = vi.fn();
+    clips.subscribe(avisos);
+    expect(await clips.save([A])).toBe(true);
+    expect(fetchClip).toHaveBeenCalledTimes(1);
+    expect(avisos).toHaveBeenCalled();
+    expect([await clips.saved([A]), await clips.saved([A, B])]).toEqual([true, false]);
+  });
+
+  it('una descarga pedida que queda a medias lo dice', async () => {
+    const fetchClip = vi.fn(async (url: string) => {
+      if (url === urlDe(B)) throw new Error('sin red');
+      return clip();
+    });
+    const { clips } = montar({ fetchClip: fetchClip as never, saveData: true });
+    await clips.useLevel('A1', { baseUrl: BASE, keys: [A, B] });
+    expect(await clips.save([A, B])).toBe(false);
+    expect(await clips.save([C])).toBe(false); // nadie la publica
+    expect(await clips.saved([A])).toBe(true);
+  });
+
+  it('sin caché, lo descargado a pedido queda en memoria y suena sin red', async () => {
+    const { clips, fetchClip } = montar({ cache: null });
+    await clips.useLevel('A1', { baseUrl: BASE, keys: [A] });
+    expect(await clips.saved([A])).toBe(false);
+    expect(await clips.save([A])).toBe(true);
+    fetchClip.mockRejectedValue(new Error('sin red'));
+    expect(await clips.saved([A])).toBe(true);
+    expect(await clips.urlOf(A)).toBe('blob:100');
   });
 });

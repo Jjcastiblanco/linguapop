@@ -1,11 +1,7 @@
 import { z } from 'zod';
+import { Slug, Texto } from './fields';
 import { findUntaughtTerms } from './teach';
 
-/** Identificador estable en minúsculas con guiones, por ejemplo `u-saludos-e07`. */
-const Slug = z
-  .string()
-  .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'id inválido: minúsculas, números y guiones');
-const Texto = z.string().trim().min(1, 'el texto no puede estar vacío');
 const Color = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'color hexadecimal de 6 dígitos');
 
 /** Niveles del MCER que puede declarar una unidad (AD-18). */
@@ -122,61 +118,65 @@ export const LessonSchema = z.object({
   exerciseIds: z.array(Slug).min(1).max(30),
 });
 
-export const UnitSchema = z
-  .object({
-    id: Slug,
-    name: Texto,
-    emoji: Texto,
-    color: Color,
-    colorDark: Color,
-    description: Texto,
-    /** Nivel de la unidad; opcional en v1 (aditivo), obligatorio en un `LevelPack` (AD-18). */
-    level: z.enum(LEVELS).optional(),
-    /** Nombre y descripción en inglés, para el modo inmersión. */
-    en: z.object({ name: Texto, description: Texto }).optional(),
-    exercises: z.array(ExerciseSchema).min(15, 'cada unidad necesita al menos 15 ejercicios'),
-    lessons: z.array(LessonSchema).min(1),
-  })
-  .superRefine((unit, ctx) => {
-    const ids = new Set<string>();
-    unit.exercises.forEach((e, i) => {
-      if (ids.has(e.id)) {
-        ctx.addIssue({
-          code: 'custom',
-          message: `id de ejercicio repetido: ${e.id}`,
-          path: ['exercises', i, 'id'],
-        });
-      }
-      ids.add(e.id);
-      if (!e.id.startsWith(`${unit.id}-`)) {
-        ctx.addIssue({
-          code: 'custom',
-          message: `el id ${e.id} debe empezar por ${unit.id}-`,
-          path: ['exercises', i, 'id'],
-        });
-      }
-    });
-    const lessonIds = new Set<string>();
-    unit.lessons.forEach((l, i) => {
-      if (lessonIds.has(l.id)) {
-        ctx.addIssue({
-          code: 'custom',
-          message: `id de lección repetido: ${l.id}`,
-          path: ['lessons', i, 'id'],
-        });
-      }
-      lessonIds.add(l.id);
-      l.exerciseIds.forEach((id, j) => {
-        if (!ids.has(id)) {
-          ctx.addIssue({
-            code: 'custom',
-            message: `la lección ${l.id} usa un ejercicio inexistente: ${id}`,
-            path: ['lessons', i, 'exerciseIds', j],
-          });
-        }
+/** Los campos de una unidad; un `LevelPack` los amplía sin cambiar los del curso v1. */
+export const UnitShape = z.object({
+  id: Slug,
+  name: Texto,
+  emoji: Texto,
+  color: Color,
+  colorDark: Color,
+  description: Texto,
+  /** Nivel de la unidad; opcional en v1 (aditivo), obligatorio en un `LevelPack` (AD-18). */
+  level: z.enum(LEVELS).optional(),
+  /** Nombre y descripción en inglés, para el modo inmersión. */
+  en: z.object({ name: Texto, description: Texto }).optional(),
+  exercises: z.array(ExerciseSchema).min(15, 'cada unidad necesita al menos 15 ejercicios'),
+  lessons: z.array(LessonSchema).min(1),
+});
+
+/** Las referencias internas de una unidad: ids únicos y lecciones con ejercicios que existen. */
+export function checkUnit(unit: z.infer<typeof UnitShape>, ctx: z.RefinementCtx): void {
+  const ids = new Set<string>();
+  unit.exercises.forEach((e, i) => {
+    if (ids.has(e.id)) {
+      ctx.addIssue({
+        code: 'custom',
+        message: `id de ejercicio repetido: ${e.id}`,
+        path: ['exercises', i, 'id'],
       });
+    }
+    ids.add(e.id);
+    if (!e.id.startsWith(`${unit.id}-`)) {
+      ctx.addIssue({
+        code: 'custom',
+        message: `el id ${e.id} debe empezar por ${unit.id}-`,
+        path: ['exercises', i, 'id'],
+      });
+    }
+  });
+  const lessonIds = new Set<string>();
+  unit.lessons.forEach((l, i) => {
+    if (lessonIds.has(l.id)) {
+      ctx.addIssue({
+        code: 'custom',
+        message: `id de lección repetido: ${l.id}`,
+        path: ['lessons', i, 'id'],
+      });
+    }
+    lessonIds.add(l.id);
+    l.exerciseIds.forEach((id, j) => {
+      if (!ids.has(id)) {
+        ctx.addIssue({
+          code: 'custom',
+          message: `la lección ${l.id} usa un ejercicio inexistente: ${id}`,
+          path: ['lessons', i, 'exerciseIds', j],
+        });
+      }
     });
   });
+}
+
+export const UnitSchema = UnitShape.superRefine(checkUnit);
 
 /** Turno del diálogo con Nova. `accepted` admite el comodín `*`. */
 export const DialogueTurnSchema = z.object({

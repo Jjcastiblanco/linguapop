@@ -1,0 +1,179 @@
+.screen {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  max-width: 520px;
+  margin: 0 auto;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px;
+  padding-top: calc(14px + env(safe-area-inset-top));
+}
+
+.close {
+  background: none;
+  font-size: 24px;
+  color: var(--muted);
+  font-weight: 900;
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.kicker {
+  flex: 1;
+  font-weight: 800;
+  color: var(--muted);
+}
+
+.cc {
+  min-width: 52px;
+  min-height: 44px;
+  border: 2px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--muted);
+  font-weight: 900;
+}
+
+.cc[aria-pressed='true'] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--card);
+}
+
+.body {
+  flex: 1;
+  overflow: auto;
+  padding: 6px 18px 20px;
+}
+
+.hint,
+.notice,
+.position {
+  font-weight: 700;
+  color: var(--muted);
+  margin: 0 0 10px;
+}
+
+.position {
+  text-align: center;
+  font-size: 13px;
+}
+
+.hint {
+  font-size: 14px;
+  margin-top: 6px;
+}
+
+.lines {
+  background: var(--card);
+  border: 2px solid var(--line);
+  border-radius: 18px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+
+.line {
+  padding: 6px 8px;
+  border-radius: 12px;
+}
+
+.line p {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.7;
+}
+
+.focus {
+  background: var(--ok-bg);
+}
+
+.speaker {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* La palabra y su puntuación no se separan. */
+.wordBox {
+  white-space: nowrap;
+}
+
+.word {
+  background: none;
+  border: 0;
+  border-bottom: 2px dotted var(--line);
+  padding: 0;
+  font: inherit;
+  color: inherit;
+}
+
+.word[aria-expanded='true'] {
+  border-bottom-color: var(--brand);
+}
+
+/* La burbuja va en la línea, tras la palabra: así nunca se sale de la pantalla ni tapa el texto. */
+.gloss {
+  display: inline-block;
+  margin: 0 4px;
+  padding: 0 10px;
+  border-radius: 12px;
+  background: var(--ink);
+  color: var(--card);
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.line .lineEs,
+.lineEs {
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.controls {
+  border-top: 2px solid var(--line);
+  padding: 12px 18px calc(16px + env(safe-area-inset-bottom));
+}
+
+.buttons {
+  display: flex;
+  gap: 12px;
+}
+
+.repeat {
+  min-width: 56px;
+  border: 2px solid var(--line);
+  border-radius: 16px;
+  background: var(--card);
+  color: var(--ink);
+  font-size: 24px;
+  font-weight: 900;
+  box-shadow: 0 4px 0 var(--line);
+}
+
+.action {
+  display: block;
+  width: 100%;
+  padding: 14px;
+  border-radius: 16px;
+  font-weight: 900;
+  font-size: 16px;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: #fff;
+  background: var(--brand);
+  box-shadow: 0 5px 0 var(--brand-d);
+}
+
+.action:disabled {
+  background: var(--locked);
+  box-shadow: 0 5px 0 var(--locked-d);
+  color: var(--muted);
+}

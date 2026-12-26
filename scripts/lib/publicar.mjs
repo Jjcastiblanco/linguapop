@@ -13,6 +13,7 @@ import { validateContent } from '../../packages/content/src/validate.ts';
 import {
   LevelPackSchema,
   buildPackContent,
+  neededClipAudio,
   neededPackAudio,
   validatePack,
 } from '../../packages/content/src/level-pack.ts';
@@ -247,7 +248,10 @@ export function prepararNivel({
 }) {
   const primero = validatePack(pack, { lowerPacks });
   const needed = primero.ok ? neededPackAudio(primero.pack) : audioDeCrudo(pack);
-  const plan = planAudio(needed, bundledKeys, uploadedKeys);
+  // El audio de los clips viaja siempre con el paquete, aunque una línea ya venga empaquetada.
+  const deClips = primero.ok ? neededClipAudio(primero.pack) : new Map();
+  const empaquetadas = new Set([...bundledKeys].filter((clave) => !deClips.has(clave)));
+  const plan = planAudio(needed, empaquetadas, uploadedKeys);
   if (!primero.ok) return { needed, plan, content: null, problems: primero.problems };
   // Se guarda lo validado (sin campos desconocidos) con el audio calculado aquí, y se vuelve a
   // validar así: la comprobación de audio vale por construcción, la de `baseUrl` no.
