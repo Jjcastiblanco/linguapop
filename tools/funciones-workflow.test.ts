@@ -62,6 +62,12 @@ describe('publicación de las funciones de Supabase (épica 14)', () => {
     expect(paso('Publicar la función nova').run).toContain('supabase functions deploy nova');
   });
 
+  it('en producción no publica nova', () => {
+    expect(paso('Publicar la función nova').if).toBe(
+      "steps.credenciales.outputs.listas == 'true' && github.event.inputs.entorno != 'production'",
+    );
+  });
+
   it('publica la función examen, sin el token de Cloudflare', () => {
     const examen = paso('Publicar la función examen');
     expect(examen.run).toContain('supabase functions deploy examen');
@@ -111,6 +117,39 @@ describe('publicación de las funciones de Supabase (épica 14)', () => {
       expect(r.salida).toContain('::warning::');
       expect(r.outputs).toContain('listas=true');
       expect(r.outputs).toContain('proveedor=false');
+    });
+
+    describe('en producción', () => {
+      const produccion = { ...buenas, ENTORNO: 'production', RAMA: 'refs/heads/main' };
+
+      it('recibe el entorno y la rama', () => {
+        expect(paso('Comprobar credenciales').env).toMatchObject({
+          ENTORNO: "${{ github.event.inputs.entorno || 'staging' }}",
+          RAMA: '${{ github.ref }}',
+        });
+      });
+
+      it('con todo y desde main, sigue', () => {
+        const r = correr(guion, produccion);
+        expect(r.codigo).toBe(0);
+        expect(r.outputs).toContain('listas=true');
+        expect(r.outputs).toContain('proveedor=true');
+      });
+
+      it.each(['SUPABASE_ACCESS_TOKEN', 'SUPABASE_PROJECT_REF', 'CF_API_TOKEN', 'CF_ACCOUNT_ID'])(
+        'sin %s falla y lo nombra',
+        (falta) => {
+          const r = correr(guion, { ...produccion, [falta]: '' });
+          expect(r.codigo).not.toBe(0);
+          expect(r.salida).toContain(`::error::Faltan en el entorno production: ${falta}.`);
+        },
+      );
+
+      it('desde otra rama falla', () => {
+        const r = correr(guion, { ...produccion, RAMA: 'refs/heads/otra' });
+        expect(r.codigo).not.toBe(0);
+        expect(r.salida).toContain('solo se publican desde main');
+      });
     });
 
     it('rechaza un identificador de proyecto con otra forma', () => {

@@ -253,6 +253,24 @@ describe('refuerzos tras reprobar el examen', () => {
     );
   });
 
+  it('no repite un texto: sin errores sale una vez y se completa con otros no aprendidos', () => {
+    const lista = examReinforce(units, initialProgress(), notas({ read: 50 }));
+    const textos = lista.map((i) => i.text);
+    expect(textos[0]).toBe('Hello');
+    expect(lista).toHaveLength(EXAM_REINFORCE_MAX);
+    expect(new Set(textos).size).toBe(EXAM_REINFORCE_MAX);
+  });
+
+  it('no repite un texto entre los errores, ni completa con no aprendidos', () => {
+    const hello = units
+      .flatMap((u) => u.exercises)
+      .filter((e) => idsOf('read').includes(e.id) && reinforceText(e) === 'Hello')
+      .map((e) => e.id);
+    expect(hello.length).toBeGreaterThan(1);
+    const lista = examReinforce(units, falladas(hello), notas({ read: 50 }));
+    expect(lista.map((i) => i.text)).toEqual(['Hello']);
+  });
+
   it('solo faltó el total: la de nota más baja', () => {
     const lista = examReinforce(
       units,
