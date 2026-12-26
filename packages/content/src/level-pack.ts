@@ -18,6 +18,7 @@ import {
 } from './schema';
 import { seedAchievements, seedDialogues, seedUnits } from './seed';
 import { findUntaughtTerms, type UntaughtTerm } from './teach';
+import { missingUnitTranslations } from './translations';
 import { RESERVED_EXERCISE_PREFIXES } from './validate';
 
 /** Ejercicio de un paquete: la habilidad es obligatoria (AD-35). */
@@ -191,7 +192,12 @@ export function buildPackContent(
 }
 
 export type PackProblemCode =
-  'pack-schema' | 'reserved-prefix' | 'unit-id-collision' | 'untaught-term' | 'audio-missing';
+  | 'pack-schema'
+  | 'reserved-prefix'
+  | 'unit-id-collision'
+  | 'untaught-term'
+  | 'audio-missing'
+  | 'missing-translation';
 
 /** Un defecto de un paquete y dónde está, con la misma forma que los de `validateContent`. */
 export type PackProblem = { code: PackProblemCode; where: string; message: string };
@@ -219,10 +225,10 @@ function wherePath(raw: unknown, path: ReadonlyArray<PropertyKey>): string {
 
 /**
  * Valida un paquete antes de guardarlo o publicarlo: su esquema, que ningún ejercicio use un prefijo
- * reservado, que no evalúe nada sin enseñar contando lo que enseñan los niveles inferiores
- * publicados (`lowerPacks`, uno por nivel; los de su nivel o superiores se ignoran) y, si se pasan
- * las claves de audio disponibles, que todo lo que dice tenga su grabación. Es pura y devuelve
- * todos los problemas.
+ * reservado, que explicaciones y enunciados estén también en inglés, que no evalúe nada sin enseñar
+ * contando lo que enseñan los niveles inferiores publicados (`lowerPacks`, uno por nivel; los de su
+ * nivel o superiores se ignoran) y, si se pasan las claves de audio disponibles, que todo lo que
+ * dice tenga su grabación. Es pura y devuelve todos los problemas.
  */
 export function validatePack(
   raw: unknown,
@@ -253,6 +259,7 @@ export function validatePack(
       }
     }
   }
+  problems.push(...missingUnitTranslations(pack.units));
   const rank = LEVELS.indexOf(pack.level);
   const lower = (options.lowerPacks ?? []).filter((p) => LEVELS.indexOf(p.level) < rank);
   // Un id de unidad repetido entre niveles confunde a qué nivel pertenece y choca al cargarlos juntos.

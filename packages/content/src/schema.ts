@@ -41,6 +41,8 @@ const MultipleChoice = z
     promptEn: Texto.optional(),
     /** Línea de un texto que cita la pregunta (lectura corta); la app le pone el prefijo traducido. */
     quote: Texto.optional(),
+    /** La línea citada en español, para «¿Qué quiere decir?» tras responder. */
+    quoteEs: Texto.optional(),
     options: z
       .array(
         z.object({

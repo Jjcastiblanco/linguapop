@@ -1,0 +1,23 @@
+.meaning {
+  display: block;
+  margin: 6px 0;
+}
+
+.chip {
+  background: var(--card);
+  color: var(--ink);
+  border: 1px solid var(--blue);
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  padding: 4px 10px;
+  min-height: 28px;
+}
+
+.translation {
+  display: block;
+  margin-top: 4px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+}
