@@ -4,9 +4,9 @@
 -- migración (nombrada en la descripción). Al recrear una de estas funciones, conservar todas las marcas o
 -- cambiar la aserción a conciencia. El comportamiento lo prueban tope-de-xp, tope-de-eventos, freno-global,
 -- cohortes, liga-mas-barata, retencion, eventos-del-servidor, reiniciar-progreso, examen-de-nivel, ai-usage,
--- escritura-con-ia, escucha, habla, plazo-por-seccion y simulacro.
+-- escritura-con-ia, escucha, habla, plazo-por-seccion, simulacro y apelacion.
 begin;
-select plan(51);
+select plan(53);
 
 -- Por firma exacta (como retencion.test.sql): si cambia la firma, falla en vez de leer otra sobrecarga.
 create function pg_temp.cuerpo(p_funcion regprocedure) returns text
@@ -182,6 +182,14 @@ select ok(pg_temp.cuerpo('public.progress_events_validate_examen(public.progress
     and pg_temp.cuerpo('public.progress_events_validate_examen(public.progress_events)') ~ $re$'server\.level_passed@1'$re$
     and pg_temp.cuerpo('public.progress_events_validate_examen(public.progress_events)') ~ $re$'server\.exam_attempt@1'$re$,
   '20261228 simulacro: el validador del examen conoce los tres eventos');
+
+-- Recreada en 20261229 (apelación) -------------------------------------------------------------------------------------
+select ok(pg_temp.cuerpo('public.exam_status(uuid, text, jsonb)') ~ $re$'appeals', public\.exam_appeals_json\(p_user\)$re$
+    and pg_temp.cuerpo('public.exam_status(uuid, text, jsonb)') ~ $re$'appeals_ready', public\.exam_appeals_ready\(p_user\)$re$,
+  '20261229 apelacion: estado trae las apelaciones y las que faltan por aplicar');
+select ok(pg_temp.cuerpo('public.exam_status(uuid, text, jsonb)') ~ 'public\.exam_today_result\(p_user, p_mode\)'
+    and pg_temp.cuerpo('public.exam_today_result(uuid, text)') ~ $re$a\.graded_at at time zone 'America/Bogota'$re$,
+  '20261229 apelacion: el resultado de hoy es el mismo que se puede apelar (20261214)');
 
 select * from finish();
 rollback;

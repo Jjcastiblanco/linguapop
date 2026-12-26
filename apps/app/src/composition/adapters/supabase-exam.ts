@@ -1,6 +1,8 @@
 import { LEVELS, type Level } from '@linguapop/content';
 import {
   ExamError,
+  type ExamAiSkill,
+  type ExamAppeal,
   type ExamAttemptStatus,
   type ExamFailure,
   type ExamListen,
@@ -38,6 +40,7 @@ export const unavailableExam: ExamRemote = {
   closeSection: () => Promise.reject(new ExamError('unavailable')),
   startSection: () => Promise.reject(new ExamError('unavailable')),
   submit: () => Promise.reject(new ExamError('unavailable')),
+  appeal: () => Promise.reject(new ExamError('unavailable')),
 };
 
 /** Traduce el error de `functions.invoke` (cuerpo `{ error, detalle?, reopens_at? }`) a un `ExamError`. */
@@ -182,6 +185,29 @@ function parseSection(raw: unknown): ExamSection | null {
   };
 }
 
+const isAiSkill = (x: unknown): x is ExamAiSkill => x === 'write' || x === 'speak';
+
+/** Una apelación; `null` si no tiene la forma esperada. */
+function parseAppeal(raw: unknown): ExamAppeal | null {
+  const a = obj(raw);
+  const revision = int(a?.revision);
+  if (!a || typeof a.attempt_id !== 'string' || !isLevel(a.level) || revision === null) return null;
+  const appeal = {
+    attemptId: a.attempt_id,
+    level: a.level,
+    skills: (Array.isArray(a.skills) ? a.skills : []).filter(isAiSkill),
+    revision,
+  };
+  if (a.status !== 'aplicada') return { ...appeal, outcome: null };
+  const previous = parseScores(a.previous_scores);
+  const scores = parseScores(a.scores);
+  if (!previous || !scores) return null;
+  return {
+    ...appeal,
+    outcome: { reason: str(a.answer) ?? '', previous, scores, passed: a.passed === true },
+  };
+}
+
 /** El estado que devuelve la función, ya validado; falla con `unavailable` si no tiene la forma esperada. */
 export function parseStatus(data: unknown): ExamStatus {
   const d = obj(data);
@@ -233,6 +259,9 @@ export function parseStatus(data: unknown): ExamStatus {
         ? { attemptId: n.attempt_id, level: n.level }
         : null,
     mocks: m && used !== null && limit !== null ? { used, limit, passed: m.passed === true } : null,
+    appeals: Array.isArray(d.appeals)
+      ? d.appeals.map(parseAppeal).filter((a): a is ExamAppeal => a !== null)
+      : null,
     sections: (Array.isArray(d.sections) ? d.sections : []).flatMap((raw) => {
       const s = obj(raw);
       const count = int(s?.count);
@@ -361,5 +390,9 @@ export function createSupabaseExam(
       ),
     submit: async (attemptId, mode) =>
       parseStatus(await call({ op: 'enviar', attempt_id: attemptId, ...inMode(mode) })),
+    appeal: async (attemptId, skills, reason) =>
+      parseStatus(
+        await call({ op: 'apelar', attempt_id: attemptId, habilidades: skills, razon: reason }),
+      ),
   };
 }

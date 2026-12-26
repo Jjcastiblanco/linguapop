@@ -1,5 +1,12 @@
 import { LEVELS, type Level } from '@linguapop/content';
-import type { ExamMode, ExamSkill, ExamStatus } from '@linguapop/domain';
+import {
+  currentLevel,
+  type ExamAppeal,
+  type ExamMode,
+  type ExamSkill,
+  type ExamStatus,
+  type ProgressState,
+} from '@linguapop/domain';
 import { t, type TextKey } from '../../i18n';
 
 /** Textos del examen que en el simulacro dicen otra cosa; los demás sirven a los dos. */
@@ -51,4 +58,23 @@ export function mockVoided({ result, mocks, level }: ExamStatus): boolean {
   if (!result?.passed || !mocks) return false;
   const ahead = LEVELS.indexOf(result.level) - LEVELS.indexOf(level);
   return ahead === 0 ? !mocks.passed : ahead > 0;
+}
+
+/**
+ * ¿Va el servidor por delante del progreso de la app? Pasa cuando `estado` aplica una apelación: hay que sincronizar para
+ * bajar el nivel o la nota corregida.
+ */
+export function serverAhead(status: ExamStatus, progress: ProgressState): boolean {
+  if (LEVELS.indexOf(status.level) > LEVELS.indexOf(currentLevel(progress))) return true;
+  return (status.appeals ?? []).some(
+    (a) => a.outcome !== null && a.revision > (progress.examAttempts[a.attemptId]?.revision ?? 0),
+  );
+}
+
+/** En qué quedó una apelación reprobada: la nota cambió en alguna habilidad, o es la misma. */
+export function appealTitle({ previous, scores }: NonNullable<ExamAppeal['outcome']>): TextKey {
+  const same = (['read', 'write', 'listen', 'speak', 'total'] as const).every(
+    (k) => previous[k] === scores[k],
+  );
+  return same ? 'appeal.kept' : 'appeal.changed';
 }

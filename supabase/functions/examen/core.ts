@@ -1,9 +1,9 @@
-// Lógica de la función `examen` (épica examen de nivel, historias 2, 3 y 5 a 8; AD-38, AD-39, AD-41..AD-45), sin
+// Lógica de la función `examen` (épica examen de nivel, historias 2, 3, 5 a 8 y 10; AD-38, AD-39, AD-41..AD-45, AD-48), sin
 // Deno ni Supabase: la base y la IA llegan inyectadas y las pruebas corren con Vitest. Las transiciones del
 // intento las hacen las funciones SQL `exam_*` bajo el candado de la persona; aquí se valida la entrada, se
 // comprueba el interruptor, se transcribe el habla, se califican la escritura y el habla con la IA y la nota con la
 // regla de `_shared`, y se arma la respuesta. Ninguna respuesta lleva la clave, ids de preguntas u opciones, la frase
-// de la escucha, la transcripción del habla, la ruta de un audio ni el detalle de la IA: el estado se copia campo por
+// de la escucha, la transcripción del habla, la ruta de un audio, el detalle de la IA ni las marcas de una apelación: el estado se copia campo por
 // campo; `escuchar` y `url_voz` solo devuelven la URL firmada.
 import {
   CALIBRATION_SIZE,
@@ -38,10 +38,10 @@ import {
 /** Cuerpo máximo que se lee; cada operación tiene su límite (`bodyLimit`). */
 export const MAX_BODY_BYTES = 8192;
 
-/** Límite del cuerpo por operación, en bytes: el texto de la escritura y la calibración piden más. */
+/** Límite del cuerpo por operación, en bytes: el texto de la escritura, la razón de una apelación y la calibración piden más. */
 export function bodyLimit(body: unknown): number {
   const op = body && typeof body === 'object' ? (body as Record<string, unknown>).op : undefined;
-  return op === 'calibrar' ? 8192 : op === 'responder' ? 4096 : 2048;
+  return op === 'calibrar' ? 8192 : op === 'responder' || op === 'apelar' ? 4096 : 2048;
 }
 
 export const FLAG_KEY = 'curriculo_nuevo';
@@ -54,6 +54,7 @@ export const OPERATIONS = [
   'url_voz',
   'seccion',
   'enviar',
+  'apelar',
   'calibrar',
   'limpiar',
 ] as const;
@@ -96,6 +97,9 @@ export type SectionStep = 'cerrar' | 'empezar';
 
 /** La combinación con que se califica: modelo y versión del prompt por habilidad con IA. */
 export type Grader = Record<AiSkill, { model: string; version: string }>;
+
+/** Tareas marcadas de una apelación: por slot, la nota final y sus marcas. */
+export type SlotScores = Record<string, { marks: string; score: number }>;
 
 /** Las funciones SQL que usa la función, con `service_role`. Fallan (rechazan) si la base no responde. */
 export type ExamDb = {
@@ -143,6 +147,21 @@ export type ExamDb = {
   markPendingAi(attemptId: string, lease: string, usage: Row | null): Promise<Row>;
   aiRoom(attemptId: string): Promise<boolean>;
   finalize(attemptId: string, scores: Scores, passed: boolean, lease: string): Promise<Row>;
+  /**
+   * Pide que una persona revise la nota de un intento (`exam_appeal`). Repetirla no cambia nada. Devuelve `{ ok }` o
+   * `{ error, detalle? }`.
+   */
+  appeal(userId: string, attemptId: string, skills: Skill[], reason: string): Promise<Row>;
+  /**
+   * Guarda la nota recalculada de una apelación resuelta (`exam_appeal_apply`), una sola vez. `slotScores` lleva por
+   * tarea la nota final y las marcas de que salió.
+   */
+  appealApply(
+    attemptId: string,
+    slotScores: SlotScores,
+    scores: Scores,
+    passed: boolean,
+  ): Promise<Row>;
   isPublisher(userId: string): Promise<boolean>;
   /** Tareas vigentes de escritura o habla del examen de un nivel: `[{ id, question, passage? }]`. */
   aiTasks(level: string, skill: AiSkill): Promise<Row[]>;
@@ -228,7 +247,12 @@ type Input =
   | { op: 'url_voz'; attemptId: string; slot: number; rerecord: boolean }
   | { op: 'seccion'; attemptId: string; skill: Skill; step: SectionStep; mode: Mode }
   | { op: 'enviar'; attemptId: string; mode: Mode }
+  | { op: 'apelar'; attemptId: string; skills: Skill[]; reason: string }
   | ({ op: 'calibrar' } & Calibrate);
+
+/** Largo de la razón de una apelación, en caracteres (como `exam_appeals.reason`). */
+export const MIN_REASON_CHARS = 10;
+export const MAX_REASON_CHARS = 500;
 
 const chars = (s: string) => [...s].length;
 const isIndex = (x: unknown): x is number =>
@@ -276,6 +300,16 @@ function validate(body: unknown): Input | null {
   const attemptId = b.attempt_id;
   if (typeof attemptId !== 'string' || !UUID.test(attemptId)) return null;
   if (op === 'enviar') return { op, attemptId, mode };
+  if (op === 'apelar') {
+    const { habilidades, razon } = b;
+    // Una habilidad sin IA pasa: la base responde `no_apelable`.
+    if (!Array.isArray(habilidades) || habilidades.length === 0 || !habilidades.every(isSkill))
+      return null;
+    if (typeof razon !== 'string') return null;
+    const reason = razon.trim();
+    if (chars(reason) < MIN_REASON_CHARS || chars(reason) > MAX_REASON_CHARS) return null;
+    return { op, attemptId, skills: [...new Set(habilidades)], reason };
+  }
   if (op === 'seccion') {
     const { habilidad, paso } = b;
     if (!isSkill(habilidad) || (paso !== 'cerrar' && paso !== 'empezar')) return null;
@@ -385,6 +419,39 @@ function publicSection(raw: unknown): Record<string, unknown> | null {
   };
 }
 
+/** Las notas campo por campo; `null` si no vienen. */
+function publicScores(raw: unknown): Record<string, unknown> | null {
+  const scores = obj(raw);
+  if (!scores) return null;
+  return {
+    read: int(scores.read),
+    write: int(scores.write),
+    listen: int(scores.listen),
+    speak: int(scores.speak),
+    total: int(scores.total),
+  };
+}
+
+/** Una apelación como la ve la persona: sin marcas, sin su texto y sin notas por tarea. */
+function publicAppeal(a: Row): Record<string, unknown> {
+  const applied = a.status === 'aplicada';
+  return {
+    attempt_id: str(a.attempt_id),
+    level: str(a.level),
+    skills: Array.isArray(a.skills) ? a.skills.filter(isSkill) : [],
+    status: applied ? 'aplicada' : 'en_revision',
+    revision: int(a.revision),
+    ...(applied
+      ? {
+          answer: str(a.answer),
+          previous_scores: publicScores(a.previous_scores),
+          scores: publicScores(a.scores),
+          passed: a.passed === true,
+        }
+      : {}),
+  };
+}
+
 /** El estado como lo ve la persona: solo los campos conocidos, copiados uno a uno. */
 export function publicStatus(row: Row): Record<string, unknown> {
   const attempt = obj(row.attempt);
@@ -393,7 +460,7 @@ export function publicStatus(row: Row): Record<string, unknown> {
   const mocks = obj(row.mocks);
   const questions = Array.isArray(attempt?.questions) ? (attempt.questions as Row[]) : [];
   const sections = Array.isArray(row.sections) ? (row.sections as Row[]) : [];
-  const scores = obj(result?.scores);
+  const appeals = Array.isArray(row.appeals) ? (row.appeals as Row[]) : [];
   return {
     level: str(row.level),
     can_start: row.can_start === true,
@@ -427,15 +494,7 @@ export function publicStatus(row: Row): Record<string, unknown> {
           attempt_id: str(result.attempt_id),
           level: str(result.level),
           passed: result.passed === true,
-          scores: scores
-            ? {
-                read: int(scores.read),
-                write: int(scores.write),
-                listen: int(scores.listen),
-                speak: int(scores.speak),
-                total: int(scores.total),
-              }
-            : null,
+          scores: publicScores(result.scores),
         }
       : null,
     // El último intento, si se anuló porque su audio venció sin calificarse.
@@ -453,6 +512,8 @@ export function publicStatus(row: Row): Record<string, unknown> {
     sections: sections
       .filter((s) => isSkill(s.skill))
       .map((s) => ({ skill: s.skill, count: int(s.count), minutes: int(s.minutes) })),
+    // Apelaciones: las que esperan y las aplicadas. Vacía con una base anterior a ellas.
+    appeals: appeals.map(publicAppeal),
   };
 }
 
@@ -604,8 +665,60 @@ export async function grade(
   return result.ok === true ? 'graded' : 'skipped';
 }
 
-/** Califica lo pendiente de la persona en los dos modos (con un tope de tiempo) y devuelve el estado de `mode` al día. */
-async function settledStatus(deps: ExamDeps, userId: string, mode: Mode): Promise<Row> {
+/**
+ * Aplica una apelación resuelta (AD-48): las marcas de Jhon dan la nota de cada tarea con la fórmula de la calibración,
+ * queda la más alta entre esa y la de la IA, y el intento se recalcula con la regla de `_shared`. Devuelve si cambió
+ * algo; falla si los datos no cuadran o la base no responde.
+ */
+async function applyAppeal(db: ExamDb, ready: Row): Promise<boolean> {
+  const attemptId = str(ready.attempt_id);
+  const marks = obj(ready.marks);
+  if (!attemptId || !marks || !Array.isArray(ready.answers)) throw new Error('datos');
+  const slotScores: SlotScores = {};
+  const slots = (ready.answers as Row[]).map((a) => {
+    const slot = int(a.slot);
+    const score = int(a.score);
+    if (slot === null || !isSkill(a.skill)) throw new Error('datos');
+    const own = marks[String(slot)];
+    if (own === undefined) return { skill: a.skill, score };
+    const reviewed = typeof own === 'string' ? checklistScore(own) : null;
+    if (reviewed === null) throw new Error('datos');
+    const final = Math.max(score ?? 0, reviewed);
+    slotScores[slot] = { marks: own as string, score: final };
+    return { skill: a.skill, score: final };
+  });
+  const counts = countsFrom(ready.settings);
+  const scores = computeScores(slots, counts);
+  const r = await db.appealApply(attemptId, slotScores, scores, isPassed(scores, counts));
+  // Otro la aplicó, empezó un examen o Jhon cambió sus marcas: se verá en el siguiente estado.
+  return r.ok === true;
+}
+
+/** Aplica las apelaciones resueltas, cada una por su lado: un fallo deja esa «En revisión» y no impide responder. */
+async function applyAppeals(db: ExamDb, row: Row): Promise<boolean> {
+  let applied = false;
+  for (const ready of Array.isArray(row.appeals_ready) ? (row.appeals_ready as unknown[]) : []) {
+    try {
+      applied = (await applyAppeal(db, obj(ready) ?? {})) || applied;
+    } catch (e) {
+      // Solo un código: ni la cuenta, ni el intento, ni las notas.
+      const code = e instanceof Error && e.message === 'datos' ? 'datos' : 'base';
+      console.error(`apelacion_no_aplicada: ${code}`);
+    }
+  }
+  return applied;
+}
+
+/**
+ * Califica lo pendiente de la persona en los dos modos (con un tope de tiempo) y devuelve el estado de `mode` al día. Con
+ * `appeals`, además aplica las apelaciones resueltas.
+ */
+async function settledStatus(
+  deps: ExamDeps,
+  userId: string,
+  mode: Mode,
+  { appeals }: { appeals: boolean },
+): Promise<Row> {
   const { db, ai, voice } = deps;
   const grader = currentGrader(ai);
   const now = deps.now ?? Date.now;
@@ -617,6 +730,10 @@ async function settledStatus(deps: ExamDeps, userId: string, mode: Mode): Promis
     const deadline = now() + GRADING_BUDGET_MS;
     for (const id of pending) await grade(db, id, { ai, voice, deadline, now });
     row = await db.status(userId, mode, grader);
+  }
+  if (appeals && (await applyAppeals(db, row))) {
+    // Si no se puede releer, vale el estado de antes: la nota nueva sale la próxima vez.
+    row = await db.status(userId, mode, grader).catch(() => row);
   }
   return row;
 }
@@ -787,6 +904,8 @@ async function clean(deps: ExamDeps): Promise<ExamResponse> {
  * toca, o `{ subida: true, takes }` si ya hay una y no se pidió regrabar; la tercera es `detalle: 'takes_used'`.
  * `seccion` termina la sección actual o empieza la siguiente y devuelve el estado nuevo. Guardar fuera de la sección
  * abierta es `detalle: 'seccion_cerrada'`; `enviar` con secciones por abrir, `faltan_secciones`.
+ * `apelar` pide revisar la escritura o el habla de un examen reprobado hoy y devuelve el estado con la apelación; si no
+ * se puede, `detalle: 'no_apelable'`. Las resueltas se aplican en `estado` y `enviar`.
  * `modo` (`examen` si falta, o `simulacro`) dice de cuál se empieza o se devuelve el estado.
  */
 export async function handleExam(body: unknown, deps: ExamDeps): Promise<ExamResponse> {
@@ -805,10 +924,13 @@ export async function handleExam(body: unknown, deps: ExamDeps): Promise<ExamRes
     if (!(await db.flagEnabled(user.id))) return { status: 403, body: { error: 'flag_off' } };
     switch (input.op) {
       case 'estado':
-        return { status: 200, body: publicStatus(await settledStatus(deps, user.id, input.mode)) };
+        return {
+          status: 200,
+          body: publicStatus(await settledStatus(deps, user.id, input.mode, { appeals: true })),
+        };
       case 'empezar': {
         // Lo vencido de días anteriores se califica antes, así no bloquea el intento de hoy.
-        await settledStatus(deps, user.id, input.mode);
+        await settledStatus(deps, user.id, input.mode, { appeals: false });
         const grader = currentGrader(deps.ai);
         const started = await db.start(user.id, input.mode, grader);
         if (typeof started.error === 'string') return failure(started);
@@ -861,7 +983,18 @@ export async function handleExam(body: unknown, deps: ExamDeps): Promise<ExamRes
       case 'enviar': {
         const r = await db.submit(user.id, input.attemptId);
         if (typeof r.error === 'string') return failure(r);
-        return { status: 200, body: publicStatus(await settledStatus(deps, user.id, input.mode)) };
+        return {
+          status: 200,
+          body: publicStatus(await settledStatus(deps, user.id, input.mode, { appeals: true })),
+        };
+      }
+      case 'apelar': {
+        const r = await db.appeal(user.id, input.attemptId, input.skills, input.reason);
+        if (typeof r.error === 'string') return failure(r);
+        return {
+          status: 200,
+          body: publicStatus(await db.status(user.id, 'examen', currentGrader(deps.ai))),
+        };
       }
     }
   } catch {

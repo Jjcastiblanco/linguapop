@@ -7,7 +7,7 @@ import { t } from '../../i18n';
 import styles from './Exam.module.css';
 import { ExamRules } from './ExamRules';
 import { formatTime } from './formato';
-import { examPath, prepPath } from './modo';
+import { examPath, prepPath, serverAhead } from './modo';
 
 type GateState =
   | { kind: 'loading' }
@@ -23,10 +23,11 @@ type GateState =
  * con un intento abierto dice «Tienes un examen en curso» y «Continuar» entra a él; calificándose, también entra. Con
  * el día gastado queda cerrada con la hora del servidor en que reabre. Con un resultado de hoy y ningún intento,
  * «Ver mi resultado» lo abre; tras aprobar sale en la
- * puerta del nivel nuevo, aunque ese examen esté cerrado.
+ * puerta del nivel nuevo, aunque ese examen esté cerrado. Si el servidor va por delante (se aplicó una apelación), pide
+ * sincronizar.
  */
 export function ExamGate({ level }: { level: Level }) {
-  const { composition } = useServices();
+  const { composition, progress, requestSync } = useServices();
   const online = useOnline();
   const navigate = useNavigate();
   const [state, setState] = useState<GateState>({ kind: 'loading' });
@@ -37,14 +38,16 @@ export function ExamGate({ level }: { level: Level }) {
   const load = useCallback(async () => {
     setState({ kind: 'loading' });
     try {
-      setState({ kind: 'ready', status: await composition.exam.status() });
+      const status = await composition.exam.status();
+      setState({ kind: 'ready', status });
+      if (serverAhead(status, progress.getState().progress)) requestSync();
     } catch (e) {
       const reason = e instanceof ExamError ? e.reason : 'unavailable';
       setState(
         reason === 'flag-off' || reason === 'signed-out' ? { kind: 'hidden' } : { kind: 'error' },
       );
     }
-  }, [composition]);
+  }, [composition, progress, requestSync]);
 
   useEffect(() => {
     if (available && online) void load();

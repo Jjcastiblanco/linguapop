@@ -97,6 +97,25 @@
   text-align: left;
 }
 
+.appeal {
+  width: 100%;
+  padding: 12px 14px;
+  border: 2px solid var(--line);
+  border-radius: 16px;
+  color: var(--ink);
+  text-align: left;
+}
+
+.appealLink {
+  min-height: 44px;
+  padding: 8px 12px;
+  background: none;
+  color: var(--ink);
+  font-weight: 800;
+  font-size: 15px;
+  text-decoration: underline;
+}
+
 .reinforceTitle {
   margin: 0 0 6px;
   font-weight: 900;

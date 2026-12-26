@@ -1,6 +1,6 @@
 -- Permisos por fila del esquema inicial (épica 5, historia 5.1). Se corre con `pnpm db:test`.
 begin;
-select plan(28);
+select plan(31);
 
 -- Dos estudiantes (el disparador crea sus perfiles) y un snapshot publicado y otro borrador.
 insert into auth.users (id, instance_id, aud, role, email)
@@ -82,6 +82,14 @@ select throws_ok(
   $$ select public.exam_voice_expired() $$, '42501', null, 'ni corre la limpieza de la voz');
 select throws_ok(
   $$ select * from public.exam_voice_cleanup $$, '42501', null, 'ni lee la dirección de la limpieza');
+select throws_ok(
+  $$ select * from public.exam_appeals $$, '42501', null, 'ni lee las apelaciones (historia 10)');
+select throws_ok(
+  $$ select public.exam_appeal_resolve(gen_random_uuid(), array['17 s t n s s'], 'x') $$, '42501', null,
+  'ni resuelve la suya');
+select throws_ok(
+  $$ select public.exam_appeal_apply(gen_random_uuid(), '{}', '{"total": 100}', true) $$, '42501', null,
+  'ni se cambia la nota');
 
 select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-00000000000b', true);
 

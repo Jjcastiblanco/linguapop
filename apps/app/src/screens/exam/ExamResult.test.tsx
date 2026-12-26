@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import { buildTestLevelPacks, type ExerciseSkill, type Level } from '@linguapop/content';
 import {
+  ExamError,
   exercisesOfLesson,
+  type ExamAppeal,
   type ExamRemote,
   type ExamScores,
   type ExamStatus,
@@ -41,6 +43,7 @@ const base: ExamStatus = {
   attempt: null,
   result: null,
   annulled: null,
+  appeals: [],
   mocks: { used: 0, limit: 2, passed: true },
   sections: [{ skill: 'read', count: 8, minutes: 20 }],
 };
@@ -68,6 +71,7 @@ function examenFijo(estado: ExamStatus): ExamRemote {
     closeSection: vi.fn(async () => estado),
     startSection: vi.fn(async () => estado),
     submit: vi.fn(async () => estado),
+    appeal: vi.fn(async () => estado),
   };
 }
 
@@ -453,5 +457,92 @@ describe('resultado del simulacro (historia 8)', () => {
     expect(await screen.findByTestId('exam-reopens')).toHaveTextContent('Vuelve mañana a las 5:00');
     expect(screen.queryByTestId('mock-left')).toBeNull();
     expect(screen.getByRole('button', { name: 'Presentar el examen' })).toBeInTheDocument();
+  });
+});
+
+describe('apelación', () => {
+  const reprobado = (extra: Partial<ExamStatus> = {}) =>
+    conResultado(false, notas({ read: 100, write: 50, speak: 40, total: 63 }), extra);
+  const mia = (extra: Partial<ExamAppeal> = {}): ExamAppeal => ({
+    attemptId: INTENTO,
+    level: 'A1',
+    skills: ['write'],
+    revision: 1,
+    outcome: null,
+    ...extra,
+  });
+  const boton = () => screen.queryByRole('button', { name: 'No estoy de acuerdo con mi nota' });
+
+  it('pide habilidad y razón, la envía y queda «En revisión» sin salir del resultado', async () => {
+    const exam = examenFijo(reprobado());
+    // La respuesta puede no traer ya el resultado de hoy (medianoche): la pantalla sigue igual.
+    exam.appeal = vi.fn(async () => ({ ...base, appeals: [mia()] }));
+    await abrir(exam);
+    await screen.findByTestId('exam-result');
+    await userEvent.click(boton()!);
+    const hoja = within(screen.getByRole('dialog'));
+    const enviar = hoja.getByRole('button', { name: 'Enviar' });
+    await userEvent.type(hoja.getByRole('textbox'), '  Sí conté de mi casa  ');
+    expect(enviar).toBeDisabled();
+    await userEvent.click(hoja.getByRole('checkbox', { name: 'Escritura' }));
+    await userEvent.click(enviar);
+    expect(exam.appeal).toHaveBeenCalledExactlyOnceWith(INTENTO, ['write'], 'Sí conté de mi casa');
+    expect(await screen.findByTestId('exam-appeal')).toHaveTextContent('En revisión');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(boton()).toBeNull();
+    expect(screen.getByTestId('exam-bars')).toBeInTheDocument();
+  });
+
+  it.each([
+    [new ExamError('invalid', { detail: 'no_apelable' }), /ya no se puede revisar/],
+    [new ExamError('network'), /Necesitas conexión para esto/],
+    [new ExamError('unavailable'), /No se pudo enviar/],
+  ])('%s: lo dice y conserva el texto', async (error, texto) => {
+    const exam = examenFijo(reprobado());
+    exam.appeal = vi.fn(() => Promise.reject(error));
+    await abrir(exam);
+    await screen.findByTestId('exam-result');
+    await userEvent.click(boton()!);
+    const hoja = within(screen.getByRole('dialog'));
+    await userEvent.click(hoja.getByRole('checkbox', { name: 'Habla' }));
+    await userEvent.type(hoja.getByRole('textbox'), 'Creo que se entendía');
+    await userEvent.click(hoja.getByRole('button', { name: 'Enviar' }));
+    expect(await hoja.findByRole('alert')).toHaveTextContent(texto);
+    expect(hoja.getByRole('textbox')).toHaveValue('Creo que se entendía');
+    expect(hoja.getByRole('button', { name: 'Enviar' })).toBeEnabled();
+  });
+
+  it('ya apelado: «En revisión» sin botón; la de otro intento no cuenta', async () => {
+    const { unmount } = await abrir(examenFijo(reprobado({ appeals: [mia()] })));
+    expect(await screen.findByTestId('exam-appeal')).toHaveTextContent('En revisión');
+    expect(boton()).toBeNull();
+    unmount();
+    await abrir(examenFijo(reprobado({ appeals: [mia({ attemptId: 'otro' })] })));
+    await screen.findByTestId('exam-result');
+    expect(boton()).toBeInTheDocument();
+  });
+
+  it('revisada y sin aprobar: dice en qué quedó y por qué', async () => {
+    const scores = notas({ read: 100, write: 50, speak: 40, total: 63 });
+    const outcome = { reason: 'Faltan datos', previous: scores, scores, passed: false };
+    await abrir(examenFijo(reprobado({ appeals: [mia({ revision: 2, outcome })] })));
+    const nota = await screen.findByTestId('exam-appeal');
+    expect(nota).toHaveTextContent('Tu nota se mantiene');
+    expect(nota).toHaveTextContent('Respuesta: Faltan datos');
+  });
+
+  it.each<[string, ExamStatus, string]>([
+    ['aprobado', conResultado(true, notas({ write: 80, total: 80 })), '/mundo/A1/examen'],
+    ['simulacro', reprobado(), '/mundo/A1/simulacro'],
+    ['función anterior', reprobado({ appeals: null }), '/mundo/A1/examen'],
+    [
+      'sin habilidades con IA',
+      conResultado(false, notas({ read: 40, total: 40 })),
+      '/mundo/A1/examen',
+    ],
+  ])('%s: sin botón', async (_caso, estado, ruta) => {
+    await abrir(examenFijo(estado), { ruta });
+    await screen.findByTestId('exam-result');
+    expect(boton()).toBeNull();
   });
 });

@@ -32,6 +32,7 @@ const base: ExamStatus = {
   attempt: null,
   result: null,
   annulled: null,
+  appeals: [],
   mocks: { used: 0, limit: 2, passed: true },
   sections: [
     { skill: 'read', count: 8, minutes: 20 },
@@ -81,6 +82,7 @@ async function puerta(parcial: Partial<ExamStatus>) {
     closeSection: fijo,
     startSection: fijo,
     submit: fijo,
+    appeal: fijo,
   };
   const packStore = createMemoryPackStore();
   await packStore.put('A1', { version: 1, content: A1! });
@@ -93,11 +95,13 @@ async function puerta(parcial: Partial<ExamStatus>) {
     exam,
   });
   const play = vi.spyOn(services.composition.sound, 'play').mockImplementation(() => undefined);
+  const requestSync = vi.fn();
+  services.requestSync = requestSync;
   const { router, unmount } = renderApp(services, '/mundo/A1');
   await screen.findByTestId('world-screen-A1');
   await act(async () => undefined);
   const caja = screen.queryByTestId('exam-gate');
-  return { router, unmount, play, exam, caja, dentro: caja ? within(caja) : null! };
+  return { router, unmount, play, exam, requestSync, caja, dentro: caja ? within(caja) : null! };
 }
 
 describe('estados de la puerta', () => {
@@ -235,5 +239,26 @@ describe('simulacro y preparación (historia 8)', () => {
     await screen.findByTestId('exam-gate');
     expect(screen.queryByTestId('exam-rules')).toBeNull();
     expect(exam.status).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('sincronizar si el servidor va por delante', () => {
+  const apelacion = (revision: number, outcome = true) => ({
+    attemptId: INTENTO,
+    level: 'A1' as const,
+    skills: ['write' as const],
+    revision,
+    outcome: outcome ? { reason: 'ok', previous: scores, scores, passed: false } : null,
+  });
+
+  it.each<[string, Partial<ExamStatus>, number]>([
+    ['mismo nivel, sin apelaciones', {}, 0],
+    ['función anterior', { appeals: null }, 0],
+    ['una en revisión', { appeals: [apelacion(1, false)] }, 0],
+    ['nivel más alto', { level: 'A2' }, 1],
+    ['nota corregida que aquí no está', { appeals: [apelacion(2)] }, 1],
+  ])('%s', async (_caso, parcial, veces) => {
+    const { requestSync } = await puerta(parcial);
+    expect(requestSync).toHaveBeenCalledTimes(veces);
   });
 });

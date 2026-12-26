@@ -82,6 +82,7 @@ const base: ExamStatus = {
   attempt: null,
   result: null,
   annulled: null,
+  appeals: [],
   mocks: { used: 0, limit: 2, passed: true },
   sections: [{ skill: 'read', count: 8, minutes: 20 }],
 };
@@ -213,6 +214,7 @@ function examenFingido(
       cambiar(slot, { takes });
       return { takes };
     }),
+    appeal: vi.fn(async () => Promise.reject(new ExamError('unavailable'))),
     submit: vi.fn(async (_id: string): Promise<ExamStatus> => {
       if (estado.attempt?.status === 'abierto' && seccion?.skill !== orden().at(-1))
         throw new ExamError('invalid', { detail: 'faltan_secciones' });

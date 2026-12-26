@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PROMPT_VERSION, SPEAK_PROMPT_VERSION } from '../_shared/calificar';
 import {
   FAKE_AUDIO_SECONDS,
@@ -105,6 +105,8 @@ function base(over: Partial<ExamDb> = {}) {
     release: vi.fn(async () => ({ ok: true })),
     markPendingAi: vi.fn(async () => ({ ok: true })),
     aiRoom: vi.fn(async () => true),
+    appeal: vi.fn(async () => ({ ok: true, created: true, status: 'en_revision' })),
+    appealApply: vi.fn(async () => ({ ok: true, applied: true, events: true })),
     isPublisher: vi.fn(async () => true),
     aiTasks: vi.fn(async () => [
       { id: 'tarea-1', question: 'Describe your family.' },
@@ -199,6 +201,13 @@ describe('función examen: entrada, sesión e interruptor', () => {
     { op: 'seccion', attempt_id: INTENTO, habilidad: 'total', paso: 'cerrar' },
     { op: 'seccion', attempt_id: INTENTO, habilidad: 'read', paso: 'abrir' },
     { op: 'seccion', attempt_id: 'abc', habilidad: 'read', paso: 'cerrar' },
+    { op: 'apelar', attempt_id: 'abc', habilidades: ['write'], razon: 'diez letras' },
+    { op: 'apelar', attempt_id: INTENTO, razon: 'diez letras' },
+    { op: 'apelar', attempt_id: INTENTO, habilidades: [], razon: 'diez letras' },
+    { op: 'apelar', attempt_id: INTENTO, habilidades: ['total'], razon: 'diez letras' },
+    { op: 'apelar', attempt_id: INTENTO, habilidades: ['write'] },
+    { op: 'apelar', attempt_id: INTENTO, habilidades: ['write'], razon: '   nueve   ' },
+    { op: 'apelar', attempt_id: INTENTO, habilidades: ['write'], razon: 'x'.repeat(501) },
   ])('entrada inválida %j: 400', async (body) => {
     expect((await handleExam(body, deps(base()))).status).toBe(400);
   });
@@ -265,6 +274,7 @@ describe('ninguna respuesta lleva la clave ni metadatos de opciones', () => {
       annulled: null,
       mocks: { used: 1, limit: 2, passed: true },
       sections: [{ skill: 'read', count: 8, minutes: 20 }],
+      appeals: [],
     });
   });
 
@@ -556,6 +566,7 @@ describe('responder en escritura', () => {
 
   it('el límite del cuerpo depende de la operación', () => {
     expect(bodyLimit({ op: 'responder' })).toBe(4096);
+    expect(bodyLimit({ op: 'apelar' })).toBe(4096);
     expect(bodyLimit({ op: 'calibrar' })).toBe(8192);
     expect(bodyLimit({ op: 'estado' })).toBe(2048);
     expect(bodyLimit(null)).toBe(2048);
@@ -1576,5 +1587,194 @@ describe('la transcripción y la ruta de la voz nunca salen', () => {
       );
       if (body.op !== 'url_voz') expect(JSON.stringify(r.body)).not.toContain(SLOT_VOZ);
     }
+  });
+});
+
+// Apelación (historia 10) ------------------------------------------------------------------------------------
+
+describe('apelar', () => {
+  const cuerpo = (extra: Record<string, unknown> = {}) => ({
+    op: 'apelar',
+    attempt_id: INTENTO,
+    habilidades: ['write', 'speak', 'write'],
+    razon: '  Creo que estaba bien  ',
+    ...extra,
+  });
+
+  it('manda habilidades sin repetir y la razón recortada, y devuelve el estado', async () => {
+    const appeals = [
+      { attempt_id: INTENTO, level: 'A1', skills: ['write'], status: 'en_revision', revision: 1 },
+    ];
+    const db = base({ status: vi.fn(async () => estadoConSecretos({ appeals })) });
+    const r = await handleExam(cuerpo(), deps(db));
+    expect(db.appeal).toHaveBeenCalledWith(
+      ANA.id,
+      INTENTO,
+      ['write', 'speak'],
+      'Creo que estaba bien',
+    );
+    expect(r.status).toBe(200);
+    expect(r.body.appeals).toEqual(appeals);
+  });
+
+  it('500 caracteres de dos unidades valen; una habilidad sin IA la rechaza la base', async () => {
+    const db = base();
+    const razon = '😀'.repeat(500);
+    expect((await handleExam(cuerpo({ razon, habilidades: ['read'] }), deps(db))).status).toBe(200);
+    expect(db.appeal).toHaveBeenCalledWith(ANA.id, INTENTO, ['read'], razon);
+  });
+
+  it('no apelable: 400 con su detalle; sin interruptor no llega a la base', async () => {
+    const no = { error: 'invalid', detalle: 'no_apelable' };
+    const db = base({ appeal: vi.fn(async () => no) });
+    expect(await handleExam(cuerpo(), deps(db))).toEqual({ status: 400, body: no });
+    const apagado = base({ flagEnabled: vi.fn(async () => false) });
+    expect((await handleExam(cuerpo(), deps(apagado))).status).toBe(403);
+    expect(apagado.appeal).not.toHaveBeenCalled();
+  });
+});
+
+describe('aplicar una apelación resuelta', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  const OTRO = '00000000-0000-4000-8000-0000000000c2';
+  const lista = (extra: Record<string, unknown> = {}) => ({
+    attempt_id: INTENTO,
+    settings: {
+      read: { count: 1 },
+      listen: { count: 0 },
+      write: { count: 2 },
+      speak: { count: 1 },
+    },
+    marks: { '17': 's t n s s', '18': 's n s n n' },
+    answers: [
+      { slot: 1, skill: 'read', score: 100 },
+      { slot: 17, skill: 'write', score: 40 },
+      { slot: 18, skill: 'write', score: 60 },
+      { slot: 19, skill: 'speak', score: 70 },
+    ],
+    ...extra,
+  });
+  /** Una base con esas apelaciones por aplicar; tras aplicarse, el estado ya no las trae. */
+  const conListas = (listas: unknown[], over: Partial<ExamDb> = {}) => {
+    const status = vi
+      .fn()
+      .mockResolvedValueOnce(estadoConSecretos({ appeals_ready: listas }))
+      .mockResolvedValue(estadoConSecretos({ level: 'A2', appeals_ready: [] }));
+    return base({ status, ...over });
+  };
+
+  it('la nota de cada tarea es la más alta entre la IA y las marcas, y recalcula con la regla', async () => {
+    const db = conListas([lista()]);
+    const r = await handleExam({ op: 'estado' }, deps(db));
+    // 17: las marcas dan 85 y la IA 40. 18: las marcas dan 22 y la IA 60. Escritura 73, total (100+73+70)/3 = 81.
+    expect(db.appealApply).toHaveBeenCalledExactlyOnceWith(
+      INTENTO,
+      { '17': { marks: 's t n s s', score: 85 }, '18': { marks: 's n s n n', score: 60 } },
+      { read: 100, write: 73, listen: null, speak: 70, total: 81 },
+      true,
+    );
+    expect(r.body.level).toBe('A2');
+  });
+
+  it('marcas más bajas que la IA: las mismas notas, sin aprobar', async () => {
+    const marks = { '17': 'n n s n n', '18': 'n n s n n' };
+    const db = conListas([lista({ marks })]);
+    await handleExam({ op: 'estado' }, deps(db));
+    expect(db.appealApply).toHaveBeenCalledWith(
+      INTENTO,
+      { '17': { marks: 'n n s n n', score: 40 }, '18': { marks: 'n n s n n', score: 60 } },
+      { read: 100, write: 50, listen: null, speak: 70, total: 73 },
+      false,
+    );
+  });
+
+  it('enviar también aplica, después de calificar; empezar no', async () => {
+    const status = vi
+      .fn()
+      .mockResolvedValueOnce(estadoConSecretos({ pending: [OTRO], appeals_ready: [] }))
+      .mockResolvedValue(estadoConSecretos({ appeals_ready: [lista()] }));
+    const db = base({ status });
+    await handleExam({ op: 'enviar', attempt_id: OTRO }, deps(db));
+    expect(db.finalize).toHaveBeenCalledBefore(db.appealApply as ReturnType<typeof vi.fn>);
+    const empieza = conListas([lista()]);
+    expect((await handleExam({ op: 'empezar' }, deps(empieza))).status).toBe(200);
+    expect(empieza.appealApply).not.toHaveBeenCalled();
+  });
+
+  it('un fallo no impide responder ni aplicar las demás, y solo registra un código', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const appealApply = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('exam_appeal_apply secreto'))
+      .mockResolvedValue({ ok: true, applied: true });
+    const db = conListas(
+      [lista(), lista({ marks: { '17': 'x' } }), null, lista({ attempt_id: OTRO })],
+      { appealApply },
+    );
+    expect((await handleExam({ op: 'estado' }, deps(db))).status).toBe(200);
+    expect(appealApply).toHaveBeenCalledTimes(2);
+    expect(appealApply.mock.calls[1]![0]).toBe(OTRO);
+    expect(log.mock.calls).toEqual([
+      ['apelacion_no_aplicada: base'],
+      ['apelacion_no_aplicada: datos'],
+      ['apelacion_no_aplicada: datos'],
+    ]);
+  });
+
+  it('rechazada por la base (examen en curso, marcas cambiadas): el mismo estado, sin releer', async () => {
+    const db = conListas([lista()], { appealApply: vi.fn(async () => ({ error: 'busy' })) });
+    expect((await handleExam({ op: 'estado' }, deps(db))).body.level).toBe('A1');
+    expect(db.status).toHaveBeenCalledTimes(1);
+  });
+
+  it('aplicada, si no se puede releer responde el estado de antes', async () => {
+    const status = vi
+      .fn()
+      .mockResolvedValueOnce(estadoConSecretos({ appeals_ready: [lista()] }))
+      .mockRejectedValue(new Error('caída'));
+    const r = await handleExam({ op: 'estado' }, deps(base({ status })));
+    expect(r).toMatchObject({ status: 200, body: { level: 'A1' } });
+  });
+
+  it('el estado copia la apelación sin marcas, razón de la persona ni notas por tarea', () => {
+    const notas = { read: 100, write: 50, listen: null, speak: 25, total: 58, extra: 'secreto' };
+    const { appeals, ...resto } = publicStatus({
+      appeals_ready: [lista()],
+      appeals: [
+        {
+          attempt_id: INTENTO,
+          level: 'A1',
+          skills: ['write'],
+          status: 'aplicada',
+          revision: 2,
+          answer: 'Sí se entiende',
+          previous_scores: notas,
+          scores: { ...notas, write: 85 },
+          passed: false,
+          marks: { '17': 's t n s s' },
+          reason: 'texto de la persona',
+          final_slot_scores: { '17': 85 },
+        },
+        // Una sin aplicar no lleva nada de Jhon, aunque la base lo mandara.
+        { attempt_id: OTRO, level: 'A1', skills: ['speak'], status: 'resuelta', answer: 'x' },
+      ],
+    }) as { appeals: unknown };
+    const limpias = { read: 100, write: 50, listen: null, speak: 25, total: 58 };
+    expect(appeals).toEqual([
+      {
+        attempt_id: INTENTO,
+        level: 'A1',
+        skills: ['write'],
+        status: 'aplicada',
+        revision: 2,
+        answer: 'Sí se entiende',
+        previous_scores: limpias,
+        scores: { ...limpias, write: 85 },
+        passed: false,
+      },
+      { attempt_id: OTRO, level: 'A1', skills: ['speak'], status: 'en_revision', revision: null },
+    ]);
+    expect(JSON.stringify(resto)).not.toMatch(/marks|appeals_ready|17/);
   });
 });

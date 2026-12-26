@@ -136,6 +136,7 @@ describe('adaptador del examen', () => {
       },
       result: null,
       annulled: null,
+      appeals: null,
       mocks: null,
       sections: [{ skill: 'read', count: 8, minutes: 20 }],
     });
@@ -467,5 +468,68 @@ describe('uploadVoice: subir la voz de una tarea de habla', () => {
     expect(s.attempt!.questions[0]!.takes).toBe(1);
     expect(s.annulled).toEqual({ attemptId: INTENTO, level: 'A1' });
     expect(parseStatus(estado).annulled).toBeNull();
+  });
+});
+
+describe('apelación (historia 10)', () => {
+  const notas = { read: 100, write: 50, listen: null, speak: 25, total: 58 };
+  const enRevision = {
+    attempt_id: INTENTO,
+    level: 'A1',
+    skills: ['write'],
+    status: 'en_revision',
+    revision: 1,
+  };
+
+  it('manda el intento, las habilidades y la razón, y devuelve el estado', async () => {
+    const { cliente, invoke } = clienteFalso({
+      data: { ...estado, appeals: [enRevision] },
+      error: null,
+    });
+    const s = await createSupabaseExam(cliente, SUPABASE).appeal(INTENTO, ['write'], 'Está bien');
+    expect(invoke).toHaveBeenCalledWith('examen', {
+      body: { op: 'apelar', attempt_id: INTENTO, habilidades: ['write'], razon: 'Está bien' },
+    });
+    expect(s.appeals).toEqual([
+      { attemptId: INTENTO, level: 'A1', skills: ['write'], revision: 1, outcome: null },
+    ]);
+  });
+
+  it('no apelable: invalid con su detalle; sin servidor, unavailable', async () => {
+    const { cliente } = clienteFalso({
+      data: null,
+      error: http(400, { error: 'invalid', detalle: 'no_apelable' }),
+    });
+    const e = await fallo(createSupabaseExam(cliente, SUPABASE).appeal(INTENTO, ['write'], 'x'));
+    expect([e.reason, e.detail]).toEqual(['invalid', 'no_apelable']);
+    expect((await fallo(unavailableExam.appeal(INTENTO, ['write'], 'x'))).reason).toBe(
+      'unavailable',
+    );
+  });
+
+  it('una aplicada trae las dos notas; `null` con la función vieja y se salta lo que no vale', () => {
+    const scores = { ...notas, write: 85, total: 70 };
+    const aplicada = {
+      ...enRevision,
+      status: 'aplicada',
+      revision: 2,
+      answer: 'Sí se entiende',
+      previous_scores: notas,
+      scores,
+      passed: false,
+    };
+    expect(parseStatus({ ...estado, appeals: [aplicada] }).appeals).toEqual([
+      {
+        attemptId: INTENTO,
+        level: 'A1',
+        skills: ['write'],
+        revision: 2,
+        outcome: { reason: 'Sí se entiende', previous: notas, scores, passed: false },
+      },
+    ]);
+    expect(parseStatus(estado).appeals).toBeNull();
+    expect(
+      parseStatus({ ...estado, appeals: [null, { ...aplicada, scores: null }] }).appeals,
+    ).toEqual([]);
   });
 });

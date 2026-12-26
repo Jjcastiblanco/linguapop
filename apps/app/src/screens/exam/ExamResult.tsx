@@ -17,9 +17,10 @@ import { Fox } from '../../mascots';
 import { Confetti } from '../../ui/Confetti';
 import { useSkillPractice } from '../learn/practica-de-habilidad';
 import bars from '../learn/SkillBars.module.css';
+import { AppealSheet } from './AppealSheet';
 import styles from './ExamResult.module.css';
 import { formatTime } from './formato';
-import { mockVoided, mocksLeft, skillName, tm } from './modo';
+import { appealTitle, mockVoided, mocksLeft, skillName, tm } from './modo';
 
 /** Cuánto se espera la sincronización que abre el siguiente mundo antes de ir al mapa (milisegundos). */
 export const OPEN_NEXT_TIMEOUT_MS = 10_000;
@@ -31,11 +32,11 @@ type ExamResultData = NonNullable<ExamStatus['result']>;
  * (AD-51): la pantalla se elige con `result.passed` del servidor y la copia de la regla 75/60 solo explica. Sin
  * emojis. Al aprobar: confeti y `win` (una sola vez, solo al llegar de enviar), insignia dorada, «Ya eres …», la
  * línea «Puedes…», nota y barras, y el botón al siguiente mundo, que espera la sincronización. Al no aprobar: qué
- * faltó, la regla, barras con la marca de 60, hasta 3 refuerzos de las habilidades que faltaron y la hora de reapertura.
+ * faltó, la regla, barras con la marca de 60, «No estoy de acuerdo con mi nota» (`AppealNote`), hasta 3 refuerzos de las habilidades que faltaron y la hora de reapertura.
  *
  * El simulacro es sobrio: sin fiesta, insignia ni nivel. Aprobado, las notas y «Presentar el examen», que lleva a la
  * preparación (allí están las reglas) y solo sale si el servidor cuenta uno aprobado (`mocks.passed`). Reprobado, lo mismo
- * que el examen con los simulacros que quedan hoy; la hora de reapertura, solo cuando no queda ninguno.
+ * que el examen (sin apelación) con los simulacros que quedan hoy; la hora de reapertura, solo cuando no queda ninguno.
  */
 export function ExamResult({
   mode,
@@ -335,6 +336,7 @@ function Failed({
           </p>
         )}
         {scores && <ScoreBars scores={scores} title={t('exam.bySkill')} />}
+        {scores && !isMock && <AppealNote status={status} scores={scores} />}
         {items.length > 0 && (
           <section className={`${bars.box} ${styles.card}`} data-testid="exam-reinforce">
             <p className={styles.reinforceTitle}>
@@ -391,5 +393,55 @@ function Failed({
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * La apelación de este intento: el botón para pedirla (una vez, y solo si la IA calificó algo), «En revisión», o en qué
+ * quedó si ya se revisó y no alcanzó para aprobar. Con una función anterior a las apelaciones no hay nada.
+ */
+function AppealNote({
+  status,
+  scores,
+}: {
+  status: ExamStatus & { result: ExamResultData };
+  scores: ExamScores;
+}) {
+  const { attemptId } = status.result;
+  const [open, setOpen] = useState(false);
+  // Lo que devolvió `apelar`: la pantalla sigue con el resultado que ya mostraba.
+  const [sent, setSent] = useState<ExamStatus['appeals']>(null);
+  const appeals = sent ?? status.appeals;
+  if (!appeals) return null;
+  const mine = appeals.find((a) => a.attemptId === attemptId);
+  if (mine) {
+    return (
+      <div className={styles.appeal} role="status" data-testid="exam-appeal">
+        <b>{t(mine.outcome ? appealTitle(mine.outcome) : 'appeal.waiting')}</b>
+        <p className={styles.line}>
+          {mine.outcome ? t('appeal.reason', { reason: mine.outcome.reason }) : t('appeal.hint')}
+        </p>
+      </div>
+    );
+  }
+  const skills = (['write', 'speak'] as const).filter((k) => scores[k] !== null);
+  if (skills.length === 0) return null;
+  return (
+    <>
+      <button type="button" className={styles.appealLink} onClick={() => setOpen(true)}>
+        {t('appeal.open')}
+      </button>
+      {open && (
+        <AppealSheet
+          attemptId={attemptId}
+          skills={skills}
+          onClose={() => setOpen(false)}
+          onSent={(next) => {
+            setSent(next.appeals);
+            setOpen(false);
+          }}
+        />
+      )}
+    </>
   );
 }
