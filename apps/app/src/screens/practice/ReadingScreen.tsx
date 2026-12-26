@@ -1,9 +1,10 @@
 import { readingExercises, type ReadingText } from '@linguapop/content';
 import { unlockedReadings } from '@linguapop/domain';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useNavigate } from 'react-router';
-import { useProgress, useServices } from '../../composition/context';
-import { localized, t } from '../../i18n';
+import { useCurriculumFlag, useProgress, useServices } from '../../composition/context';
+import { interfaceLanguage, localized, t } from '../../i18n';
+import { Meaning, MeaningChip } from '../../ui/Meaning';
 import styles from './ReadingScreen.module.css';
 
 const KIND_EMOJI = { message: '💬', sign: '🪧', dialogue: '🗣️' } as const;
@@ -100,6 +101,9 @@ function ReadingSession({
   const [index, setIndex] = useState(0);
   const [picked, setPicked] = useState<number | null>(null);
   const [hits, setHits] = useState(0);
+  const curriculum = useCurriculumFlag();
+  const [spanish, setSpanish] = useState(false);
+  const linesId = useId();
 
   const question = text.questions[index];
   const finished = index >= text.questions.length;
@@ -140,7 +144,12 @@ function ReadingSession({
 
       <div className={styles.body}>
         <h1>{localized(text.title, text.en?.title)}</h1>
-        <div className={styles.text} data-testid="read-text">
+        {curriculum && spanish && interfaceLanguage() === 'en' && text.en && (
+          <p className={styles.lineEs} lang="es" data-testid="read-title-es">
+            {text.title}
+          </p>
+        )}
+        <div className={styles.text} id={linesId} data-testid="read-text">
           {text.lines.map((line, i) => (
             <p
               key={i}
@@ -149,8 +158,16 @@ function ReadingSession({
               data-testid={`read-line-${i}`}
             >
               {line}
+              {curriculum && spanish && text.linesEs && (
+                <span className={styles.lineEs} lang="es" data-testid={`read-line-es-${i}`}>
+                  {text.linesEs[i]}
+                </span>
+              )}
             </p>
           ))}
+          {curriculum && text.linesEs && (
+            <MeaningChip open={spanish} onToggle={() => setSpanish((v) => !v)} controls={linesId} />
+          )}
         </div>
 
         {finished ? (
@@ -166,6 +183,12 @@ function ReadingSession({
           question && (
             <>
               <p className={styles.prompt}>{localized(question.prompt, question.en?.prompt)}</p>
+              {curriculum && interfaceLanguage() === 'en' && question.en && (
+                <Meaning key={index}>
+                  {question.prompt}
+                  {question.en.options && ` ${question.options.join(' · ')}`}
+                </Meaning>
+              )}
               <div className={styles.options}>
                 {question.options.map((option, i) => (
                   <button

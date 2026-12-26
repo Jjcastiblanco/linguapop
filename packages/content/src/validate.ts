@@ -20,6 +20,7 @@ import {
   type Course,
   type MinimalPair,
 } from './schema';
+import { missingReadingTranslations, missingUnitTranslations } from './translations';
 
 /**
  * Prefijos de id que el progreso trata aparte (palabras sueltas, pares y lecturas): ningún ejercicio
@@ -35,7 +36,8 @@ export type ContentProblemCode =
   | 'reserved-prefix'
   | 'reading-unit'
   | 'reading-coverage'
-  | 'audio-missing';
+  | 'audio-missing'
+  | 'missing-translation';
 
 /** Un defecto del contenido y dónde está, para decírselo a quien lo escribió. */
 export type ContentProblem = { code: ContentProblemCode; where: string; message: string };
@@ -77,8 +79,9 @@ function schemaProblems(
 /**
  * Valida un contenido completo antes de publicarlo o de usarlo: el esquema de cada pieza, que ningún
  * ejercicio use un prefijo reservado, que cada lectura apunte a una unidad del propio curso y tenga
- * al menos `READING_MIN_COVERAGE` de palabras ya enseñadas, y, si se pasan las claves de audio
- * disponibles, que todo lo que se dice tenga su grabación. Es pura y devuelve todos los problemas.
+ * al menos `READING_MIN_COVERAGE` de palabras ya enseñadas, que nada quede sin traducir y, si se
+ * pasan las claves de audio disponibles, que todo lo que se dice tenga su grabación. Es pura y
+ * devuelve todos los problemas.
  */
 export function validateContent(
   input: { course: unknown; readings?: unknown; pairs?: unknown; audio?: unknown },
@@ -122,6 +125,8 @@ export function validateContent(
       }
     }
   }
+  if (course.success) problems.push(...missingUnitTranslations(course.data.units));
+  if (readings.success) problems.push(...missingReadingTranslations(readings.data));
   if (course.success && readings.success) {
     const units = course.data.units;
     for (const text of readings.data) {

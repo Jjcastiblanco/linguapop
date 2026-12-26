@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { audioKey, collectPairTexts, collectSpokenTexts } from './audio';
 import { READING_MIN_COVERAGE } from './reading';
 import { seedCourse, seedPairs, seedReadings } from './seed';
+import { withSpanishLines } from './translations';
 import { RESERVED_EXERCISE_PREFIXES, validateContent } from './validate';
 
 const copia = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
@@ -157,6 +158,7 @@ describe('validateContent', () => {
           'Hello hello hello hello hello',
           'Hello hello hello hello zebra',
         ],
+        linesEs: ['Hola', 'Hola', 'Hola', 'Hola'],
         questions: exacto.readings[0]!.questions.map((q) => ({ ...q, line: 0 })),
       },
     ];
@@ -165,6 +167,61 @@ describe('validateContent', () => {
     menos.readings[0]!.lines[2] = 'Hello hello hello hello giraffe';
     expect(problemas(menos).map((p) => p.code)).toEqual(['reading-coverage']);
     expect(problemas(menos)[0]!.message).toContain('90.0 %');
+  });
+});
+
+describe('traducciones que faltan', () => {
+  it('un consejo o un enunciado sin inglés dice qué ejercicio es; lo retirado no cuenta', () => {
+    const input = semilla();
+    const unidad = input.course.units[0]!;
+    const mc = unidad.exercises.find((e) => e.type === 'mc' && e.tip)!;
+    delete (mc as { promptEn?: string }).promptEn;
+    delete mc.tipEn;
+    const p = problemas(input);
+    expect(p.map((x) => [x.code, x.where])).toEqual([
+      ['missing-translation', `${unidad.id}.${mc.id}`],
+      ['missing-translation', `${unidad.id}.${mc.id}`],
+    ]);
+    expect(p.map((x) => x.message).join()).toMatch(/tipEn.*promptEn/);
+    mc.retired = true;
+    expect(problemas(input)).toEqual([]);
+  });
+
+  it('una lectura sin español, sin título o sin una pregunta en inglés dice cuál', () => {
+    const input = semilla();
+    const texto = input.readings[1]!;
+    delete texto.linesEs;
+    delete texto.en;
+    delete texto.questions[0]!.en!.options;
+    delete texto.questions[1]!.en;
+    const p = problemas(input);
+    expect(p.every((x) => x.code === 'missing-translation' && x.where === texto.id)).toBe(true);
+    expect(p.map((x) => x.message)).toEqual([
+      expect.stringContaining('linesEs'),
+      expect.stringContaining('en.title'),
+      expect.stringContaining('la pregunta 1'),
+      expect.stringContaining('la pregunta 2'),
+    ]);
+  });
+
+  it('el español de una lectura debe tener tantas líneas como el inglés', () => {
+    const input = semilla();
+    input.readings[0]!.linesEs!.pop();
+    expect(problemas(input).map((p) => p.code)).toEqual(['readings-schema']);
+  });
+});
+
+describe('withSpanishLines', () => {
+  it('completa la misma lectura, y no toca una con otras líneas ni la que ya trae español', () => {
+    const [a, b, c] = copia(seedReadings);
+    delete a!.linesEs;
+    delete b!.linesEs;
+    b!.lines[0] = 'Hello, my dear friend!';
+    c!.linesEs![0] = 'Otra traducción';
+    const r = withSpanishLines([a!, b!, c!], seedReadings);
+    expect(r[0]!.linesEs).toEqual(seedReadings[0]!.linesEs);
+    expect(r[1]!.linesEs).toBeUndefined();
+    expect(r[2]!.linesEs![0]).toBe('Otra traducción');
   });
 });
 

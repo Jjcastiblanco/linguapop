@@ -135,6 +135,20 @@ describe('lecturas dentro del snapshot', () => {
     expect(local.readings![0]!.title).toBe('Un título cambiado desde la base de datos');
   });
 
+  it('una lectura publicada sin traducción se conserva y toma el español de la app', async () => {
+    const { content } = montar(() =>
+      conLecturas(2, (l) => {
+        l.forEach((x) => delete x.linesEs);
+        l[1]!.lines[0] = 'Hello, Ana!';
+      }),
+    );
+    await content.refresh();
+    const { readings } = await content.loadLocal();
+    expect(readings).toHaveLength(seedReadings.length);
+    expect(readings![0]!.linesEs).toEqual(seedReadings[0]!.linesEs);
+    expect(readings![1]!.linesEs).toBeUndefined();
+  });
+
   it('sin el campo `readings`, con `null` o sin lecturas válidas, no hay lecturas y el curso sí cambia', async () => {
     for (const cambio of [
       (c: Record<string, any>) => void c,

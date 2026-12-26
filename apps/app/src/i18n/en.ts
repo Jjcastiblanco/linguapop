@@ -60,6 +60,8 @@ export const en: Record<TextKey, string> = {
   'match.title': 'Match the pairs',
   'match.spanish': 'Spanish',
   'match.english': 'English',
+  // En español también con inmersión: lo busca quien no entiende el inglés.
+  'meaning.open': '¿Qué quiere decir?',
   'instruction.translate': 'Show the Spanish translation',
   'listen.title': 'What do you hear?',
   'listen.play': 'Listen',

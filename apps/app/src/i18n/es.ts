@@ -54,6 +54,7 @@ export const es = {
   'match.title': 'Empareja los pares',
   'match.spanish': 'Español',
   'match.english': 'Inglés',
+  'meaning.open': '¿Qué quiere decir?',
   'instruction.translate': 'Ver la traducción en español',
   'listen.title': '¿Qué dice?',
   'listen.play': 'Escuchar',

@@ -1,8 +1,9 @@
 import type { ExerciseOf, ListenResult } from '@linguapop/domain';
 import { useEffect, useRef, useState } from 'react';
 import { useServices } from '../../../composition/context';
-import { t, type TextKey } from '../../../i18n';
+import { interfaceLanguage, t, type TextKey } from '../../../i18n';
 import { Instruction } from '../../../ui/Instruction';
+import { Meaning, useMeaningInLesson } from '../../../ui/Meaning';
 import { retryText } from '../sound-hint';
 import styles from './Exercise.module.css';
 import { RecognitionPackPrompt, usePackUpdates } from './RecognitionPackPrompt';
@@ -40,6 +41,7 @@ export function SpeakExercise({
   const mic = useRef<HTMLButtonElement>(null);
   /** Lo que se estaba escuchando al pedir el segundo intento es del primero: se descarta. */
   const attempt = useRef(retry);
+  const withChip = useMeaningInLesson() && interfaceLanguage() === 'en';
   const pack = speech.recognitionPack;
   usePackUpdates(pack);
 
@@ -119,6 +121,11 @@ export function SpeakExercise({
       {retry && (
         <div className={styles.retry} role="status" data-testid="speak-retry">
           <b>{t('speak.retry.title')}</b> {retryText(retry)}
+          {withChip && (
+            <Meaning>
+              {t('speak.retry.title', {}, 'es')} {retryText(retry, 'es')}
+            </Meaning>
+          )}
         </div>
       )}
 

@@ -2,7 +2,8 @@ import type { AnswerResult } from '@linguapop/domain';
 import type { Exercise } from '@linguapop/content';
 import { useMemo } from 'react';
 import { useServices } from '../../composition/context';
-import { localized, t, type TextKey } from '../../i18n';
+import { interfaceLanguage, localized, t, type TextKey } from '../../i18n';
+import { Meaning, useMeaningInLesson } from '../../ui/Meaning';
 import { soundHintText } from './sound-hint';
 import styles from './LessonScreen.module.css';
 
@@ -36,6 +37,13 @@ export function FeedbackPanel({ exercise, result }: { exercise: Exercise; result
     result.heard ? t('feedback.heard', { text: result.heard }) : null,
   ].filter((n): n is string => n !== null);
 
+  // Lo que explica el error y salió en inglés por el modo inmersión, en español.
+  const withChip = useMeaningInLesson() && interfaceLanguage() === 'en';
+  const spanish = [
+    result.soundHint ? soundHintText(result.soundHint, 'es') : null,
+    exercise.tip && exercise.tipEn ? exercise.tip : null,
+  ].filter((n): n is string => n !== null);
+
   return (
     <div className={styles.feedback} role="status">
       {result.ok ? (
@@ -56,6 +64,7 @@ export function FeedbackPanel({ exercise, result }: { exercise: Exercise; result
       {exercise.tip && (
         <div className={styles.tip}>💡 {localized(exercise.tip, exercise.tipEn)}</div>
       )}
+      {withChip && spanish.length > 0 && <Meaning>{spanish.join(' ')}</Meaning>}
     </div>
   );
 }
