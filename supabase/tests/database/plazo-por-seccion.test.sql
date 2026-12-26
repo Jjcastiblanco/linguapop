@@ -103,6 +103,13 @@ select ok(pg_get_functiondef('public.exam_section(uuid, uuid, text, text)'::regp
 
 -- Empezar: la primera sección ----------------------------------------------------------------------------------
 
+-- Simulacro aprobado (historia 8): sin él, el examen no se empieza. `p_cuando` para que quede después de un reinicio.
+create function pg_temp.simulacro(p_user uuid, p_cuando timestamptz default now()) returns uuid language sql as $$
+  select public.insert_server_event(p_user, 'server.mock_passed@1',
+    jsonb_build_object('attempt_id', gen_random_uuid(), 'level', 'A1'), p_cuando)
+$$;
+select pg_temp.simulacro(pg_temp.u(x)) from unnest(array['a', 'b', 'c', 'd', 'e', 'f']) x;
+
 select ok(pg_temp.empezar('a') ? 'attempt_id', 'A empieza');
 select is(pg_temp.seccion('a'), jsonb_build_object('skill', 'read', 'open', true, 'remaining_s', pg_temp.dura(20),
     'next', jsonb_build_object('skill', 'listen', 'seconds', pg_temp.dura(20))),

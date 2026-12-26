@@ -1,4 +1,4 @@
-// Lógica de la función `examen` (épica examen de nivel, historias 2, 3, 5, 6 y 7; AD-38, AD-39, AD-41..AD-45), sin
+// Lógica de la función `examen` (épica examen de nivel, historias 2, 3 y 5 a 8; AD-38, AD-39, AD-41..AD-45), sin
 // Deno ni Supabase: la base y la IA llegan inyectadas y las pruebas corren con Vitest. Las transiciones del
 // intento las hacen las funciones SQL `exam_*` bajo el candado de la persona; aquí se valida la entrada, se
 // comprueba el interruptor, se transcribe el habla, se califican la escritura y el habla con la IA y la nota con la
@@ -87,6 +87,10 @@ const AUDIO_PATH = /^[0-9a-f]{64}\.mp3$/;
 
 type Row = Record<string, unknown>;
 
+/** El examen de nivel o su simulacro: el mismo motor con otras preguntas (AD-38). */
+export const MODES = ['examen', 'simulacro'] as const;
+export type Mode = (typeof MODES)[number];
+
 /** Paso de sección: terminar la actual o empezar la siguiente. */
 export type SectionStep = 'cerrar' | 'empezar';
 
@@ -96,8 +100,8 @@ export type Grader = Record<AiSkill, { model: string; version: string }>;
 /** Las funciones SQL que usa la función, con `service_role`. Fallan (rechazan) si la base no responde. */
 export type ExamDb = {
   flagEnabled(userId: string): Promise<boolean>;
-  status(userId: string, grader: Grader | null): Promise<Row>;
-  start(userId: string, grader: Grader | null): Promise<Row>;
+  status(userId: string, mode: Mode, grader: Grader | null): Promise<Row>;
+  start(userId: string, mode: Mode, grader: Grader | null): Promise<Row>;
   answer(userId: string, attemptId: string, slot: number, choice: number): Promise<Row>;
   answerText(userId: string, attemptId: string, slot: number, text: string): Promise<Row>;
   submit(userId: string, attemptId: string): Promise<Row>;
@@ -217,13 +221,13 @@ type Calibrate =
   | { paso: 'cerrar'; run: string };
 
 type Input =
-  | { op: 'estado' | 'empezar' }
+  | { op: 'estado' | 'empezar'; mode: Mode }
   | { op: 'responder'; attemptId: string; slot: number; choice: number }
   | { op: 'responder'; attemptId: string; slot: number; text: string }
   | { op: 'escuchar'; attemptId: string; slot: number; retry: boolean }
   | { op: 'url_voz'; attemptId: string; slot: number; rerecord: boolean }
-  | { op: 'seccion'; attemptId: string; skill: Skill; step: SectionStep }
-  | { op: 'enviar'; attemptId: string }
+  | { op: 'seccion'; attemptId: string; skill: Skill; step: SectionStep; mode: Mode }
+  | { op: 'enviar'; attemptId: string; mode: Mode }
   | ({ op: 'calibrar' } & Calibrate);
 
 const chars = (s: string) => [...s].length;
@@ -264,17 +268,18 @@ function validateCalibrate(b: Record<string, unknown>): Input | null {
 function validate(body: unknown): Input | null {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
   const b = body as Record<string, unknown>;
-  if (b.modo !== undefined && b.modo !== 'examen') return null;
+  const mode = b.modo === undefined ? 'examen' : MODES.find((m) => m === b.modo);
+  if (!mode) return null;
   const op = b.op;
-  if (op === 'estado' || op === 'empezar') return { op };
+  if (op === 'estado' || op === 'empezar') return { op, mode };
   if (op === 'calibrar') return validateCalibrate(b);
   const attemptId = b.attempt_id;
   if (typeof attemptId !== 'string' || !UUID.test(attemptId)) return null;
-  if (op === 'enviar') return { op, attemptId };
+  if (op === 'enviar') return { op, attemptId, mode };
   if (op === 'seccion') {
     const { habilidad, paso } = b;
     if (!isSkill(habilidad) || (paso !== 'cerrar' && paso !== 'empezar')) return null;
-    return { op, attemptId, skill: habilidad, step: paso };
+    return { op, attemptId, skill: habilidad, step: paso, mode };
   }
   if (op !== 'responder' && op !== 'escuchar' && op !== 'url_voz') return null;
   const { slot, opcion, texto } = b;
@@ -385,6 +390,7 @@ export function publicStatus(row: Row): Record<string, unknown> {
   const attempt = obj(row.attempt);
   const result = obj(row.result);
   const annulled = obj(row.annulled);
+  const mocks = obj(row.mocks);
   const questions = Array.isArray(attempt?.questions) ? (attempt.questions as Row[]) : [];
   const sections = Array.isArray(row.sections) ? (row.sections as Row[]) : [];
   const scores = obj(result?.scores);
@@ -435,6 +441,14 @@ export function publicStatus(row: Row): Record<string, unknown> {
     // El último intento, si se anuló porque su audio venció sin calificarse.
     annulled: annulled
       ? { attempt_id: str(annulled.attempt_id), level: str(annulled.level) }
+      : null,
+    // Simulacros: usados hoy, los que caben por día y si ya aprobó uno de su nivel.
+    mocks: mocks
+      ? {
+          used: int(mocks.used) ?? 0,
+          limit: int(mocks.limit) ?? 0,
+          passed: mocks.passed === true,
+        }
       : null,
     sections: sections
       .filter((s) => isSkill(s.skill))
@@ -590,19 +604,19 @@ export async function grade(
   return result.ok === true ? 'graded' : 'skipped';
 }
 
-/** Califica lo pendiente de la persona (con un tope de tiempo) y devuelve el estado ya al día. */
-async function settledStatus(deps: ExamDeps, userId: string): Promise<Row> {
+/** Califica lo pendiente de la persona en los dos modos (con un tope de tiempo) y devuelve el estado de `mode` al día. */
+async function settledStatus(deps: ExamDeps, userId: string, mode: Mode): Promise<Row> {
   const { db, ai, voice } = deps;
   const grader = currentGrader(ai);
   const now = deps.now ?? Date.now;
-  let row = await db.status(userId, grader);
+  let row = await db.status(userId, mode, grader);
   const pending = Array.isArray(row.pending)
     ? row.pending.filter((x) => typeof x === 'string')
     : [];
   if (pending.length > 0) {
     const deadline = now() + GRADING_BUDGET_MS;
     for (const id of pending) await grade(db, id, { ai, voice, deadline, now });
-    row = await db.status(userId, grader);
+    row = await db.status(userId, mode, grader);
   }
   return row;
 }
@@ -773,6 +787,7 @@ async function clean(deps: ExamDeps): Promise<ExamResponse> {
  * toca, o `{ subida: true, takes }` si ya hay una y no se pidió regrabar; la tercera es `detalle: 'takes_used'`.
  * `seccion` termina la sección actual o empieza la siguiente y devuelve el estado nuevo. Guardar fuera de la sección
  * abierta es `detalle: 'seccion_cerrada'`; `enviar` con secciones por abrir, `faltan_secciones`.
+ * `modo` (`examen` si falta, o `simulacro`) dice de cuál se empieza o se devuelve el estado.
  */
 export async function handleExam(body: unknown, deps: ExamDeps): Promise<ExamResponse> {
   if (obj(body)?.op === 'limpiar') {
@@ -790,14 +805,14 @@ export async function handleExam(body: unknown, deps: ExamDeps): Promise<ExamRes
     if (!(await db.flagEnabled(user.id))) return { status: 403, body: { error: 'flag_off' } };
     switch (input.op) {
       case 'estado':
-        return { status: 200, body: publicStatus(await settledStatus(deps, user.id)) };
+        return { status: 200, body: publicStatus(await settledStatus(deps, user.id, input.mode)) };
       case 'empezar': {
         // Lo vencido de días anteriores se califica antes, así no bloquea el intento de hoy.
-        await settledStatus(deps, user.id);
+        await settledStatus(deps, user.id, input.mode);
         const grader = currentGrader(deps.ai);
-        const started = await db.start(user.id, grader);
+        const started = await db.start(user.id, input.mode, grader);
         if (typeof started.error === 'string') return failure(started);
-        return { status: 200, body: publicStatus(await db.status(user.id, grader)) };
+        return { status: 200, body: publicStatus(await db.status(user.id, input.mode, grader)) };
       }
       case 'responder': {
         const r =
@@ -840,13 +855,13 @@ export async function handleExam(body: unknown, deps: ExamDeps): Promise<ExamRes
         if (typeof r.error === 'string') return failure(r);
         return {
           status: 200,
-          body: publicStatus(await db.status(user.id, currentGrader(deps.ai))),
+          body: publicStatus(await db.status(user.id, input.mode, currentGrader(deps.ai))),
         };
       }
       case 'enviar': {
         const r = await db.submit(user.id, input.attemptId);
         if (typeof r.error === 'string') return failure(r);
-        return { status: 200, body: publicStatus(await settledStatus(deps, user.id)) };
+        return { status: 200, body: publicStatus(await settledStatus(deps, user.id, input.mode)) };
       }
     }
   } catch {

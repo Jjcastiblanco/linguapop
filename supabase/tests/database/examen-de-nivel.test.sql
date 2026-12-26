@@ -1,7 +1,7 @@
 -- Examen de nivel, tracer de lectura (épica examen de nivel, historia 2; AD-38..AD-42, AD-47). Se corre con
 -- `pnpm db:test`. Antes de cada cambio de rol se limpia la sesión. En la transacción `now()` no avanza.
 begin;
-select plan(73);
+select plan(74);
 
 -- Banco e intentos propios de la prueba: lo cargado a mano en la base local no cuenta (se revierte al final).
 delete from public.exam_attempts;
@@ -107,6 +107,13 @@ select is((select count(*)::integer from public.exam_attempts), 0, 'ni guarda na
 
 -- Empezar --------------------------------------------------------------------------------------------------
 
+-- Simulacro aprobado (historia 8): sin él, el examen no se empieza. `p_cuando` para que quede después de un reinicio.
+create function pg_temp.simulacro(p_user uuid, p_cuando timestamptz default now()) returns uuid language sql as $$
+  select public.insert_server_event(p_user, 'server.mock_passed@1',
+    jsonb_build_object('attempt_id', gen_random_uuid(), 'level', 'A1'), p_cuando)
+$$;
+select pg_temp.simulacro(u) from unnest(array['00000000-0000-4000-8000-00000000000a', '00000000-0000-4000-8000-00000000000c', '00000000-0000-4000-8000-00000000000d']::uuid[]) u;
+
 select is(public.exam_status('00000000-0000-4000-8000-00000000000a') -> 'can_start', 'true'::jsonb,
   'A puede empezar A1');
 select set_config('test.i1', public.exam_start('00000000-0000-4000-8000-00000000000a') ->> 'attempt_id', true);
@@ -179,8 +186,8 @@ select is(public.exam_finalize(current_setting('test.i1')::uuid, '{"read": 75, "
     true, current_setting('test.l2')::uuid), '{"ok": true, "events": true}'::jsonb, 'el vigente sí, con eventos');
 select is(public.exam_finalize(current_setting('test.i1')::uuid, '{"read": 75, "write": null, "listen": null, "speak": null, "total": 75}',
     true, current_setting('test.l2')::uuid), '{"error": "lease"}'::jsonb, 'finalizar dos veces no hace nada');
-select is((select count(*)::integer from public.progress_events where user_id = '00000000-0000-4000-8000-00000000000a'),
-  2, 'un exam_attempt y un level_passed, una sola vez');
+select is((select count(*)::integer from public.progress_events where user_id = '00000000-0000-4000-8000-00000000000a'
+    and type <> 'server.mock_passed@1'), 2, 'un exam_attempt y un level_passed, una sola vez');
 select is((select id from public.progress_events where type = 'server.level_passed@1'
     and user_id = '00000000-0000-4000-8000-00000000000a'),
   'e36c1c73-9f3d-500f-820f-d5149e7d3a23'::uuid, 'level_passed con id v5 fijo de cuenta y nivel');
@@ -251,15 +258,20 @@ update public.profiles set progress_reset_at = now() where id = '00000000-0000-4
 select is(public.exam_finalize(current_setting('test.d1')::uuid, '{"read": 100, "write": null, "listen": null, "speak": null, "total": 100}',
     true, (public.exam_claim(current_setting('test.d1')::uuid) ->> 'lease')::uuid),
   '{"ok": true, "events": false}'::jsonb, 'empezado antes del reinicio: calificado sin eventos');
-select is((select count(*)::integer from public.progress_events where user_id = '00000000-0000-4000-8000-00000000000d'), 0,
+select is((select count(*)::integer from public.progress_events where user_id = '00000000-0000-4000-8000-00000000000d'
+    and type <> 'server.mock_passed@1'), 0,
   'ningún evento');
 -- Empezado después del reinicio, pero el reinicio quedó en el futuro: el evento da PT409.
 update public.exam_attempts set day = day - 1 where id = current_setting('test.d1')::uuid;
+select is(public.exam_status('00000000-0000-4000-8000-00000000000d') -> 'detalle', '"sin_simulacro"'::jsonb,
+  'el simulacro de antes del reinicio ya no vale');
+select pg_temp.simulacro('00000000-0000-4000-8000-00000000000d', now() + interval '1 second');
 select is(public.exam_status('00000000-0000-4000-8000-00000000000d') -> 'result' ->> 'attempt_id', current_setting('test.d1'),
   'empezado ayer y calificado hoy: estado trae su resultado');
 select is(public.exam_status('00000000-0000-4000-8000-00000000000d') -> 'can_start', 'true'::jsonb,
   'pero no gasta el día de hoy');
 update public.profiles set progress_reset_at = now() + interval '1 hour' where id = '00000000-0000-4000-8000-00000000000d';
+select pg_temp.simulacro('00000000-0000-4000-8000-00000000000d', now() + interval '2 hours');
 select set_config('test.d2', public.exam_start('00000000-0000-4000-8000-00000000000d') ->> 'attempt_id', true);
 update public.exam_attempts set started_at = now() + interval '2 hours' where id = current_setting('test.d2')::uuid;
 select public.exam_submit('00000000-0000-4000-8000-00000000000d', current_setting('test.d2')::uuid);

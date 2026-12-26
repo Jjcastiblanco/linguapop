@@ -5,6 +5,7 @@ import {
   examMissing,
   examReinforce,
   gradedSkills,
+  type ExamMode,
   type ExamScores,
   type ExamStatus,
 } from '@linguapop/domain';
@@ -17,8 +18,8 @@ import { Confetti } from '../../ui/Confetti';
 import { useSkillPractice } from '../learn/practica-de-habilidad';
 import bars from '../learn/SkillBars.module.css';
 import styles from './ExamResult.module.css';
-import { skillName } from './ExamGate';
 import { formatTime } from './formato';
+import { mockVoided, mocksLeft, skillName, tm } from './modo';
 
 /** Cuánto se espera la sincronización que abre el siguiente mundo antes de ir al mapa (milisegundos). */
 export const OPEN_NEXT_TIMEOUT_MS = 10_000;
@@ -31,20 +32,30 @@ type ExamResultData = NonNullable<ExamStatus['result']>;
  * emojis. Al aprobar: confeti y `win` (una sola vez, solo al llegar de enviar), insignia dorada, «Ya eres …», la
  * línea «Puedes…», nota y barras, y el botón al siguiente mundo, que espera la sincronización. Al no aprobar: qué
  * faltó, la regla, barras con la marca de 60, hasta 3 refuerzos de las habilidades que faltaron y la hora de reapertura.
+ *
+ * El simulacro es sobrio: sin fiesta, insignia ni nivel. Aprobado, las notas y «Presentar el examen», que lleva a la
+ * preparación (allí están las reglas) y solo sale si el servidor cuenta uno aprobado (`mocks.passed`). Reprobado, lo mismo
+ * que el examen con los simulacros que quedan hoy; la hora de reapertura, solo cuando no queda ninguno.
  */
 export function ExamResult({
+  mode,
+  exitTo,
   status,
   celebrate,
 }: {
+  mode: ExamMode;
+  /** A dónde se sale del simulacro: la preparación. */
+  exitTo: string;
   status: ExamStatus & { result: ExamResultData };
   /** Se llega recién enviado: hay fiesta. Al volver a abrir la pantalla, no. */
   celebrate: boolean;
 }) {
   const { result } = status;
-  return result.passed ? (
-    <Passed result={result} celebrate={celebrate} />
+  if (!result.passed) return <Failed mode={mode} exitTo={exitTo} status={status} />;
+  return mode === 'simulacro' ? (
+    <MockPassed exitTo={exitTo} status={status} />
   ) : (
-    <Failed result={result} reopensAt={status.reopensAt} />
+    <Passed result={result} celebrate={celebrate} />
   );
 }
 
@@ -205,13 +216,68 @@ function Passed({ result, celebrate }: { result: ExamResultData; celebrate: bool
   );
 }
 
-function Failed({ result, reopensAt }: { result: ExamResultData; reopensAt: string | null }) {
+/** ¿Se puede ir a presentar el examen? Solo con un simulacro de TU NIVEL que el servidor cuente como aprobado. */
+const canPresent = (status: ExamStatus & { result: ExamResultData }) =>
+  status.result.level === status.level && status.mocks?.passed === true;
+
+function MockPassed({
+  exitTo,
+  status,
+}: {
+  exitTo: string;
+  status: ExamStatus & { result: ExamResultData };
+}) {
+  const { requestSync } = useServices();
+  const navigate = useNavigate();
+  const { scores } = status.result;
+  return (
+    <div className={styles.screen} data-testid="exam-result" data-result="passed">
+      <div className={styles.body}>
+        <Fox mood="idle" width={130} className={styles.fox} />
+        <h1 className={styles.title} role="status">
+          {t('mock.passed')}
+        </h1>
+        {mockVoided(status) && <p className={styles.line}>{t('mock.voided')}</p>}
+        {scores && (
+          <ScoreBars
+            scores={scores}
+            title={tm('simulacro', 'exam.passed.score', { n: scores.total })}
+          />
+        )}
+        <div className={styles.actions}>
+          <button
+            type="button"
+            className={styles.primary}
+            onClick={() => {
+              requestSync();
+              navigate(exitTo, { replace: true });
+            }}
+          >
+            {t(canPresent(status) ? 'mock.present' : 'mock.toPrep')}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Failed({
+  mode,
+  exitTo,
+  status,
+}: {
+  mode: ExamMode;
+  exitTo: string;
+  status: ExamStatus & { result: ExamResultData };
+}) {
+  const { result, reopensAt } = status;
+  const isMock = mode === 'simulacro';
   const { requestSync } = useServices();
   const navigate = useNavigate();
   const progress = useProgress((s) => s.progress);
   const level = result.level;
   const units = useLevelPacks((s) => s.packs[level]?.units);
-  const skillPractice = useSkillPractice(units ?? []);
+  const skillPractice = useSkillPractice(units ?? [], isMock ? exitTo : undefined);
   const { scores } = result;
 
   const missing = scores ? examMissing(scores) : null;
@@ -221,6 +287,7 @@ function Failed({ result, reopensAt }: { result: ExamResultData; reopensAt: stri
       ? examReinforce(units, progress, scores, { speak: skillPractice.canPractice('speak') })
       : [];
   const time = reopensAt ? formatTime(reopensAt, progress.settings.timeZone) : null;
+  const left = isMock ? mocksLeft(status) : null;
 
   const leave = (to: string) => {
     requestSync();
@@ -238,8 +305,8 @@ function Failed({ result, reopensAt }: { result: ExamResultData; reopensAt: stri
         <button
           type="button"
           className={styles.close}
-          aria-label={t('exam.goMap')}
-          onClick={() => leave('/aprender')}
+          aria-label={t(isMock ? 'mock.toPrep' : 'exam.goMap')}
+          onClick={() => leave(isMock ? exitTo : '/aprender')}
         >
           ✕
         </button>
@@ -247,7 +314,7 @@ function Failed({ result, reopensAt }: { result: ExamResultData; reopensAt: stri
       <div className={styles.body}>
         <Fox mood="idle" width={130} className={styles.fox} />
         <h1 className={styles.title} role="status">
-          {t('exam.failed')}
+          {t(isMock ? 'mock.failed' : 'exam.failed')}
         </h1>
         {scores && missing && (
           <p className={styles.line} data-testid="exam-missing">
@@ -289,7 +356,7 @@ function Failed({ result, reopensAt }: { result: ExamResultData; reopensAt: stri
             <button type="button" className={styles.primary} onClick={startPractice}>
               {t('exam.reinforce.start')}
             </button>
-          ) : units ? (
+          ) : isMock ? null : units ? (
             <button
               type="button"
               className={styles.primary}
@@ -301,6 +368,20 @@ function Failed({ result, reopensAt }: { result: ExamResultData; reopensAt: stri
             <button type="button" className={styles.primary} onClick={() => leave('/aprender')}>
               {t('exam.toMap')}
             </button>
+          )}
+          {isMock && (
+            <button
+              type="button"
+              className={items.length > 0 ? styles.ghost : styles.primary}
+              onClick={() => leave(exitTo)}
+            >
+              {t(canPresent(status) ? 'mock.present' : 'mock.toPrep')}
+            </button>
+          )}
+          {left !== null && left > 0 && (
+            <p className={styles.tomorrow} role="status" data-testid="mock-left">
+              {left === 1 ? t('mock.left.one') : t('mock.left', { n: left })}
+            </p>
           )}
           {time && (
             <p className={styles.tomorrow} role="status" data-testid="exam-reopens">

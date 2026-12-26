@@ -78,6 +78,8 @@ describe('failureFrom: errores de la función examen', () => {
     [409, { error: 'attempt_used', reopens_at: '2026-12-14T05:00:00+00:00' }, 'attempt-used'],
     [422, { error: 'not_eligible', detalle: 'sin_banco' }, 'not-eligible'],
     [400, { error: 'invalid' }, 'invalid'],
+    [429, { error: 'quota' }, 'quota'],
+    [429, {}, 'unavailable'],
     [503, { error: 'unavailable' }, 'unavailable'],
   ])('%i %j → %s', async (status, body, reason) => {
     const e = await failureFrom(http(status, body));
@@ -134,8 +136,42 @@ describe('adaptador del examen', () => {
       },
       result: null,
       annulled: null,
+      mocks: null,
       sections: [{ skill: 'read', count: 8, minutes: 20 }],
     });
+  });
+
+  it('el modo solo se manda en el simulacro; `mocks` llega con sus tres datos', async () => {
+    const { cliente, invoke } = clienteFalso({
+      data: { ...estado, mocks: { used: 1, limit: 2, passed: true } },
+      error: null,
+    });
+    const exam = createSupabaseExam(cliente, SUPABASE);
+    expect((await exam.status('simulacro')).mocks).toEqual({ used: 1, limit: 2, passed: true });
+    await exam.start('simulacro');
+    await exam.closeSection(INTENTO, 'read', 'simulacro');
+    await exam.startSection(INTENTO, 'listen', 'simulacro');
+    await exam.submit(INTENTO, 'simulacro');
+    expect(invoke.mock.calls.map(([, o]) => [o.body.op, o.body.modo])).toEqual([
+      ['estado', 'simulacro'],
+      ['empezar', 'simulacro'],
+      ['seccion', 'simulacro'],
+      ['seccion', 'simulacro'],
+      ['enviar', 'simulacro'],
+    ]);
+    invoke.mockClear();
+    await exam.status('examen');
+    await exam.start('examen');
+    await exam.closeSection(INTENTO, 'read');
+    await exam.submit(INTENTO, 'examen');
+    for (const [, o] of invoke.mock.calls) expect(o.body).not.toHaveProperty('modo');
+    expect(parseStatus({ ...estado, mocks: { used: 'x' } }).mocks).toBeNull();
+  });
+
+  it('una función anterior a los simulacros rechaza el modo con `invalid`', async () => {
+    const { cliente } = clienteFalso({ data: null, error: http(400, { error: 'invalid' }) });
+    const e = await fallo(createSupabaseExam(cliente, SUPABASE).status('simulacro'));
+    expect(e.reason).toBe('invalid');
   });
 
   it('estado trae la tarea de escritura con su texto guardado y el intento pendiente', () => {

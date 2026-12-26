@@ -112,6 +112,13 @@ select set_config('request.jwt.claim.sub', '', true);
 
 -- Puerta: sin calibrar el habla no se empieza --------------------------------------------------------------------
 
+-- Simulacro aprobado (historia 8): sin él, el examen no se empieza. `p_cuando` para que quede después de un reinicio.
+create function pg_temp.simulacro(p_user uuid, p_cuando timestamptz default now()) returns uuid language sql as $$
+  select public.insert_server_event(p_user, 'server.mock_passed@1',
+    jsonb_build_object('attempt_id', gen_random_uuid(), 'level', 'A1'), p_cuando)
+$$;
+select pg_temp.simulacro(pg_temp.u(x)) from unnest(array['a', 'b', 'c', 'd', 'e']) x;
+
 select pg_temp.calibrar('write');
 select is(public.exam_start(pg_temp.u('a'), 'examen', pg_temp.g()),
   '{"error": "not_eligible", "detalle": "not_calibrated"}'::jsonb, 'con el habla sin calibrar la puerta está cerrada');
@@ -267,7 +274,8 @@ select is((select status || '/' || (scores is null) || '/' || (lease_token is nu
       || (select settled_at is not null from public.ai_usage u where u.id = a.ai_hold_id)
     from public.exam_attempts a where a.id = pg_temp.i('c')), 'anulado/true/true/true',
   'el intento queda anulado, sin nota, sin arriendo y con el aparte cerrado');
-select is((select count(*)::integer from public.progress_events where user_id = pg_temp.u('c')), 0, 'sin eventos');
+select is((select count(*)::integer from public.progress_events where user_id = pg_temp.u('c')
+    and type <> 'server.mock_passed@1'), 0, 'sin eventos');
 -- Quien calificaba tarde ya no puede escribir.
 select is(public.exam_save_transcript(pg_temp.i('c'), 3, 'x', null, current_setting('t.l')::uuid), '{"error": "lease"}'::jsonb,
   'una calificación tardía no guarda la transcripción');

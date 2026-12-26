@@ -144,6 +144,13 @@ select ok(public.exam_calibrated('A1', 'write', 'm', 'v1'), 'una corrida nueva d
 
 -- Empezar con escritura --------------------------------------------------------------------------------------
 
+-- Simulacro aprobado (historia 8): sin él, el examen no se empieza. `p_cuando` para que quede después de un reinicio.
+create function pg_temp.simulacro(p_user uuid, p_cuando timestamptz default now()) returns uuid language sql as $$
+  select public.insert_server_event(p_user, 'server.mock_passed@1',
+    jsonb_build_object('attempt_id', gen_random_uuid(), 'level', 'A1'), p_cuando)
+$$;
+select pg_temp.simulacro(u) from unnest(array['00000000-0000-4000-8000-00000000000a', '00000000-0000-4000-8000-00000000000b']::uuid[]) u;
+
 select is(public.exam_status('00000000-0000-4000-8000-00000000000a', 'examen', null) -> 'detalle', '"not_calibrated"'::jsonb,
   'sin combinación (sin proveedor) tampoco se puede empezar');
 select set_config('test.i1', public.exam_start('00000000-0000-4000-8000-00000000000a', 'examen', pg_temp.g()) ->> 'attempt_id', true);

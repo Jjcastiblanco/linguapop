@@ -82,6 +82,7 @@ const base: ExamStatus = {
   attempt: null,
   result: null,
   annulled: null,
+  mocks: { used: 0, limit: 2, passed: true },
   sections: [{ skill: 'read', count: 8, minutes: 20 }],
 };
 
@@ -377,7 +378,7 @@ describe('examen de lectura', () => {
     expect(pantalla.textContent).not.toMatch(/\p{Extended_Pictographic}/u);
     await responderTodas(8);
     expect(exam.answer).toHaveBeenCalledTimes(8);
-    expect(exam.submit).toHaveBeenCalledWith(INTENTO);
+    expect(exam.submit).toHaveBeenCalledWith(INTENTO, 'examen');
     const resultado = await screen.findByTestId('exam-result');
     expect(resultado).toHaveTextContent('¡APROBASTE!');
     expect(resultado).toHaveTextContent('Ya eres A1');
@@ -1155,7 +1156,7 @@ describe('secciones con plazo (historia 7)', () => {
     await userEvent.click(
       within(screen.getByRole('dialog')).getByRole('button', { name: 'Terminar sección' }),
     );
-    expect(exam.closeSection).toHaveBeenCalledWith(INTENTO, 'read');
+    expect(exam.closeSection).toHaveBeenCalledWith(INTENTO, 'read', 'examen');
     const texto = 'Sección 2 de 2: Escritura · 2 tareas · 25 min';
     expect(await screen.findByTestId('exam-break')).toHaveTextContent(texto);
     expect(exam.startSection).not.toHaveBeenCalled();
@@ -1164,7 +1165,7 @@ describe('secciones con plazo (historia 7)', () => {
     await abrir('/mundo/A1/examen', exam);
     expect(await screen.findByTestId('exam-break')).toHaveTextContent(texto);
     await tocar('Empezar sección');
-    expect(exam.startSection).toHaveBeenCalledWith(INTENTO, 'write');
+    expect(exam.startSection).toHaveBeenCalledWith(INTENTO, 'write', 'examen');
     expect(await screen.findByTestId('exam-clock')).toHaveTextContent('25:00');
     expect(screen.getByRole('textbox', { name: 'Tu respuesta' })).toHaveValue('');
     expect(exam.submit).not.toHaveBeenCalled();
@@ -1435,5 +1436,50 @@ describe('secciones con plazo (historia 7)', () => {
     await abrir('/mundo/A1/examen', exam);
     expect(await screen.findByTestId('exam-progress')).toBeInTheDocument();
     expect(screen.queryByTestId('exam-result')).toBeNull();
+  });
+});
+
+describe('simulacro (historia 8)', () => {
+  it('la misma pantalla en su modo, con sus textos; ✕ vuelve a la preparación', async () => {
+    const exam = examenFingido({}, { escritura: true });
+    await exam.start();
+    const { router } = await abrir('/mundo/A1/simulacro', exam);
+    expect(await screen.findByTestId('exam-progress')).toHaveTextContent('Pregunta 1 de 8');
+    for (let i = 0; i < 7; i++)
+      await userEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Terminar sección' }));
+    await userEvent.click(within(screen.getByRole('dialog')).getByText('Terminar sección'));
+    await userEvent.click(await screen.findByRole('button', { name: 'Empezar sección' }));
+    await screen.findByRole('textbox', { name: 'Tu respuesta' });
+    expect(exam.closeSection).toHaveBeenCalledWith(INTENTO, 'read', 'simulacro');
+    expect(exam.startSection).toHaveBeenCalledWith(INTENTO, 'write', 'simulacro');
+    exam.submit.mockRejectedValueOnce(new ExamError('unavailable'));
+    await userEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Enviar' }));
+    expect(exam.submit).toHaveBeenCalledWith(INTENTO, 'simulacro');
+    expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo enviar el simulacro');
+    expect(new Set(exam.status.mock.calls.map((c) => (c as unknown[])[0]))).toEqual(
+      new Set(['simulacro']),
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Salir del simulacro' }));
+    expect(router.state.location.pathname).toBe('/mundo/A1/preparacion');
+  });
+
+  it('calificándose: «Estamos calificando tu simulacro» y se sale a la preparación', async () => {
+    const attempt = { id: INTENTO, level: 'A1' as const, section: null, questions: [] };
+    const exam = examenFingido({ attempt: { ...attempt, status: 'pendiente_ia' } });
+    const { router } = await abrir('/mundo/A1/simulacro', exam);
+    expect(await screen.findByTestId('exam-pending')).toHaveTextContent('calificando tu simulacro');
+    await userEvent.click(screen.getByRole('button', { name: 'Volver a la preparación' }));
+    expect(router.state.location.pathname).toBe('/mundo/A1/preparacion');
+  });
+
+  it('sin intento ni resultado, o con una función anterior (`invalid`), va a la preparación', async () => {
+    for (const exam of [examenFingido(), examenFingido(new ExamError('invalid'))]) {
+      const { router, unmount } = await abrir('/mundo/A1/simulacro', exam);
+      await screen.findByTestId('exam-prep-A1');
+      expect(router.state.location.pathname).toBe('/mundo/A1/preparacion');
+      unmount();
+    }
   });
 });

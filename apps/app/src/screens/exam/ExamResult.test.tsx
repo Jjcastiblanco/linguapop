@@ -41,6 +41,7 @@ const base: ExamStatus = {
   attempt: null,
   result: null,
   annulled: null,
+  mocks: { used: 0, limit: 2, passed: true },
   sections: [{ skill: 'read', count: 8, minutes: 20 }],
 };
 
@@ -104,6 +105,7 @@ async function abrir(
     sinPaquete?: boolean;
     /** A2 en el servidor: publicado (por defecto), sin publicar o con la descarga colgada. */
     a2?: 'publicado' | 'sin-publicar' | 'colgado';
+    ruta?: string;
   } = {},
 ) {
   const packStore = createMemoryPackStore();
@@ -141,7 +143,7 @@ async function abrir(
   const requestSync = vi.fn();
   services.requestSync = requestSync;
   const play = vi.spyOn(services.composition.sound, 'play').mockImplementation(() => undefined);
-  return { services, requestSync, play, ...renderApp(services, '/mundo/A1/examen') };
+  return { services, requestSync, play, ...renderApp(services, opts.ruta ?? '/mundo/A1/examen') };
 }
 
 /** Ids de los ejercicios de una habilidad en las lecciones de A1, en orden. */
@@ -372,5 +374,84 @@ describe('«Esta vez no»', () => {
     expect(screen.getByTestId('exam-bars')).toBeInTheDocument();
     expect(screen.queryByTestId('exam-reinforce')).toBeNull();
     expect(screen.getByRole('button', { name: 'Volver al mapa' })).toBeInTheDocument();
+  });
+});
+
+describe('resultado del simulacro (historia 8)', () => {
+  const ruta = '/mundo/A1/simulacro';
+  const altas = notas({ read: 80, total: 80 });
+  const libre = { canStart: true, blocked: null } as const;
+
+  it('aprobado recién enviado: sobrio, con las notas y «Presentar el examen» hacia la preparación', async () => {
+    const aprobado = conResultado(true, altas, {
+      ...libre,
+      mocks: { used: 1, limit: 2, passed: true },
+    });
+    const { router, play } = await abrir(examenDeUna(aprobado), { ruta });
+    const opciones = await screen.findByRole('radiogroup');
+    await userEvent.click(within(opciones).getAllByRole('radio')[1]!);
+    await userEvent.click(screen.getByRole('button', { name: 'Enviar' }));
+    const resultado = await screen.findByTestId('exam-result');
+    expect(resultado).toHaveTextContent('Simulacro aprobado');
+    expect(resultado).toHaveTextContent('Nota 80 %');
+    expect(screen.getByRole('progressbar', { name: 'Lectura, 80 %' })).toBeInTheDocument();
+    expect(resultado.textContent).not.toMatch(/APROBASTE|Ya eres|nivel alcanzado|Vuelve mañana/);
+    expect(screen.queryByTestId('confetti')).toBeNull();
+    expect(screen.queryByTestId('exam-badge')).toBeNull();
+    expect(play).not.toHaveBeenCalledWith('win');
+    await userEvent.click(screen.getByRole('button', { name: 'Presentar el examen' }));
+    expect(router.state.location.pathname).toBe('/mundo/A1/preparacion');
+  });
+
+  it('aprobado pero con el progreso reiniciado: pide otro y no ofrece el examen', async () => {
+    const perdido = conResultado(true, altas, {
+      ...libre,
+      mocks: { used: 1, limit: 2, passed: false },
+    });
+    await abrir(examenFijo(perdido), { ruta });
+    expect(await screen.findByTestId('exam-result')).toHaveTextContent(
+      'Tu progreso se reinició: haz otro simulacro',
+    );
+    expect(screen.queryByRole('button', { name: 'Presentar el examen' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Volver a la preparación' })).toBeInTheDocument();
+  });
+
+  it('el de un nivel ya superado: ni reinicio ni examen', async () => {
+    const viejo: ExamStatus = {
+      ...conResultado(true, altas, { ...libre, mocks: { used: 1, limit: 2, passed: true } }),
+      level: 'A2',
+    };
+    await abrir(examenFijo(viejo), { ruta });
+    expect(await screen.findByTestId('exam-result')).not.toHaveTextContent('se reinició');
+    expect(screen.queryByRole('button', { name: 'Presentar el examen' })).toBeNull();
+  });
+
+  it('reprobado: qué faltó, cuántos quedan sin «Vuelve mañana», y los refuerzos vuelven a la preparación', async () => {
+    const bajo = conResultado(false, notas({ read: 50, total: 50 }), {
+      ...libre,
+      mocks: { used: 1, limit: 2, passed: false },
+    });
+    const { router, services } = await abrir(examenFijo(bajo), { ruta });
+    expect(await screen.findByTestId('exam-result')).toHaveTextContent('Simulacro sin aprobar');
+    expect(screen.getByTestId('exam-missing')).toHaveTextContent('Te faltó lectura (50 %)');
+    expect(screen.getByTestId('mock-left')).toHaveTextContent('Te queda 1 simulacro hoy.');
+    expect(screen.queryByTestId('exam-reopens')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Presentar el examen' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Empezar refuerzos' }));
+    expect(router.state.location.pathname).toBe('/practicar/sesion');
+    expect(router.state.location.state).toEqual({ exitTo: '/mundo/A1/preparacion' });
+    act(() => services.lesson.getState().clear());
+    expect(await screen.findByTestId('exam-prep-A1')).toBeInTheDocument();
+  });
+
+  it('reprobado el último del día con uno aprobado antes: la hora, y el examen sigue abierto', async () => {
+    const bajo = conResultado(false, notas({ read: 50, total: 50 }), {
+      reopensAt: '2026-10-28T05:00:00.000Z',
+      mocks: { used: 2, limit: 2, passed: true },
+    });
+    await abrir(examenFijo(bajo), { ruta });
+    expect(await screen.findByTestId('exam-reopens')).toHaveTextContent('Vuelve mañana a las 5:00');
+    expect(screen.queryByTestId('mock-left')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Presentar el examen' })).toBeInTheDocument();
   });
 });

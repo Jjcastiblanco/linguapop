@@ -68,7 +68,7 @@ describe('cargar el banco del examen (AD-47)', () => {
   });
 
   it('lee el banco y exige una lista de preguntas', () => {
-    expect(leerBanco(JUGUETE).items).toHaveLength(60);
+    expect(leerBanco(JUGUETE).items).toHaveLength(120);
     const dir = mkdtempSync(join(tmpdir(), 'banco-'));
     writeFileSync(join(dir, 'vacio.json'), '{"items": []}');
     writeFileSync(join(dir, 'roto.json'), '{');
@@ -102,7 +102,7 @@ describe('audio de la escucha (historia 3)', () => {
       }),
       rpc: vi.fn(async (_n: string, _a: { p_bank: { items: Item[] } }) => {
         orden.push('rpc');
-        return { nuevas: 60, sin_cambios: 0 };
+        return { nuevas: 120, sin_cambios: 0 };
       }),
     };
     return { api, subidos, orden };
@@ -124,16 +124,16 @@ describe('audio de la escucha (historia 3)', () => {
     const banco = leerBanco(JUGUETE);
     await cargarBanco({ api, banco, sintetizar });
     const escuchas = (banco.items as Item[]).filter((i) => i.skill === 'listen');
-    expect(sintetizar).toHaveBeenCalledTimes(24);
+    expect(sintetizar).toHaveBeenCalledTimes(48);
     expect(sintetizar).toHaveBeenCalledWith({
       text: 'I have 2 dogs at home.',
       speed: 'normal',
       voice: VOZ_EXAMEN,
     });
-    expect(subidos.size).toBe(24);
+    expect(subidos.size).toBe(48);
     expect(orden.at(-1)).toBe('rpc');
     const enviado = api.rpc.mock.calls[0]![1].p_bank.items;
-    expect(enviado).toHaveLength(60);
+    expect(enviado).toHaveLength(120);
     for (const item of enviado.filter((i) => i.skill === 'listen')) {
       expect(item.audio).toBe(rutaAudio(item.transcript!));
       expect(subidos.get(item.audio!)!.equals(MP3)).toBe(true);
@@ -207,46 +207,61 @@ describe('audio de la escucha (historia 3)', () => {
 
 describe('el banco de juguete', () => {
   const banco = JSON.parse(readFileSync(JUGUETE, 'utf8')) as {
-    items: { id: string; level: string; skill: string; kind: string; options: unknown[] }[];
+    items: {
+      id: string;
+      level: string;
+      skill: string;
+      kind: string;
+      question: string;
+      transcript?: string;
+      options: unknown[];
+    }[];
   };
 
-  it('tiene 3 × 8 preguntas de escucha A1 del examen, con 4 opciones y frases distintas (historia 3)', () => {
-    const escucha = banco.items.filter((i) => i.skill === 'listen') as unknown as {
-      level: string;
-      kind: string;
-      options: unknown[];
-      transcript: string;
-      passage?: string;
-    }[];
-    expect(escucha).toHaveLength(24);
-    for (const i of escucha) {
-      expect([i.level, i.kind]).toEqual(['A1', 'examen']);
-      expect(i.options).toHaveLength(4);
-      expect(typeof i.transcript).toBe('string');
-      expect(i).not.toHaveProperty('passage');
-      expect(i).not.toHaveProperty('audio');
-    }
-    expect(new Set(escucha.map((i) => i.transcript)).size).toBe(24);
+  const de = (kind: string, skill: string) =>
+    banco.items.filter((i) => i.kind === kind && i.skill === skill);
+
+  describe.each(['examen', 'simulacro'])('del %s', (kind) => {
+    it('tiene 3 × 8 preguntas de escucha A1, con 4 opciones y frases distintas (historia 3)', () => {
+      const escucha = de(kind, 'listen');
+      expect(escucha).toHaveLength(24);
+      for (const i of escucha) {
+        expect(i.level).toBe('A1');
+        expect(i.options).toHaveLength(4);
+        expect(typeof i.transcript).toBe('string');
+        expect(i).not.toHaveProperty('passage');
+        expect(i).not.toHaveProperty('audio');
+      }
+      expect(new Set(escucha.map((i) => i.transcript)).size).toBe(24);
+    });
+
+    it('tiene 3 × 8 preguntas de lectura A1, con 4 opciones', () => {
+      const lectura = de(kind, 'read');
+      expect(lectura).toHaveLength(24);
+      for (const i of lectura) {
+        expect(i.level).toBe('A1');
+        expect(i.options).toHaveLength(4);
+      }
+    });
+
+    it('y 3 × 2 tareas de escritura y de habla A1, sin opciones ni clave (historias 5 y 6)', () => {
+      expect([de(kind, 'write').length, de(kind, 'speak').length]).toEqual([6, 6]);
+      for (const i of [...de(kind, 'write'), ...de(kind, 'speak')]) {
+        expect(i.level).toBe('A1');
+        expect(i).not.toHaveProperty('options');
+        expect(i).not.toHaveProperty('answer');
+      }
+    });
   });
 
-  it('tiene 3 × 8 preguntas de lectura A1 del examen, con 4 opciones', () => {
-    const lectura = banco.items.filter((i) => i.skill === 'read');
-    expect(lectura).toHaveLength(24);
-    for (const i of lectura) {
-      expect([i.level, i.kind]).toEqual(['A1', 'examen']);
-      expect(i.options).toHaveLength(4);
-    }
+  it('examen y simulacro no se cruzan: ids, enunciados y frases distintos (historia 8)', () => {
     for (const i of banco.items) expect(i.id).toMatch(/^juguete-/);
-  });
-
-  it('y 3 × 2 tareas de escritura y de habla A1 del examen, sin opciones ni clave (historias 5 y 6)', () => {
-    const tareas = (skill: string) => banco.items.filter((i) => i.skill === skill);
-    expect([tareas('write').length, tareas('speak').length]).toEqual([6, 6]);
-    for (const i of [...tareas('write'), ...tareas('speak')]) {
-      expect([i.level, i.kind]).toEqual(['A1', 'examen']);
-      expect(i).not.toHaveProperty('options');
-      expect(i).not.toHaveProperty('answer');
-    }
+    const unicos = (valores: (string | undefined)[]) => new Set(valores).size;
+    expect(banco.items).toHaveLength(120);
+    expect(unicos(banco.items.map((i) => i.id))).toBe(120);
+    expect(unicos(banco.items.map((i) => i.question))).toBe(120);
+    const escucha = banco.items.filter((i) => i.skill === 'listen');
+    expect(unicos(escucha.map((i) => i.transcript))).toBe(48);
   });
 
   it('es el único banco del repositorio', () => {

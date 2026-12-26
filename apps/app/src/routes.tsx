@@ -2,6 +2,7 @@ import { Navigate, Outlet, type RouteObject } from 'react-router';
 import { LearnScreen } from './screens/learn/LearnScreen';
 import { WorldScreen } from './screens/learn/WorldScreen';
 import { WorldLessonScreen } from './screens/lesson/WorldLessonScreen';
+import { ExamPrep } from './screens/exam/ExamPrep';
 import { ExamScreen } from './screens/exam/ExamScreen';
 import { CallScreen } from './screens/call/CallScreen';
 import { LeaguesScreen } from './screens/leagues/LeaguesScreen';
@@ -29,6 +30,7 @@ const screens: RouteObject[] = [
       { index: true, element: <Navigate to="/aprender" replace /> },
       { path: 'aprender', element: <LearnScreen /> },
       { path: 'mundo/:level', element: <WorldScreen /> },
+      { path: 'mundo/:level/preparacion', element: <ExamPrep /> },
       { path: 'practicar', element: <PracticeScreen /> },
       { path: 'ligas', element: <LeaguesScreen /> },
       { path: 'perfil', element: <ProfileScreen /> },
@@ -39,7 +41,11 @@ const screens: RouteObject[] = [
   { path: '/practicar/sesion', element: <PracticeSessionScreen /> },
   { path: '/leccion/:unitId/:lessonId', element: <LessonScreen /> },
   { path: '/mundo/:level/leccion/:unitId/:lessonId', element: <WorldLessonScreen /> },
-  { path: '/mundo/:level/examen', element: <ExamScreen /> },
+  { path: '/mundo/:level/examen', element: <ExamScreen key="examen" mode="examen" /> },
+  {
+    path: '/mundo/:level/simulacro',
+    element: <ExamScreen key="simulacro" mode="simulacro" />,
+  },
   { path: '/llamada', element: <CallScreen /> },
   { path: '/privacidad', element: <LegalScreen doc="privacy" /> },
   { path: '/terminos', element: <LegalScreen doc="terms" /> },

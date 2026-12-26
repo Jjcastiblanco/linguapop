@@ -14,8 +14,11 @@ export type SkillPractice = {
   practiceExam: (scores: ExamScores) => boolean;
 };
 
-/** Abre el refuerzo de una habilidad sobre las unidades de un nivel, con la regla del micrófono para habla. */
-export function useSkillPractice(units: readonly Unit[]): SkillPractice {
+/**
+ * Abre el refuerzo de una habilidad sobre las unidades de un nivel, con la regla del micrófono para habla. `exitTo`: a
+ * dónde vuelve la práctica al salir (la preparación del examen); sin él, a Practicar.
+ */
+export function useSkillPractice(units: readonly Unit[], exitTo?: string): SkillPractice {
   const { composition, lesson } = useServices();
   const progress = useProgress((s) => s.progress);
   const navigate = useNavigate();
@@ -32,7 +35,7 @@ export function useSkillPractice(units: readonly Unit[]): SkillPractice {
     );
     if (!result.ok) return false;
     lesson.getState().start(result.config);
-    navigate(PRACTICE_SESSION_PATH);
+    navigate(PRACTICE_SESSION_PATH, exitTo ? { state: { exitTo } } : {});
     return true;
   };
 

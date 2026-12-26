@@ -20,6 +20,7 @@ export type {
   ExamSection,
   ExamRemote,
   ExamScores,
+  ExamMode,
   ExamSkill,
   ExamStatus,
   ExamVoiceClip,
