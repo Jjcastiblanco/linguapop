@@ -193,6 +193,8 @@ jobs:
           VITE_SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
           VITE_GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
           VITE_TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
+          # Nova con IA (épica 14): solo se enciende con `NOVA_IA=on` en el entorno `production`.
+          VITE_NOVA_IA: ${{ vars.NOVA_IA }}
       - name: Comprobar que cap sync no deja cambios sin commitear
         run: |
           if [ -n "$(git status --porcelain apps/app/android)" ]; then

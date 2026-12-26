@@ -1,29 +1,39 @@
 // @vitest-environment jsdom
 import { DialogueAgentError, type DialogueAgent, type DialogueFailure } from '@linguapop/domain';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
+import { MemoryRouter } from 'react-router';
 import { AppProvider } from '../../composition/context';
 import { setInterfaceLanguage } from '../../i18n';
-import { crearServicios, memoria } from '../../test/helpers';
+import { crearServicios, memoria, permisoFalso } from '../../test/helpers';
+import { NOVA_CONSENT_VERSION, novaNotice, privacyPolicy } from '../legal/legal-content';
 import { FREE_TALK_HISTORY, FreeTalk } from './FreeTalk';
 
-async function abrir(reply: DialogueAgent['reply']) {
+async function abrir(reply: DialogueAgent['reply'], permiso = permisoFalso()) {
   const agente = { reply: vi.fn(reply) };
-  const services = await crearServicios({ storage: memoria().storage, dialogueAgent: agente });
+  const services = await crearServicios({
+    storage: memoria().storage,
+    dialogueAgent: agente,
+    novaConsent: permiso,
+  });
   const onClose = vi.fn();
   render(
-    <AppProvider services={services}>
-      <FreeTalk topicId="t-presentarse" topicTitle="Presentarse" level="a1" onClose={onClose} />
-    </AppProvider>,
+    <MemoryRouter>
+      <AppProvider services={services}>
+        <FreeTalk topicId="t-presentarse" topicTitle="Presentarse" level="a1" onClose={onClose} />
+      </AppProvider>
+    </MemoryRouter>,
   );
+  // Espera la respuesta del servidor sobre el permiso.
+  await waitFor(() => expect(screen.queryByText('Un momento…')).not.toBeInTheDocument());
   const user = userEvent.setup();
   const campo = () => screen.getByRole('textbox', { name: 'Escribe tu respuesta en inglés…' });
   const decir = async (texto: string) => {
     await user.type(campo(), texto);
     await user.click(screen.getByRole('button', { name: 'Enviar' }));
   };
-  return { agente, services, onClose, user, campo, decir };
+  return { agente, permiso, services, onClose, user, campo, decir };
 }
 
 describe('conversación libre con Nova', () => {
@@ -139,14 +149,18 @@ describe('conversación libre con Nova', () => {
       const agente = {
         reply: vi.fn(async () => ({ text: 'Great!', remaining: 8, note: 'Use "to be".' })),
       };
-      const services = await crearServicios({ storage: memoria().storage, dialogueAgent: agente });
+      const services = await crearServicios({
+        storage: memoria().storage,
+        dialogueAgent: agente,
+        novaConsent: permisoFalso(),
+      });
       render(
         <AppProvider services={services}>
           <FreeTalk topicId="t-presentarse" topicTitle="x" level="a1" onClose={vi.fn()} />
         </AppProvider>,
       );
       setInterfaceLanguage('en'); // al montar, la app la fija con los ajustes de la persona
-      await userEvent.type(screen.getByRole('textbox'), 'hello{Enter}');
+      await userEvent.type(await screen.findByRole('textbox'), 'hello{Enter}');
       expect(await screen.findByTestId('free-talk-note')).toHaveAttribute('lang', 'en');
       expect(agente.reply).toHaveBeenCalledWith(expect.objectContaining({ language: 'en' }));
     } finally {
@@ -162,5 +176,146 @@ describe('conversación libre con Nova', () => {
     await within(screen.getByTestId('free-talk-log')).findByText('Great!');
     expect(ctx.services.progress.getState().events).toHaveLength(antes);
     expect(ctx.services.progress.getState().progress.xp).toBe(xp);
+  });
+});
+
+describe('aviso antes de hablar con Nova (historia 14.4)', () => {
+  const responde = async () => ({ text: 'Hi!', remaining: 9 });
+  const casilla = () => screen.getByRole('checkbox', { name: novaNotice.adult });
+  const boton = (name: string) => screen.getByRole('button', { name });
+
+  it('la primera vez muestra el aviso en español en vez del chat, y al aceptar lo abre', async () => {
+    const ctx = await abrir(responde, permisoFalso(null));
+    const titulo = screen.getByRole('heading', { name: 'Antes de hablar con Nova' });
+    expect(titulo).toHaveFocus();
+    expect(titulo.closest('[lang]')).toHaveAttribute('lang', 'es');
+    for (const punto of novaNotice.points) expect(screen.getByText(punto)).toBeInTheDocument();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+
+    await ctx.user.click(casilla());
+    await ctx.user.click(boton('Acepto'));
+    expect(ctx.campo()).toHaveFocus();
+    await ctx.decir('hello');
+    expect(await screen.findByText('Hi!')).toBeInTheDocument();
+    expect(ctx.permiso.accept).toHaveBeenCalledExactlyOnceWith(NOVA_CONSENT_VERSION);
+  });
+
+  it('sin marcar la casilla no guarda nada y la señala', async () => {
+    const ctx = await abrir(responde, permisoFalso(null));
+    await ctx.user.click(boton('Acepto'));
+    expect(screen.getByRole('alert')).toHaveTextContent('Para seguir, marca la casilla.');
+    expect(casilla()).toBeInvalid();
+    expect(casilla()).toHaveAccessibleDescription('Para seguir, marca la casilla.');
+    expect(casilla()).toHaveFocus();
+    expect(ctx.permiso.accept).not.toHaveBeenCalled();
+    await ctx.user.click(casilla());
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('«Ahora no» vuelve al resumen sin guardar nada', async () => {
+    const ctx = await abrir(responde, permisoFalso(null));
+    await ctx.user.click(boton('Ahora no'));
+    expect(ctx.onClose).toHaveBeenCalledOnce();
+    expect(ctx.permiso.accept).not.toHaveBeenCalled();
+  });
+
+  it('si no se puede guardar avisa, no abre el chat y deja reintentar', async () => {
+    const permiso = permisoFalso(null);
+    permiso.accept.mockRejectedValueOnce(new Error('sin red'));
+    const ctx = await abrir(responde, permiso);
+    await ctx.user.click(casilla());
+    await ctx.user.click(boton('Acepto'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo guardar tu respuesta');
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    await ctx.user.click(boton('Acepto'));
+    expect(await screen.findByRole('textbox')).toBeInTheDocument();
+  });
+
+  it('con un aviso anterior aceptado se pide de nuevo', async () => {
+    await abrir(responde, permisoFalso(NOVA_CONSENT_VERSION - 1));
+    expect(casilla()).toBeInTheDocument();
+  });
+
+  it('si no se puede leer el permiso avisa y no deja escribir', async () => {
+    const permiso = permisoFalso();
+    permiso.accepted.mockRejectedValue(new Error('caído'));
+    await abrir(responde, permiso);
+    expect(screen.getByRole('alert')).toHaveTextContent('Nova no puede responder ahora');
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+  });
+
+  it('la política se lee encima y al cerrarla sigue la casilla marcada', async () => {
+    const ctx = await abrir(responde, permisoFalso(null));
+    await ctx.user.click(casilla());
+    await ctx.user.click(boton('Política de privacidad'));
+    expect(
+      screen.getByRole('heading', { level: 1, name: privacyPolicy.title }),
+    ).toBeInTheDocument();
+    await ctx.user.click(boton('Cerrar'));
+    expect(casilla()).toBeChecked();
+  });
+
+  it('si el permiso se retira a mitad de la charla, se pide de nuevo sin perder nada', async () => {
+    const respuestas = [
+      responde,
+      async () => {
+        throw new DialogueAgentError('consent');
+      },
+      async () => ({ text: 'Great!', remaining: 8 }),
+    ];
+    const ctx = await abrir(() => respuestas.shift()!());
+    await ctx.decir('hello');
+    await screen.findByText('Hi!');
+    await ctx.decir('i like music');
+    await ctx.user.click(await screen.findByRole('checkbox', { name: novaNotice.adult }));
+    await ctx.user.click(boton('Acepto'));
+    expect(await screen.findByRole('textbox')).toHaveValue('i like music');
+    const charla = within(screen.getByTestId('free-talk-log'));
+    expect(charla.getByText('Hi!')).toBeInTheDocument();
+    expect(charla.queryByText('i like music')).not.toBeInTheDocument();
+    await ctx.user.click(boton('Enviar'));
+    expect(await screen.findByText('Great!')).toBeInTheDocument();
+    expect(ctx.agente.reply.mock.lastCall![0].history).toHaveLength(2);
+  });
+
+  it('si se acepta aquí, Nova responde y luego se retira en otro lado, también se pide de nuevo', async () => {
+    const respuestas = [
+      responde,
+      async () => {
+        throw new DialogueAgentError('consent');
+      },
+    ];
+    const ctx = await abrir(() => respuestas.shift()!(), permisoFalso(null));
+    await ctx.user.click(casilla());
+    await ctx.user.click(boton('Acepto'));
+    await ctx.decir('hello');
+    await screen.findByText('Hi!');
+    await ctx.decir('bye');
+    expect(await screen.findByRole('checkbox')).not.toBeChecked();
+  });
+
+  it('si lo devuelto y lo que se iba escribiendo pasan del tope, lo dice y no deja enviar', async () => {
+    let fallar!: (e: Error) => void;
+    const ctx = await abrir(() => new Promise((_, rechazar) => (fallar = rechazar)));
+    await ctx.user.click(ctx.campo());
+    await ctx.user.paste('a'.repeat(200));
+    await ctx.user.keyboard('{Enter}');
+    await ctx.user.paste('b'.repeat(200));
+    fallar(new DialogueAgentError('consent'));
+    await ctx.user.click(await screen.findByRole('checkbox'));
+    await ctx.user.click(boton('Acepto'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('acórtalo a 300 caracteres');
+    expect(ctx.campo()).toHaveValue(`${'a'.repeat(200)} ${'b'.repeat(200)}`);
+    expect(boton('Enviar')).toBeDisabled();
+  });
+
+  it('si tras aceptar el servidor pide otro aviso, lo dice en vez de repetir el mismo', async () => {
+    const ctx = await abrir(async () => {
+      throw new DialogueAgentError('consent');
+    }, permisoFalso(null));
+    await ctx.user.click(casilla());
+    await ctx.user.click(boton('Acepto'));
+    await ctx.decir('hello');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Actualiza la app');
   });
 });

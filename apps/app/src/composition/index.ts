@@ -11,6 +11,7 @@ import type {
   FeatureFlags,
   LeagueRemote,
   LevelPackRemote,
+  NovaConsent,
   PackStore,
   ProgressRemote,
   Random,
@@ -30,6 +31,7 @@ import { createWebSpeech } from './adapters/web-speech';
 import { createCachedContent } from './adapters/cached-content';
 import { createIndexedDbPackStore } from './adapters/indexeddb-pack-store';
 import { createSupabaseServices, type NativeGoogle } from './adapters/supabase';
+import { unavailableNovaConsent } from './adapters/supabase-nova-consent';
 import { unavailableExam } from './adapters/supabase-exam';
 import { browserExamAudio, type ExamAudioPlayer } from './adapters/exam-audio';
 import { browserExamRecorder, type ExamRecorder } from './adapters/exam-recorder';
@@ -65,6 +67,8 @@ export type Composition = {
   leagueRemote: LeagueRemote;
   /** Conversación libre con Nova por la función `nova`; sin Supabase configurado no está disponible. */
   dialogueAgent: DialogueAgent;
+  /** Permiso de la cuenta para hablar con Nova; sin Supabase configurado no hay dónde guardarlo. */
+  novaConsent: NovaConsent;
   /** Interruptores remotos por entorno y cuenta (AD-23); sin Supabase configurado no hay a quién preguntar. */
   featureFlags: FeatureFlags;
   /** Versión mínima de la app que acepta el servidor (AD-36); sin Supabase configurado no hay a quién preguntar. */
@@ -84,7 +88,7 @@ export type Composition = {
   examAudio: ExamAudioPlayer;
   /** Grabadora de las respuestas habladas del examen; también comprueba el micrófono antes de empezar. */
   examRecorder: ExamRecorder;
-  /** Ofrecer «Seguir hablando con Nova» al terminar un tema (`VITE_NOVA_IA=on`, hoy solo en staging). */
+  /** Ofrecer «Seguir hablando con Nova» al terminar un tema (`VITE_NOVA_IA=on`). */
   novaIa: boolean;
   /** Estructura del contenido que el pliegue de eventos necesita. */
   progressContext: ProgressContext;
@@ -114,6 +118,7 @@ export type CompositionOverrides = Partial<
     | 'progressRemote'
     | 'leagueRemote'
     | 'dialogueAgent'
+    | 'novaConsent'
     | 'featureFlags'
     | 'clientVersion'
     | 'openUpdate'
@@ -193,6 +198,7 @@ export function createComposition(overrides: CompositionOverrides = {}): Composi
     progressRemote: overrides.progressRemote ?? supabase!.progressRemote,
     leagueRemote: overrides.leagueRemote ?? supabase!.leagueRemote,
     dialogueAgent: overrides.dialogueAgent ?? supabase!.dialogueAgent,
+    novaConsent: overrides.novaConsent ?? supabase?.novaConsent ?? unavailableNovaConsent,
     featureFlags: overrides.featureFlags ?? supabase!.featureFlags,
     clientVersion: overrides.clientVersion ?? supabase!.clientVersion,
     levelPackRemote: overrides.levelPackRemote ?? supabase!.levelPackRemote,
@@ -247,6 +253,7 @@ export async function composeWithContent(
     progressRemote: supabase.progressRemote,
     leagueRemote: supabase.leagueRemote,
     dialogueAgent: supabase.dialogueAgent,
+    novaConsent: supabase.novaConsent,
     featureFlags: supabase.featureFlags,
     clientVersion: supabase.clientVersion,
     levelPackRemote: supabase.levelPackRemote,

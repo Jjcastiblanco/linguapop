@@ -8,6 +8,7 @@ import type {
   FeatureFlags,
   LeagueRemote,
   LevelPackRemote,
+  NovaConsent,
   ProgressRemote,
 } from '@linguapop/domain';
 import {
@@ -50,6 +51,11 @@ import {
   type LevelPackClientLike,
 } from './supabase-level-pack-remote';
 import {
+  createSupabaseNovaConsent,
+  unavailableNovaConsent,
+  type NovaConsentClientLike,
+} from './supabase-nova-consent';
+import {
   createSupabaseProgressRemote,
   unavailableRemote,
   type EventsClientLike,
@@ -71,6 +77,7 @@ export function createSupabaseServices(
   contentRemote: ContentRemote;
   leagueRemote: LeagueRemote;
   dialogueAgent: DialogueAgent;
+  novaConsent: NovaConsent;
   featureFlags: FeatureFlags;
   clientVersion: ClientVersionRemote;
   levelPackRemote: LevelPackRemote;
@@ -83,6 +90,7 @@ export function createSupabaseServices(
       contentRemote: unavailableContentRemote,
       leagueRemote: unavailableLeagueRemote,
       dialogueAgent: unavailableDialogueAgent,
+      novaConsent: unavailableNovaConsent,
       featureFlags: unavailableFeatureFlags,
       clientVersion: unavailableClientVersion,
       levelPackRemote: unavailableLevelPackRemote,
@@ -113,6 +121,7 @@ export function createSupabaseServices(
     contentRemote: createSupabaseContentRemote(client as unknown as ContentClientLike),
     leagueRemote: createSupabaseLeagueRemote(client as unknown as LeagueClientLike),
     dialogueAgent: createSupabaseDialogueAgent(client as unknown as FunctionsClientLike),
+    novaConsent: createSupabaseNovaConsent(client as unknown as NovaConsentClientLike),
     featureFlags: createSupabaseFeatureFlags(client as unknown as FeatureFlagsClientLike),
     clientVersion: createSupabaseClientVersion(client as unknown as ClientVersionClientLike),
     levelPackRemote: createSupabaseLevelPackRemote(client as unknown as LevelPackClientLike),

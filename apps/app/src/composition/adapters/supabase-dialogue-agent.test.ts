@@ -95,6 +95,7 @@ describe('Nova con IA sobre la función de Supabase', () => {
 
   it.each([
     [http(401), 'signed-out'],
+    [http(403, { error: 'consent' }), 'consent'],
     [http(429, { error: 'limit', reason: 'user' }), 'user-limit'],
     [http(429, { error: 'limit', reason: 'global' }), 'global-limit'],
     [http(400), 'invalid'],

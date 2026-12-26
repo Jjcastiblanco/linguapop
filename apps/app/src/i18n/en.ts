@@ -333,6 +333,13 @@ export const en: Record<TextKey, string> = {
   'account.delete.error.network':
     'No connection: your account was not deleted. Try again when you have a connection.',
   'account.delete.error.error': 'The account could not be deleted. Try again.',
+  'account.nova': "Withdraw Nova's permission",
+  'account.nova.title': "Withdraw Nova's permission?",
+  'account.nova.text':
+    'Nova will stop answering in the free conversation. If you want to talk again, we will show you the notice once more.',
+  'account.nova.confirm': 'Yes, withdraw it',
+  'account.nova.done': "You withdrew Nova's permission",
+  'account.nova.error': "It couldn't be withdrawn: the permission is still active. Try again.",
   'account.signUp.title': 'Create account',
   'account.signIn.title': 'Sign in',
   'account.email': 'Email',
@@ -456,6 +463,14 @@ export const en: Record<TextKey, string> = {
   'call.freeTalk.thinking': 'Nova is typing…',
   'call.freeTalk.why': '💡 Why?',
   'call.freeTalk.end': 'Finish',
+  'call.freeTalk.checking': 'One moment…',
+  'call.freeTalk.tooLong': 'Your message is too long: shorten it to {max} characters.',
+  'call.consent.accept': 'I accept',
+  'call.consent.decline': 'Not now',
+  'call.consent.error.unchecked': 'To continue, check the box.',
+  'call.consent.error.failed': "Your answer couldn't be saved. Try again.",
+  'call.freeTalk.failed.consent':
+    'Nova needs you to accept a newer notice. Update the app and try again.',
   'call.freeTalk.failed.signed-out': 'Sign in to keep talking with Nova.',
   'call.freeTalk.failed.user-limit': "You've practiced a lot with Nova today. Come back tomorrow.",
   'call.freeTalk.failed.global-limit': 'Nova has talked a lot today. Come back tomorrow.',

@@ -32,6 +32,7 @@ export type { FeatureFlags } from './feature-flags';
 export type { LeagueRemote, LeagueStanding } from './league-remote';
 export type { LevelPackRemote, LevelPackSnapshot, PackLevel } from './level-pack-remote';
 export type { LocalStore } from './local-store';
+export type { NovaConsent } from './nova-consent';
 export type { PackStore, StoredPack } from './pack-store';
 export type { EraseResult, ProgressRemote, PullResult, PushOutcome } from './progress-remote';
 export type { ProgressSink } from './progress-sink';

@@ -3,11 +3,11 @@ import type { EstimatedLevel } from '../progress/level';
 export type DialogueMessage = { role: 'user' | 'nova'; text: string };
 
 /**
- * Por qué no respondió Nova: sin sesión, sin turnos de la persona hoy, sin turnos globales hoy,
+ * Por qué no respondió Nova: sin sesión, sin el aviso aceptado (historia 14.4), sin turnos de la persona hoy, sin turnos globales hoy,
  * entrada rechazada, proveedor o función caídos, o sin red.
  */
 export type DialogueFailure =
-  'signed-out' | 'user-limit' | 'global-limit' | 'invalid' | 'unavailable' | 'network';
+  'signed-out' | 'consent' | 'user-limit' | 'global-limit' | 'invalid' | 'unavailable' | 'network';
 
 /** Fallo tipado de `DialogueAgent.reply`. */
 export class DialogueAgentError extends Error {

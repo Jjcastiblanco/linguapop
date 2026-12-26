@@ -11,7 +11,7 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { providerFromEnv } from '../supabase/functions/_shared/ia.ts';
-import { handleTurn } from '../supabase/functions/nova/core.ts';
+import { NOVA_CONSENT_VERSION, handleTurn } from '../supabase/functions/nova/core.ts';
 import { leerOpcion } from './lib/publicar.mjs';
 
 /** Cada charla: nivel, tema, idioma de la explicación y lo que dice la persona, con lo que se espera ver. */
@@ -123,6 +123,7 @@ export async function correrMuestra(muestra, provider) {
       },
       {
         getUser: async () => ({ id: 'muestra' }),
+        getConsent: async () => NOVA_CONSENT_VERSION,
         getLevel: async () => muestra.level,
         hold: async () => ({ ok: true, holdId: 'muestra', remaining: 0 }),
         settle: async () => 0,

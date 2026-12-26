@@ -12,10 +12,33 @@
 export const LEGAL_CONTACT_EMAIL = 'llinguapop@gmail.com';
 
 /** Fecha de la última actualización de los dos documentos. */
-export const LEGAL_UPDATED = '25 de diciembre de 2026';
+export const LEGAL_UPDATED = '26 de diciembre de 2026';
 
 export type LegalSection = { heading: string; paragraphs: string[] };
 export type LegalDocument = { title: string; intro: string; sections: LegalSection[] };
+
+/**
+ * Versión del aviso de Nova. Sube cuando cambia el fondo del aviso, y entonces se pide aceptarlo de nuevo; tiene que
+ * ser la misma que exige la función `nova` (`NOVA_CONSENT_VERSION` de `supabase/functions/nova/core.ts`).
+ */
+export const NOVA_CONSENT_VERSION = 1;
+
+/** Lo pide la licencia del modelo que usa Nova. */
+const MODELO = 'Built with Llama';
+
+/** Aviso que se acepta antes de hablar con Nova. */
+export const novaNotice = {
+  title: 'Antes de hablar con Nova',
+  points: [
+    'Nova es una inteligencia artificial, no una persona, y puede equivocarse.',
+    'Lo que le escribes lo procesa Cloudflare, un proveedor externo, en Estados Unidos u otros países.',
+    'Cloudflare no usa tus mensajes para entrenar modelos ni los guarda después de responder. LinguaPop tampoco guarda la conversación.',
+    'No escribas datos personales ni sensibles, tuyos o de otras personas: nombres completos, direcciones, teléfonos, contraseñas, datos de salud.',
+    'Aceptar es opcional y puedes retirar tu permiso cuando quieras desde Perfil. El resto de la app funciona igual.',
+  ],
+  adult: 'Tengo 18 años o más, o mi madre, padre o representante me autoriza.',
+  model: MODELO,
+};
 
 const contacto = `escribe a ${LEGAL_CONTACT_EMAIL}`;
 
@@ -40,6 +63,7 @@ export const privacyPolicy: LegalDocument = {
         'Micrófono en los ejercicios: solo se usa cuando un ejercicio te pide hablar. Si tu navegador tiene reconocimiento de voz propio (por ejemplo Chrome), el audio lo procesa el proveedor del navegador según sus condiciones; si usas el modelo de voz descargable, el audio se procesa en tu dispositivo y no sale de él. No guardamos grabaciones de los ejercicios.',
         'Micrófono en el examen de nivel: en la parte de habla grabamos tu voz (hasta 60 segundos por tarea) y la subimos a nuestro servidor para calificarla. Un sistema de inteligencia artificial la pasa a texto y califica ese texto; no evaluamos tu pronunciación ni usamos tu voz para identificarte. La grabación se borra cuando se califica y nunca se guarda más de 48 horas.',
         'Examen de nivel: guardamos tus respuestas, lo que escribes, la transcripción de lo que dices, las notas y los comentarios de la calificación.',
+        'Conversación libre con Nova: no guardamos lo que escribes ni lo que Nova responde. Solo guardamos qué versión del aviso aceptaste, cuándo la aceptaste, cuándo la retiraste y cuánto usas la inteligencia artificial, para respetar el límite diario.',
         'No tratamos datos sensibles, no mostramos publicidad, no usamos herramientas de analítica de terceros y no vendemos tus datos.',
       ],
     },
@@ -53,6 +77,7 @@ export const privacyPolicy: LegalDocument = {
       heading: '4. Autorización',
       paragraphs: [
         'Al crear una cuenta, con correo o con Google, autorizas de forma previa, expresa e informada el tratamiento de tus datos para las finalidades de esta política. Puedes usar la app sin cuenta, como invitado, sin entregar datos personales.',
+        'Para la conversación libre con Nova te pedimos además una autorización aparte, con su propio aviso, antes del primer mensaje. Es opcional: puedes retirarla cuando quieras desde Perfil → Retirar el permiso de Nova, y Nova deja de responder hasta que la aceptes otra vez. Si el aviso cambia de fondo, te lo pedimos de nuevo.',
       ],
     },
     {
@@ -60,12 +85,14 @@ export const privacyPolicy: LegalDocument = {
       paragraphs: [
         'En las ligas, los demás participantes de tu grupo ven el nombre que elegiste mostrar y tus puntos de la semana. Nunca ven tu correo.',
         'Para funcionar usamos proveedores que tratan datos por cuenta nuestra (encargados): Supabase (base de datos y cuentas), Cloudflare (alojamiento de la web, verificación contra robots con Turnstile e inteligencia artificial: procesa los textos que escribes a Nova y en el examen, y tu voz del examen para transcribirla y calificarla) y Google (inicio de sesión con Google). Sus servidores pueden estar fuera de Colombia, lo que implica una transmisión internacional de datos a países con medidas de protección adecuadas o bajo las garantías contractuales de esos proveedores.',
+        'Nova es una inteligencia artificial y puede equivocarse. Cuando le escribes, enviamos a Cloudflare tu mensaje y los últimos de esa conversación, sin tu nombre ni tu correo. Cloudflare los procesa en Estados Unidos u otros países, no los usa para entrenar modelos y no los guarda después de responder; conserva solo datos técnicos del servicio. No escribas datos personales ni sensibles en la conversación.',
+        `La conversación con Nova y la calificación de los textos del examen usan un modelo Llama, de Meta, que funciona en los servidores de Cloudflare. ${MODELO}.`,
       ],
     },
     {
       heading: '6. Cuánto tiempo los guardamos',
       paragraphs: [
-        'Mientras tengas tu cuenta. Puedes borrarla cuando quieras desde Perfil → Borrar cuenta: se eliminan tu cuenta, tu perfil, tu progreso, tus exámenes y tu participación en las ligas; si quedaba una grabación tuya sin calificar, se borra en las horas siguientes. La voz del examen se guarda solo hasta calificarla, máximo 48 horas; la transcripción y la nota se conservan mientras tengas tu cuenta. Algunos registros técnicos se borran solos: los mensajes en tiempo real a los 7 días y los eventos rechazados a los 30 días.',
+        'Mientras tengas tu cuenta. Puedes borrarla cuando quieras desde Perfil → Borrar cuenta: se eliminan tu cuenta, tu perfil, tu progreso, tus exámenes y tu participación en las ligas; si quedaba una grabación tuya sin calificar, se borra en las horas siguientes. La voz del examen se guarda solo hasta calificarla, máximo 48 horas; la transcripción y la nota se conservan mientras tengas tu cuenta. La conversación con Nova no se guarda; la constancia de tu autorización se borra con tu cuenta. Algunos registros técnicos se borran solos: los mensajes en tiempo real a los 7 días y los eventos rechazados a los 30 días.',
       ],
     },
     {
@@ -83,7 +110,7 @@ export const privacyPolicy: LegalDocument = {
     {
       heading: '9. Niñas, niños y adolescentes',
       paragraphs: [
-        'Si eres menor de 18 años, crea una cuenta solo con la autorización de tu madre, padre o representante legal. Respetamos el interés superior de los menores y solo tratamos los datos necesarios para la app.',
+        'Si eres menor de 18 años, crea una cuenta solo con la autorización de tu madre, padre o representante legal. Respetamos el interés superior de los menores y solo tratamos los datos necesarios para la app. Para hablar con Nova pedimos confirmar que tienes 18 años o más, o que cuentas con esa autorización.',
       ],
     },
     {

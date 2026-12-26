@@ -371,6 +371,72 @@
   font-size: 20px;
 }
 
+.consent {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  padding-top: calc(18px + env(safe-area-inset-top));
+  padding-bottom: calc(18px + env(safe-area-inset-bottom));
+}
+
+/* En pantallas bajas se desplaza en vez de encoger a Nova. */
+.consent > * {
+  flex-shrink: 0;
+}
+
+.consent h1 {
+  margin: 0 0 10px;
+  font-size: 20px;
+  text-align: center;
+}
+
+.consent h1:focus {
+  outline: none;
+}
+
+.consent ul {
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 8px;
+  line-height: 1.4;
+}
+
+.link {
+  align-self: flex-start;
+  padding: 6px 0;
+  background: none;
+  color: #fff;
+  font-weight: 800;
+  text-decoration: underline;
+}
+
+.check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 14px;
+  border: 2px solid transparent;
+  background: rgba(255, 255, 255, 0.14);
+  font-weight: 700;
+}
+
+.check:has([aria-invalid='true']) {
+  border-color: #ffc83a;
+}
+
+.check input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+}
+
 .novaSmall {
   height: 80px;
   align-self: center;

@@ -16,6 +16,7 @@ import {
   LEVELS,
   MAX_HISTORY,
   MAX_REPLY_TOKENS,
+  NOVA_CONSENT_VERSION,
   TOPICS,
   CEFR_GUIDE,
   checkPrompt,
@@ -99,6 +100,7 @@ function deps(
       : opciones.provider;
   const d: NovaDeps = {
     getUser: async () => (opciones.user === undefined ? ANA : opciones.user),
+    getConsent: async () => NOVA_CONSENT_VERSION,
     getLevel: async () => opciones.level ?? null,
     hold: base.hold,
     settle: base.settle,
@@ -168,6 +170,48 @@ describe('función nova', () => {
     };
     expect((await handleTurn(entrada(), d)).status).toBe(401);
     expect(base.hold).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['sin aceptar el aviso o retirado', null],
+    ['con un aviso anterior', NOVA_CONSENT_VERSION - 1],
+  ])('%s: 403 sin leer el nivel, apartar ni llamar al modelo', async (_n, version) => {
+    const { d, base, enviados } = deps();
+    const getLevel = vi.fn(d.getLevel);
+    const getConsent = vi.fn(async () => version);
+    expect(await handleTurn(entrada(), { ...d, getConsent, getLevel })).toEqual({
+      status: 403,
+      body: { error: 'consent' },
+    });
+    expect(getConsent).toHaveBeenCalledWith(ANA.id);
+    expect(getLevel).not.toHaveBeenCalled();
+    expect(base.hold).not.toHaveBeenCalled();
+    expect(enviados).toEqual([]);
+  });
+
+  it('un aviso más nuevo que el de la función vale: la app se publicó antes', async () => {
+    const { d } = deps();
+    d.getConsent = async () => NOVA_CONSENT_VERSION + 1;
+    expect((await handleTurn(entrada(), d)).status).toBe(200);
+  });
+
+  it('si no se puede leer el consentimiento: 503 sin apartar ni llamar al modelo', async () => {
+    const { d, base, enviados } = deps();
+    d.getConsent = async () => {
+      throw new Error('db');
+    };
+    expect(await handleTurn(entrada(), d)).toEqual({ status: 503, body: { error: 'unavailable' } });
+    expect(base.hold).not.toHaveBeenCalled();
+    expect(enviados).toEqual([]);
+  });
+
+  it('la versión del aviso es la que muestra la app', () => {
+    const fuente = readFileSync(
+      join(import.meta.dirname, '../../../apps/app/src/screens/legal/legal-content.ts'),
+      'utf8',
+    );
+    const enLaApp = /export const NOVA_CONSENT_VERSION = (\d+);/.exec(fuente)?.[1];
+    expect(Number(enLaApp)).toBe(NOVA_CONSENT_VERSION);
   });
 
   it('persona sin cuota: 429 por la persona', async () => {
@@ -405,7 +449,6 @@ describe('Nova según el nivel (currículo nuevo)', () => {
           awaiting: false,
           language: 'es',
           topic: '',
-          cefrTopic: '',
           level: null,
           history: [],
           userText: 'i have 15 years',
@@ -512,15 +555,16 @@ describe('Nova según el nivel (currículo nuevo)', () => {
     expect(base.settle).toHaveBeenCalledWith(ANA.id, 'aparte-1', DOS);
   });
 
-  it('el tema de conocer gente no habla de redes ni de invitar, solo con el currículo nuevo', async () => {
+  it('el tema de conocer gente no habla de redes ni de invitar, con el currículo nuevo o sin él', async () => {
     const m = modelo(SIN_ERROR);
     const tema = entrada({ topicId: 't-conocer-a-alguien', userText: "i'm fine" });
     await handleTurn(tema, deps({ provider: m.provider, level: 'B2' }).d);
     await handleTurn(tema, deps({ provider: m.provider }).d);
     const topic = (i: number) => /Topic: (.*?)\. Learner/.exec(m.charla[i]![0]!.content)?.[1];
-    expect(topic(0)).toMatch(/new classmate/);
-    expect(topic(0)).not.toMatch(/social media|coffee|compliment/);
-    expect(topic(1)).toMatch(/social media/);
+    for (const i of [0, 1]) {
+      expect(topic(i)).toMatch(/new classmate/);
+      expect(topic(i)).not.toMatch(/social media|coffee|compliment/);
+    }
   });
 
   it('un apóstrofo que falta no es un error', async () => {
@@ -664,9 +708,9 @@ describe('Nova según el nivel (currículo nuevo)', () => {
     const r = await handleTurn(entrada({ awaiting: true, language: 'en', history: PEDIDO }), d);
     expect(enviados[0]![0]!.content).toBe(systemPrompt(TOPICS['t-presentarse']!, LEVELS.a1!));
     expect(Object.keys(r.body).sort()).toEqual(['remaining', 'text']);
-    // Huella del texto de antes del currículo nuevo: cambia si alguien toca lo que ven las demás cuentas.
+    // Huella del texto sin el currículo nuevo (con las reglas de seguridad de la historia 14.4): cambia si alguien toca lo que ven las demás cuentas.
     expect(createHash('sha256').update(systemPrompt('TEMA', 'NIVEL')).digest('hex')).toBe(
-      '6c482b2e15e6eecb9bf176c1dc3793da389fe52ea1079421802e2768a9a4c05b',
+      '616850ab04bcb76f24eb71c6f31c6349093489d5ee27901c7efadcedd80541d2',
     );
   });
 
@@ -704,8 +748,16 @@ describe('temas y niveles', () => {
       expect(p).toContain('never use offensive slang or swearing');
     }
     expect(TOPICS['t-como-nativo']).toMatch(/hang out/);
-    expect(TOPICS['t-conocer-a-alguien']).toMatch(/no romantic or flirty content/);
-    expect(TOPICS['t-conocer-a-alguien']).toMatch(/never ask for or give real personal data/);
+  });
+
+  it('las instrucciones de todas las cuentas llevan las mismas reglas de seguridad', () => {
+    for (const p of [systemPrompt('x', 'A1'), curriculumPrompt('x', 'A1', false, 'es')]) {
+      expect(p).toMatch(/hurting themselves, being hurt or being in danger/);
+      expect(p).toMatch(/adult they trust or to the emergency number/);
+      expect(p).toMatch(/never suggest meeting or approaching a stranger/);
+      expect(p).toMatch(/contact by phone or social media/);
+      expect(p).toMatch(/You are an AI: do not invent an age/);
+    }
   });
 
   it('los niveles son los de estimatedLevel del dominio', () => {

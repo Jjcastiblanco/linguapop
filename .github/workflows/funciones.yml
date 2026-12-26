@@ -150,9 +150,10 @@ jobs:
 
       # Nova cuenta neuronas con `ai_hold`/`ai_settle` (migración 20261215): en cada entorno va primero la migración
       # (`migraciones.yml`) y luego la función; publicada antes, responde 503 hasta que la migración llegue.
-      # En producción no se publica: espera el consentimiento de la historia 14.4 (épica Nova con IA).
+      # También necesita `nova_consent_of` (migración 20261231): sin el aviso aceptado no responde a nadie. En
+      # producción, a mano y en ese orden.
       - name: Publicar la función nova
-        if: steps.credenciales.outputs.listas == 'true' && github.event.inputs.entorno != 'production'
+        if: steps.credenciales.outputs.listas == 'true'
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
