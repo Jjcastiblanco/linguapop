@@ -65,7 +65,9 @@ export async function exigirRol(api, permitidos) {
   return role;
 }
 
-/** Genera y sube el audio que falta de los dos acentos. */
+const SUBIDAS_A_LA_VEZ = 8;
+
+/** Genera de a uno el audio que falta de los dos acentos y lo sube de a varios; si una subida falla, para. */
 async function subirAudio({ api, listo, generar, log }) {
   const faltan = [
     ...listo.plan.toGenerate.map((clave) => [clave, listo.needed.get(clave)]),
@@ -75,11 +77,20 @@ async function subirAudio({ api, listo, generar, log }) {
     `${listo.plan.remote.length} clips remotos y ${listo.planGb.remote.length} británicos, ${faltan.length} por generar y subir`,
   );
   let n = 0;
+  // Una subida fallida se queda aquí, y la siguiente espera la encuentra y lanza.
+  const enCurso = new Set();
   for (const [clave, texto] of faltan) {
-    const resultado = await api.uploadAudio(clave, await generar(texto));
-    n += 1;
-    if (n % 10 === 0 || n === faltan.length) log(`  ${n}/${faltan.length} (${resultado})`);
+    const mp3 = await generar(texto);
+    if (enCurso.size >= SUBIDAS_A_LA_VEZ) await Promise.race(enCurso);
+    const subida = api.uploadAudio(clave, mp3).then((resultado) => {
+      enCurso.delete(subida);
+      n += 1;
+      if (n % 10 === 0 || n === faltan.length) log(`  ${n}/${faltan.length} (${resultado})`);
+    });
+    subida.catch(() => undefined);
+    enCurso.add(subida);
   }
+  await Promise.all(enCurso);
 }
 
 /** Valida, genera y sube el audio que falta y guarda el borrador. Con contenido inválido no cambia nada. */

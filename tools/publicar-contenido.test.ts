@@ -198,6 +198,26 @@ describe('crearBorrador', () => {
     expect(r.changes.join('\n')).toMatch(/Pares nuevos: .*pair-wolf-woof/);
   });
 
+  it('si una subida falla no guarda el borrador ni deja más de 8 a la vez', async () => {
+    const { api, rpc } = apiFalsa({ role: 'author' });
+    let vivas = 0;
+    let maximo = 0;
+    let total = 0;
+    api.uploadAudio.mockImplementation(async () => {
+      maximo = Math.max(maximo, ++vivas);
+      await new Promise((r) => setTimeout(r, 1));
+      vivas--;
+      if (++total === 30) throw new Error('sin red');
+      return 'subido';
+    });
+    await expect(
+      crearBorrador({ api, ...opciones(fuente(), await empaquetadas()) }),
+    ).rejects.toThrow('sin red');
+    expect(maximo).toBe(8);
+    expect(total).toBeLessThan(60);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
   it('cuenta lo que cambia contra lo ya publicado', async () => {
     const bundled = await empaquetadas();
     const publicado = {

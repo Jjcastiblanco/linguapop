@@ -33,7 +33,7 @@ export function AccentSetting() {
     <>
       <div className={styles.setrow} role="group" aria-label={t('profile.accent')}>
         {t('profile.accent')}
-        <span>
+        <span className={styles.pills}>
           {ACCENTS.map((a) => (
             <button
               key={a}

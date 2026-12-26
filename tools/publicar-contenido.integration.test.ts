@@ -172,19 +172,22 @@ describe.skipIf(!url || !anonKey || !serviceKey)('pnpm contenido contra Supabase
     expect(listo.plan.toGenerate).toHaveLength(10);
     const o = opciones();
     const r = await crearBorrador({ api: autor, ...o });
-    expect(o.generar).toHaveBeenCalledTimes(10);
+    expect(o.generar).toHaveBeenCalledTimes(10 + listo.planGb.toGenerate.length);
 
     const draft = await autor.draft(SCHEMA);
     expect(draft.version).toBe(r.version);
     expect(draft.content).toEqual(listo.content);
     // El listado real del bucket trae los clips subidos (o los de una corrida anterior).
     const nombres = await autor.audioNames();
-    for (const clave of listo.plan.remote) expect(nombres.has(`${clave}.mp3`)).toBe(true);
+    for (const clave of [...listo.plan.remote, ...listo.planGb.remote]) {
+      expect(nombres.has(`${clave}.mp3`)).toBe(true);
+    }
     // La segunda vez ya están todos en el bucket: no se genera nada.
     const otra = opciones();
     await crearBorrador({ api: autor, ...otra });
     expect(otra.generar).not.toHaveBeenCalled();
-  });
+    // En una base nueva sube también las más de 600 grabaciones británicas.
+  }, 60_000);
 
   it('con contenido inválido no genera audio ni cambia el borrador ni el bucket', async () => {
     const antes = { draft: await autor.draft(SCHEMA), nombres: await autor.audioNames() };
