@@ -333,12 +333,12 @@ describe('clips en un paquete', () => {
     return { a1: a1!, clip: a1!.units[0]!.clips![0]! };
   };
 
-  it('A1 trae un clip estadounidense y uno británico; el curso v1, ninguno', () => {
+  it('A1 trae dos clips, los dos con acento estadounidense; el curso v1, ninguno', () => {
     const [a1] = buildTestLevelPacks();
     const acentos = a1!.units.flatMap((u) =>
       (u.clips ?? []).map((c) => [...new Set(c.speakers.map((s) => clipAccent(s.voice)))]),
     );
-    expect(acentos).toEqual([['us'], ['gb']]);
+    expect(acentos).toEqual([['us'], ['us']]);
     for (const unit of seedCourse.units) expect(unit).not.toHaveProperty('clips');
   });
 
@@ -404,11 +404,8 @@ describe('clips en un paquete', () => {
     const enNivel = (level: Level, soloUnAcento: boolean): LevelPack => {
       const pack = JSON.parse(JSON.stringify(a1)) as LevelPack;
       pack.level = level;
-      for (const u of pack.units) {
-        u.level = level;
-        if (soloUnAcento)
-          for (const c of u.clips ?? []) for (const s of c.speakers) s.voice = 'bf_emma';
-      }
+      for (const u of pack.units) u.level = level;
+      if (!soloUnAcento) pack.units[1]!.clips![0]!.speakers[0]!.voice = 'bf_emma';
       return pack;
     };
     expect(codigos(enNivel('B2', true))).toEqual(['clip-accent']);
