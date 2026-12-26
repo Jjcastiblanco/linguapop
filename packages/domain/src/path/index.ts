@@ -7,6 +7,7 @@ export {
 } from './chest';
 export {
   isNovaUnlocked,
+  novaInLevels,
   learningPath,
   type ChestStatus,
   type LessonStatus,

@@ -118,6 +118,8 @@ export function ExamScreen({ mode = 'examen' }: { mode?: ExamMode }) {
     const mine = epoch.current;
     let next: ScreenState;
     try {
+      // Con el botón atrás la grabación sigue subiendo: sin esperarla, su tarea saldría sin ella.
+      await composition.exam.voiceSettled();
       let status = await composition.exam.status(mode);
       const { attempt } = status;
       // La última sección ya se cerró y el envío no llegó: se envía ahora.

@@ -68,6 +68,7 @@ function examenFijo(estado: ExamStatus): ExamRemote {
     answerText: vi.fn(async () => undefined),
     listen: vi.fn(async () => ({ url: 'https://audio.test/1.mp3', plays: 1 })),
     uploadVoice: vi.fn(async () => ({ takes: 1 })),
+    voiceSettled: vi.fn(async () => undefined),
     closeSection: vi.fn(async () => estado),
     startSection: vi.fn(async () => estado),
     submit: vi.fn(async () => estado),

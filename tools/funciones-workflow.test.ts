@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { load } from 'js-yaml';
@@ -83,6 +83,76 @@ describe('publicación de las funciones de Supabase (épica 14)', () => {
   it('el token de Cloudflare solo llega a los pasos de credenciales y de secretos', () => {
     const conToken = pasos.filter((p) => p.env?.CF_API_TOKEN).map((p) => p.name);
     expect(conToken).toEqual(['Comprobar credenciales', 'Fijar los secretos del proveedor']);
+  });
+
+  describe('espera de las migraciones', () => {
+    const espera = paso('Esperar las migraciones de este cambio');
+
+    /** Con un `gh` falso: los archivos del cambio y lo que responde la corrida en cada consulta (se repite la última). */
+    function esperar(archivos: string[], corridas: string[]) {
+      const bin = mkdtempSync(join(tmpdir(), 'gh-'));
+      writeFileSync(join(bin, 'archivos'), archivos.join('\n'));
+      writeFileSync(join(bin, 'corridas'), corridas.join('\n') + '\n');
+      writeFileSync(
+        join(bin, 'gh'),
+        `#!/bin/bash
+case "$2" in
+  */compare/*) cat "${bin}/archivos" ;;
+  *migraciones.yml*head_sha=nuevo*)
+    estado="$(head -n 1 "${bin}/corridas")"
+    if [ "$(wc -l < "${bin}/corridas")" -gt 1 ]; then sed -i 1d "${bin}/corridas"; fi
+    if [ "$estado" = "error" ]; then exit 1; fi
+    echo "$estado" ;;
+  *) exit 9 ;;
+esac
+`,
+        { mode: 0o755 },
+      );
+      writeFileSync(join(bin, 'sleep'), '#!/bin/bash\n', { mode: 0o755 });
+      return correr(espera.run!, {
+        PATH: `${bin}:${process.env.PATH ?? ''}`,
+        GITHUB_REPOSITORY: 'a/b',
+        ANTES: 'viejo',
+        COMMIT: 'nuevo',
+      });
+    }
+    const MIGRACION = 'supabase/migrations/1_a.sql';
+
+    it('solo en un push y antes de publicar', () => {
+      expect(espera.if).toBe(
+        "steps.credenciales.outputs.listas == 'true' && github.event_name == 'push'",
+      );
+      expect(pasos.indexOf(espera)).toBeLessThan(
+        pasos.indexOf(paso('Fijar los secretos del proveedor')),
+      );
+      expect(texto).toMatch(/^permissions:\n(?: .*\n)*? {2}actions: read$/m);
+    });
+
+    it('sin migraciones en el cambio no espera', () => {
+      const r = esperar(['supabase/functions/examen/core.ts'], ['completed failure']);
+      expect(r.codigo).toBe(0);
+    });
+
+    it('espera a que terminen bien, aunque la corrida aún no exista o GitHub falle una vez', () => {
+      const r = esperar(
+        [MIGRACION],
+        ['null null', 'error', 'in_progress null', 'completed success'],
+      );
+      expect(r.codigo).toBe(0);
+      expect(r.salida).toContain('terminaron bien');
+    });
+
+    it.each(['completed failure', 'completed cancelled'])('con «%s» no publica', (corrida) => {
+      const r = esperar([MIGRACION], ['queued null', corrida]);
+      expect(r.codigo).not.toBe(0);
+      expect(r.salida).toContain('::error::Las migraciones de este cambio no terminaron bien');
+    });
+
+    it('si no terminan nunca, falla', () => {
+      const r = esperar([MIGRACION], ['in_progress null']);
+      expect(r.codigo).not.toBe(0);
+      expect(r.salida).toContain('no terminaron en 10 minutos');
+    });
   });
 
   describe('comprobación de credenciales', () => {

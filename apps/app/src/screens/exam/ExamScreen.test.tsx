@@ -214,6 +214,7 @@ function examenFingido(
       cambiar(slot, { takes });
       return { takes };
     }),
+    voiceSettled: vi.fn(async () => undefined),
     appeal: vi.fn(async () => Promise.reject(new ExamError('unavailable'))),
     submit: vi.fn(async (_id: string): Promise<ExamStatus> => {
       if (estado.attempt?.status === 'abierto' && seccion?.skill !== orden().at(-1))
@@ -902,6 +903,88 @@ describe('examen con habla (historia 6)', () => {
     await tocar('Anterior');
     expect(await screen.findByText('Grabado')).toBeInTheDocument();
     expect(await boton('Regrabar (1 vez)')).toBeInTheDocument();
+  });
+
+  describe('atrás durante una subida', () => {
+    /** Deja la próxima subida en el aire; `voiceSettled` la espera, como el adaptador. */
+    function retener(exam: ReturnType<typeof examenFingido>) {
+      let sigue!: (bien: boolean) => void;
+      const llegada = new Promise<boolean>((resolve) => (sigue = resolve));
+      const deVerdad = exam.uploadVoice.getMockImplementation()!;
+      exam.uploadVoice.mockImplementationOnce(async (...args) => {
+        if (!(await llegada)) throw new ExamError('network');
+        return deVerdad(...args);
+      });
+      exam.voiceSettled.mockImplementation(async () => {
+        await Promise.allSettled(exam.uploadVoice.mock.results.map((r) => r.value));
+      });
+      return (bien: boolean) => act(async () => sigue(bien));
+    }
+    type Abierto = Awaited<ReturnType<typeof enHabla>>;
+    /** Sale con atrás, vuelve y comprueba que el estado no se pide hasta que la subida termina. */
+    async function salirYVolver({ router, exam }: Abierto) {
+      await act(async () => void (await router.navigate('/aprender')));
+      expect(screen.queryByTestId('exam-screen')).toBeNull();
+      const lecturas = exam.status.mock.calls.length;
+      await act(async () => void (await router.navigate('/mundo/A1/examen')));
+      expect(await screen.findByText('Cargando…')).toBeInTheDocument();
+      expect(exam.status.mock.calls.length).toBe(lecturas);
+    }
+
+    it('primera toma: al volver la tarea sale grabada', async () => {
+      const app = await enHabla();
+      const terminar = retener(app.exam);
+      await tocar('Grabar');
+      await tocar('Detener');
+      await salirYVolver(app);
+      await terminar(true);
+      await tocar('Anterior');
+      expect(await screen.findByText('Grabado')).toBeInTheDocument();
+      expect(await boton('Regrabar (1 vez)')).toBeInTheDocument();
+    });
+
+    it('regrabación: al volver las dos tomas están usadas', async () => {
+      const app = await enHabla();
+      await tocar('Grabar');
+      await tocar('Detener');
+      await screen.findByText('Grabado');
+      const terminar = retener(app.exam);
+      await tocar('Regrabar (1 vez)');
+      await tocar('Detener');
+      await salirYVolver(app);
+      await terminar(true);
+      await tocar('Anterior');
+      expect(await screen.findByText('Grabado')).toBeInTheDocument();
+      expect(within(screen.getByTestId('exam-speak')).queryByRole('button')).toBeNull();
+    });
+
+    it('si la subida falla, la tarea sale sin grabar y se puede grabar', async () => {
+      const app = await enHabla();
+      const terminar = retener(app.exam);
+      await tocar('Grabar');
+      await tocar('Detener');
+      await salirYVolver(app);
+      await terminar(false);
+      expect(await screen.findByTestId('exam-progress')).toHaveTextContent('Tarea 1 de 2');
+      expect(await boton('Grabar')).toBeInTheDocument();
+    });
+
+    it('tras salir no se reintenta la que había fallado', async () => {
+      const app = await enHabla();
+      app.subir.mockImplementationOnce(sinRed);
+      await tocar('Grabar');
+      await tocar('Detener');
+      await screen.findByRole('alert');
+      await tocar('Siguiente');
+      const terminar = retener(app.exam);
+      await tocar('Grabar');
+      await tocar('Detener');
+      await tocar('Enviar');
+      await salirYVolver(app);
+      await terminar(true);
+      expect(await screen.findByTestId('exam-progress')).toHaveTextContent('Tarea 1 de 2');
+      expect(app.subir.mock.calls.map((c) => c[1])).toEqual([9, 10]);
+    });
   });
 
   it('✕ descarta la grabación y suelta el micrófono sin subir nada', async () => {

@@ -1,6 +1,6 @@
-import { seedCourse } from '@linguapop/content';
+import { buildTestLevelPacks, seedCourse, type Level } from '@linguapop/content';
 import { describe, expect, it } from 'vitest';
-import { CHEST_XP, isNovaUnlocked, learningPath, rollChestReward } from './index';
+import { CHEST_XP, isNovaUnlocked, learningPath, novaInLevels, rollChestReward } from './index';
 
 const units = seedCourse.units;
 const camino = (lessonsDone: Record<string, number> = {}, chestsOpened: string[] = []) =>
@@ -90,6 +90,43 @@ describe('Nova', () => {
     expect(isNovaUnlocked(units, { 'u-saludos': 2 })).toBe(false);
     expect(isNovaUnlocked(units, { 'u-saludos': 3 })).toBe(true);
     expect(isNovaUnlocked([], {})).toBe(false);
+  });
+
+  describe('con el currículo nuevo', () => {
+    const [A1, A2] = buildTestLevelPacks();
+    const packs = { A1: A1!, A2: A2! };
+    const unidades = (
+      lessonsDone: Record<string, number>,
+      levelsPassed: Level[] = [],
+      de: Parameters<typeof novaInLevels>[0] = packs,
+    ) => {
+      const { open, topics } = novaInLevels(de, { lessonsDone, levelsPassed });
+      return { open, unidades: [...new Set(topics.map((d) => d.unitId))].sort() };
+    };
+
+    it('cerrada sin la primera unidad ni un nivel aprobado', () => {
+      expect(unidades({ 'u-saludos': 2 })).toEqual({ open: false, unidades: [] });
+    });
+
+    it('con la primera unidad, los temas de las unidades abiertas de A1', () => {
+      expect(unidades({ 'u-saludos': 3 })).toEqual({
+        open: true,
+        unidades: ['u-comida', 'u-saludos'],
+      });
+    });
+
+    it('con A1 aprobado sin lecciones, todos los de A1 y los de la primera unidad de A2', () => {
+      expect(unidades({}, ['A1'])).toEqual({
+        open: true,
+        unidades: ['u-comida', 'u-familia', 'u-saludos', 'u-viajes'],
+      });
+    });
+
+    it('con C2 aprobado, todos; con un paquete sin bajar, los que haya', () => {
+      expect(unidades({}, ['C2']).unidades).toHaveLength(5);
+      expect(unidades({}, ['A1'], { A2: A2! })).toEqual({ open: true, unidades: ['u-viajes'] });
+      expect(unidades({}, ['A1'], {})).toEqual({ open: true, unidades: [] });
+    });
   });
 });
 

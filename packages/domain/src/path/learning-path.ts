@@ -1,5 +1,6 @@
-import type { Course, Lesson, Unit } from '@linguapop/content';
+import { LEVELS, type Course, type Lesson, type Level, type Unit } from '@linguapop/content';
 import { isUnitComplete, isUnitUnlocked } from '../practice';
+import { freeReview, levelView } from '../progress/levels';
 
 /**
  * Estado de una lección en el camino: `done` ya hecha (se puede repetir), `current` la siguiente
@@ -64,4 +65,26 @@ export function isNovaUnlocked(
 ): boolean {
   const first = units[0];
   return first !== undefined && isUnitComplete(first, lessonsDone);
+}
+
+/**
+ * Nova con el currículo nuevo: contesta tras la primera unidad de A1 o con un nivel aprobado. `topics` son los de los
+ * niveles alcanzados y, en TU NIVEL, los de sus unidades abiertas (todas en repaso libre). Un paquete que aún no está
+ * en memoria no aporta temas.
+ */
+export function novaInLevels<T extends { unitId: string }>(
+  packs: Partial<Record<Level, { units: readonly Unit[]; dialogues: readonly T[] }>>,
+  progress: { lessonsDone: Readonly<Record<string, number>>; levelsPassed: Level[] },
+): { open: boolean; topics: T[] } {
+  const { lessonsDone, levelsPassed } = progress;
+  const open = levelsPassed.length > 0 || isNovaUnlocked([...(packs.A1?.units ?? [])], lessonsDone);
+  if (!open) return { open, topics: [] };
+  const topics = LEVELS.flatMap((level) => {
+    const pack = packs[level];
+    const view = levelView(progress, level);
+    if (!pack || view === 'locked') return [];
+    if (view === 'reached' || freeReview(progress)) return [...pack.dialogues];
+    return pack.dialogues.filter((d) => isUnitUnlocked(pack.units, lessonsDone, d.unitId));
+  });
+  return { open, topics };
 }

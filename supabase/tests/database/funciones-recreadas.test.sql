@@ -6,7 +6,7 @@
 -- cohortes, liga-mas-barata, retencion, eventos-del-servidor, reiniciar-progreso, examen-de-nivel, ai-usage,
 -- escritura-con-ia, escucha, habla, plazo-por-seccion, simulacro y apelacion.
 begin;
-select plan(53);
+select plan(54);
 
 -- Por firma exacta (como retencion.test.sql): si cambia la firma, falla en vez de leer otra sobrecarga.
 create function pg_temp.cuerpo(p_funcion regprocedure) returns text
@@ -190,6 +190,10 @@ select ok(pg_temp.cuerpo('public.exam_status(uuid, text, jsonb)') ~ $re$'appeals
 select ok(pg_temp.cuerpo('public.exam_status(uuid, text, jsonb)') ~ 'public\.exam_today_result\(p_user, p_mode\)'
     and pg_temp.cuerpo('public.exam_today_result(uuid, text)') ~ $re$a\.graded_at at time zone 'America/Bogota'$re$,
   '20261229 apelacion: el resultado de hoy es el mismo que se puede apelar (20261214)');
+
+-- Recreada en 20261230 (id de nivel por época) -------------------------------------------------------------------------
+select ok(pg_temp.cuerpo('public.exam_level_passed_id(uuid, text)') ~ 'from public\.data_epoch',
+  '20261230 id_de_nivel_por_epoca: el id de level_passed lleva la época de datos');
 
 select * from finish();
 rollback;

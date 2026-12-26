@@ -1,7 +1,6 @@
 import {
   PRICES,
   dayKey,
-  isNovaUnlocked,
   isUnitComplete,
   monthKey,
   practiceConfig,
@@ -19,6 +18,7 @@ import {
 import { localized, t, type TextKey } from '../../i18n';
 import { Modal } from '../../ui/Modal';
 import { activatePro as switchToPro, buyItem, type BuyOutcome } from '../shop';
+import { useNova } from '../call/useNova';
 import styles from './PracticeScreen.module.css';
 
 /** Ruta de la sesión de práctica ya iniciada en el almacén de lección. */
@@ -62,7 +62,7 @@ export function PracticeScreen() {
   const today = dayKey(composition.clock.now(), progress.settings.timeZone);
   const pro = progress.settings.plan === 'pro';
   const reviewCount = progress.errors.length + Object.keys(progress.words).length;
-  const novaOpen = isNovaUnlocked(units, progress.lessonsDone);
+  const novaOpen = useNova().open;
   const shieldUsed = progress.streak.shieldMonth === monthKey(today);
   const words = Object.keys(progress.words);
 

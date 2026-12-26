@@ -189,6 +189,11 @@ export interface ExamRemote {
     clip: ExamVoiceClip,
     rerecord: boolean,
   ): Promise<{ takes: number }>;
+  /**
+   * Espera las subidas de voz en curso, también las de una pantalla que ya se cerró: leer el estado antes de que lleguen
+   * daría la tarea sin su grabación. Nunca rechaza y tiene tope; sin subidas, sigue enseguida.
+   */
+  voiceSettled(): Promise<void>;
   /** Termina la sección actual y devuelve el estado nuevo. Repetirlo no cambia nada; no se vuelve a abrir. */
   closeSection(attemptId: string, skill: ExamSkill, mode?: ExamMode): Promise<ExamStatus>;
   /**

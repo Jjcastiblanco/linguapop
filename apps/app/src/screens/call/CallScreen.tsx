@@ -1,10 +1,4 @@
-import {
-  currentUnitId,
-  estimatedLevel,
-  isNovaUnlocked,
-  type FluencyLabel,
-  type CallState,
-} from '@linguapop/domain';
+import { estimatedLevel, type FluencyLabel, type CallState } from '@linguapop/domain';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useBlocker, useNavigate } from 'react-router';
 import { useAccount, useCall, useProgress, useServices, useUi } from '../../composition/context';
@@ -13,6 +7,7 @@ import { Fox, Nova } from '../../mascots';
 import { Modal } from '../../ui/Modal';
 import styles from './CallScreen.module.css';
 import { FreeTalk } from './FreeTalk';
+import { useNova } from './useNova';
 
 const LABELS: Record<FluencyLabel, TextKey> = {
   excellent: 'call.fluency.excellent',
@@ -36,10 +31,10 @@ export function CallScreen() {
   const account = useAccount();
   const [freeTalk, setFreeTalk] = useState(false);
   const navigate = useNavigate();
-  const { units, dialogues } = composition.course;
+  const { units } = composition.course;
 
   const pro = progress.settings.plan === 'pro';
-  const novaOpen = isNovaUnlocked(units, progress.lessonsDone);
+  const nova = useNova();
 
   // Al salir de la pantalla se cuelga (si hacía falta, queda registrada) y se limpia todo.
   useEffect(
@@ -91,7 +86,7 @@ export function CallScreen() {
       </div>
     );
   }
-  if (!novaOpen) {
+  if (!nova.open) {
     return (
       <div className={styles.screen}>
         <Modal title={t('call.locked.title')} onClose={() => navigate('/aprender')}>
@@ -110,20 +105,12 @@ export function CallScreen() {
     );
   }
 
-  const available = (() => {
-    const max = Math.max(
-      0,
-      units.findIndex((u) => u.id === currentUnitId(units, progress.lessonsDone)),
-    );
-    return dialogues.filter((d) => units.findIndex((u) => u.id === d.unitId) <= max);
-  })();
-
   if (!call || call.phase === 'cancelled') {
     return (
       <Setup
-        topics={available}
+        topics={nova.topics}
         onCall={(id) => {
-          const topic = dialogues.find((d) => d.id === id);
+          const topic = nova.topics.find((d) => d.id === id);
           if (topic) callStore.getState().start(topic);
         }}
         onCancel={() => navigate('/aprender')}
@@ -165,7 +152,9 @@ function Setup({
   onCancel: () => void;
 }) {
   const { composition } = useServices();
-  const [selected, setSelected] = useState(topics[0]?.id ?? '');
+  const [picked, setPicked] = useState<string | null>(null);
+  // Los temas cambian cuando termina de bajar un paquete: si el elegido ya no está, vale el primero.
+  const selected = topics.find((topic) => topic.id === picked)?.id ?? topics[0]?.id ?? '';
   const caps = composition.speech.capabilities();
   const voice = caps.canSpeak && caps.canListen;
   return (
@@ -183,7 +172,7 @@ function Setup({
               type="button"
               className={styles.pill}
               aria-pressed={selected === topic.id}
-              onClick={() => setSelected(topic.id)}
+              onClick={() => setPicked(topic.id)}
             >
               {topic.emoji} {localized(topic.title, topic.en?.title)}
             </button>
