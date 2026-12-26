@@ -197,12 +197,12 @@
         {
           "id": "emma",
           "name": "Emma",
-          "voice": "bf_emma"
+          "voice": "af_heart"
         },
         {
           "id": "george",
           "name": "George",
-          "voice": "bm_george"
+          "voice": "am_fenrir"
         }
       ],
       "lines": [
