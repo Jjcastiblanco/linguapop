@@ -1,13 +1,15 @@
 import { LEVELS, type Level } from '@linguapop/content';
-import { ExamError, type ExamQuestion, type ExamStatus } from '@linguapop/domain';
+import { ExamError, type ExamQuestion, type ExamSection, type ExamStatus } from '@linguapop/domain';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router';
+import type { MicProblem } from '../../composition/adapters/mic-recorder';
 import { useCurriculumFlag, useOnline, useServices } from '../../composition/context';
 import { t } from '../../i18n';
 import { Modal } from '../../ui/Modal';
 import styles from './Exam.module.css';
-import { ExamResult } from './ExamResult';
 import { isTaskSkill, skillName } from './ExamGate';
+import { ExamResult } from './ExamResult';
+import { clock } from './formato';
 import { useExamVoice, type SlotVoice } from './useExamVoice';
 
 type ScreenState =
@@ -20,12 +22,70 @@ type ScreenState =
 const isLevel = (x: string | undefined): x is Level =>
   (LEVELS as readonly string[]).includes(x ?? '');
 
+/** Cada cuánto se guarda sola la escritura mientras se escribe. */
+export const AUTOSAVE_MS = 3_000;
+/** Con el tiempo cumplido, lo que se espera lo que va en camino: la gracia del servidor (más larga para la voz). */
+const SAVE_GRACE_MS = 30_000;
+const VOICE_GRACE_MS = 120_000;
+/** Lo que se espera el envío: el servidor califica en la misma petición. */
+const SUBMIT_WAIT_MS = 150_000;
+/** Desde cuántos segundos se avisa que queda poco. */
+const LAST_SECONDS = 60;
+
+/** El intento abierto con su sección abierta: hay preguntas que mostrar. */
+const isOpen = (status: ExamStatus) =>
+  status.attempt?.status === 'abierto' &&
+  status.attempt.section?.open === true &&
+  status.attempt.questions.length > 0;
+
+/** El intento abierto con la sección ya cerrada, armado aquí cuando el servidor no contesta. */
+function closedLocally(status: ExamStatus): ExamStatus {
+  const { attempt } = status;
+  if (!attempt?.section) return status;
+  return {
+    ...status,
+    attempt: {
+      ...attempt,
+      questions: [],
+      section: { ...attempt.section, open: false, remainingS: 0 },
+    },
+  };
+}
+
+/**
+ * El estado releído con preguntas en pantalla. Si esa misma sección ya se cerró en el servidor, se queda lo que hay con
+ * 0 segundos: `Quiz` guarda lo que falte y pasa, en vez de desaparecer con lo escrito.
+ */
+function reread(now: ExamStatus, next: ExamStatus): ExamStatus {
+  const mine = now.attempt;
+  const theirs = next.attempt;
+  const closed =
+    isOpen(now) &&
+    theirs?.status === 'abierto' &&
+    theirs.id === mine?.id &&
+    theirs.section?.skill === mine.section?.skill &&
+    theirs.section?.open === false;
+  if (!closed) return next;
+  return { ...now, attempt: { ...mine!, section: { ...mine!.section!, remainingS: 0 } } };
+}
+
+/** Espera a lo sumo `ms`; `null` si no alcanzó. */
+function within<T>(ms: number, work: Promise<T>): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), ms);
+  });
+  return Promise.race([work, timeout]).finally(() => clearTimeout(timer));
+}
+
 /**
  * Examen de nivel a pantalla completa (`/mundo/:level/examen`), sin barras, vidas, chip ni emojis (AD-51). Todo
- * sale de `estado` (AD-38): con un intento abierto muestra una pregunta (de lectura o de escucha, que se oye y se
- * repite una vez, sin subtítulos) o tarea (de escritura, o de habla, que se graba) por
- * pantalla; con el resultado de hoy, «¡APROBASTE!» o «Esta vez no» (`ExamResult`); con la escritura o el habla
- * pendientes de la IA, un aviso y la vuelta al mapa. Salir del resultado pide una sincronización para traer el nivel aprobado.
+ * sale de `estado` (AD-38), en este orden: con una sección abierta muestra una pregunta (de lectura o de escucha, que se
+ * oye y se repite una vez, sin subtítulos) o tarea (de escritura, o de habla, que se graba) por pantalla, con el tiempo
+ * que queda; entre secciones, la que sigue y «Empezar sección»; cerrado sin nota, «Estamos calificando»; y con el
+ * resultado de hoy, «¡APROBASTE!» o «Esta vez no» (`ExamResult`). Un resultado nunca tapa un intento en curso. Al volver
+ * al frente o recuperar la red se relee `estado` sin quitar las preguntas. Salir del resultado pide una sincronización
+ * para traer el nivel aprobado.
  */
 export function ExamScreen() {
   const param = useParams().level;
@@ -33,32 +93,70 @@ export function ExamScreen() {
   const { composition } = useServices();
   const online = useOnline();
   const [state, setState] = useState<ScreenState>({ kind: 'loading' });
+  // Cada cambio de pantalla sube la cuenta: una lectura que empezó antes ya no la pisa.
+  const epoch = useRef(0);
+  const commit = useCallback((next: ScreenState) => {
+    epoch.current += 1;
+    setState(next);
+  }, []);
 
   const load = useCallback(async () => {
-    setState({ kind: 'loading' });
+    commit({ kind: 'loading' });
+    const mine = epoch.current;
+    let next: ScreenState;
     try {
-      setState({ kind: 'ready', status: await composition.exam.status() });
+      let status = await composition.exam.status();
+      const { attempt } = status;
+      // La última sección ya se cerró y el envío no llegó: se envía ahora.
+      if (attempt?.status === 'abierto' && attempt.section?.open === false && !attempt.section.next)
+        status = await composition.exam.submit(attempt.id).catch(() => status);
+      next = { kind: 'ready', status };
     } catch (e) {
       const reason = e instanceof ExamError ? e.reason : 'unavailable';
-      setState(
-        reason === 'flag-off' || reason === 'signed-out' ? { kind: 'leave' } : { kind: 'error' },
-      );
+      next =
+        reason === 'flag-off' || reason === 'signed-out' ? { kind: 'leave' } : { kind: 'error' };
     }
-  }, [composition]);
+    if (mine === epoch.current) commit(next);
+  }, [composition, commit]);
+
+  /** Relee `estado` sin quitar la pantalla; si no se puede, se queda como está. */
+  const refresh = useCallback(async () => {
+    const mine = epoch.current;
+    let status: ExamStatus;
+    try {
+      status = await composition.exam.status();
+    } catch (e) {
+      const reason = e instanceof ExamError ? e.reason : 'unavailable';
+      if (mine === epoch.current && (reason === 'flag-off' || reason === 'signed-out'))
+        commit({ kind: 'leave' });
+      return;
+    }
+    if (mine !== epoch.current) return;
+    epoch.current += 1;
+    setState((now) =>
+      now.kind === 'ready' ? { kind: 'ready', status: reread(now.status, status) } : now,
+    );
+  }, [composition, commit]);
 
   // Con las preguntas en pantalla, perder la conexión no las quita ni las recarga al volver: se perdería el texto o
-  // la grabación que aún no subió.
-  const quizOpen =
-    state.kind === 'ready' &&
-    state.status.attempt?.status === 'abierto' &&
-    state.status.attempt.questions.length > 0;
-  const keepQuiz = useRef(false);
+  // la grabación que aún no subió. Solo se ajusta el tiempo.
+  const quizOpen = state.kind === 'ready' && isOpen(state.status);
+  const inAttempt = state.kind === 'ready' && state.status.attempt !== null;
+  const showing = useRef({ quizOpen, inAttempt });
   useEffect(() => {
-    keepQuiz.current = quizOpen;
-  }, [quizOpen]);
+    showing.current = { quizOpen, inAttempt };
+  }, [quizOpen, inAttempt]);
   useEffect(() => {
-    if (online && !keepQuiz.current) void load();
-  }, [online, load]);
+    if (online) void (showing.current.quizOpen ? refresh() : load());
+  }, [online, load, refresh]);
+  // En segundo plano el reloj del aparato puede detenerse: al volver manda el del servidor.
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === 'visible' && showing.current.inAttempt) void refresh();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [refresh]);
 
   if (!isLevel(param) || !enabled || state.kind === 'leave')
     return <Navigate to="/aprender" replace />;
@@ -83,49 +181,61 @@ export function ExamScreen() {
       </Shell>
     );
   }
-  if (state.kind === 'error') {
-    return (
-      <Shell exitTo={world}>
-        <p className={styles.notice} role="status">
-          {t('exam.gate.error')}
-        </p>
-        <button type="button" className={styles.ghost} onClick={() => void load()}>
-          {t('exam.retry')}
-        </button>
-      </Shell>
-    );
-  }
+  const failed = (
+    <Shell exitTo={world}>
+      <p className={styles.notice} role="status">
+        {t('exam.gate.error')}
+      </p>
+      <button type="button" className={styles.ghost} onClick={() => void load()}>
+        {t('exam.retry')}
+      </button>
+    </Shell>
+  );
+  if (state.kind === 'error') return failed;
 
   const { status } = state;
-  if (status.attempt?.status === 'pendiente_ia') return <PendingAi />;
-  if (status.attempt?.status === 'abierto' && status.attempt.questions.length > 0) {
-    return (
-      <Quiz
-        key={status.attempt.id}
-        status={status}
-        exitTo={world}
-        online={online}
-        onSubmitted={(next) => setState({ kind: 'ready', status: next, celebrate: true })}
-        onStale={() => void load()}
-      />
-    );
+  const { attempt } = status;
+  if (attempt?.status === 'abierto') {
+    const { section } = attempt;
+    if (section && isOpen(status)) {
+      return (
+        <Quiz
+          // Cada sección trae sus preguntas: sin ella en la clave, las respuestas quedarían desalineadas.
+          key={`${attempt.id}:${section.skill}`}
+          status={status}
+          section={section}
+          exitTo={world}
+          online={online}
+          onFinished={(next) =>
+            commit({
+              kind: 'ready',
+              status: next ?? closedLocally(status),
+              celebrate: next?.attempt === null,
+            })
+          }
+          onStale={() => void refresh()}
+        />
+      );
+    }
+    if (section && !section.open && section.next) {
+      return (
+        <SectionBreak
+          key={`${attempt.id}:${section.next.skill}`}
+          status={status}
+          next={section.next}
+          exitTo={world}
+          onStarted={(next) => commit({ kind: 'ready', status: next })}
+          onStale={() => void refresh()}
+        />
+      );
+    }
+    // Función anterior a las secciones: sin saber qué sección toca no se ofrece seguir ni enviar.
+    if (!section || section.open) return failed;
   }
+  if (attempt) return <Grading onRetry={() => void load()} />;
   if (status.result) {
     return (
       <ExamResult status={{ ...status, result: status.result }} celebrate={!!state.celebrate} />
-    );
-  }
-  if (status.attempt) {
-    // Enviado o calificándose: otra lectura de `estado` lo termina de calificar.
-    return (
-      <Shell exitTo={world}>
-        <p className={styles.notice} role="status">
-          {t('exam.loading')}
-        </p>
-        <button type="button" className={styles.ghost} onClick={() => void load()}>
-          {t('exam.retry')}
-        </button>
-      </Shell>
     );
   }
   return <Navigate to={world} replace />;
@@ -166,9 +276,6 @@ function Shell({
 /** Palabras de un texto (para el contador de la escritura). */
 const wordCount = (text: string) => text.split(/\s+/).filter(Boolean).length;
 
-/** Segundos como `0:07`. */
-const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-
 /** Lo que dura como máximo una grabación, en segundos (la corta la grabadora). */
 const MAX_VOICE_SECONDS = 60;
 
@@ -179,32 +286,57 @@ function unanswered(q: ExamQuestion): boolean {
   return q.answer === null;
 }
 
+/**
+ * Segundos que le quedan a la sección: cuenta hacia atrás desde los que mandó el servidor con un reloj que no depende de
+ * la hora del teléfono. Vuelve a empezar con cada lectura de `estado`.
+ */
+function useCountdown(section: ExamSection): number {
+  const [left, setLeft] = useState(section.remainingS);
+  useEffect(() => {
+    const from = performance.now();
+    const tick = () => {
+      const spent = Math.floor((performance.now() - from) / 1000);
+      setLeft(Math.max(0, section.remainingS - spent));
+    };
+    tick();
+    const timer = setInterval(tick, 250);
+    return () => clearInterval(timer);
+  }, [section]);
+  return left;
+}
+
 /** Largo máximo de una respuesta escrita (el servidor lo vuelve a comprobar). */
 const MAX_TEXT = 1000;
 
+/** Las preguntas de la sección abierta, con el tiempo que queda. Se monta de nuevo en cada sección. */
 function Quiz({
   status,
+  section,
   exitTo,
   online,
-  onSubmitted,
+  onFinished,
   onStale,
 }: {
   status: ExamStatus;
+  section: ExamSection;
   exitTo: string;
   online: boolean;
-  onSubmitted: (next: ExamStatus) => void;
+  /** La sección terminó (o el examen se envió); `null` si se cumplió el plazo y el servidor no contestó. */
+  onFinished: (next: ExamStatus | null) => void;
   /**
-   * El intento ya no está como se ve (cerrado, vencido o enviado en otra pestaña) o la sesión o el interruptor
-   * cambiaron: vuelve a leer `estado`, que muestra el resultado o sale.
+   * La sección ya no está como se ve (terminada o enviada en otra pestaña, vencida) o la sesión o el interruptor
+   * cambiaron: vuelve a leer `estado`.
    */
   onStale: () => void;
 }) {
   const { composition } = useServices();
   const attempt = status.attempt!;
   const questions = attempt.questions;
+  const lastSection = section.next === null;
   const [answers, setAnswers] = useState<(number | null)[]>(() => questions.map((q) => q.answer));
-  // Escritura: el texto de cada tarea, restaurado desde `estado`.
+  // Escritura: el texto de cada tarea, restaurado desde `estado`. La referencia la leen el autoguardado y el cierre.
   const [texts, setTexts] = useState<string[]>(() => questions.map((q) => q.text ?? ''));
+  const written = useRef(texts);
   const [index, setIndex] = useState(() => Math.max(0, questions.findIndex(unanswered)));
   const [saveError, setSaveError] = useState(false);
   // Escucha: reproducciones contadas por el servidor (restauradas desde `estado`), la pregunta cuyo audio se pide o
@@ -215,18 +347,43 @@ function Quiz({
   const [retrySlots, setRetrySlots] = useState<ReadonlySet<number>>(() => new Set());
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState(false);
+  // Terminar con preguntas sin responder pide confirmar: una sección terminada no se vuelve a abrir.
+  const [confirming, setConfirming] = useState(false);
+  // Se cumplió el plazo: la pantalla se cierra sola y nada más cambia lo respondido.
+  const [timeUp, setTimeUp] = useState(false);
+  const over = useRef(false);
+  // «Terminar sección» o «Enviar» ya está en el servidor: vale su respuesta aunque el plazo se cumpla mientras tanto.
+  const closing = useRef(false);
+  const leaving = useRef(false);
+  const mounted = useRef(true);
+  const stale = () => {
+    if (!over.current) onStale();
+  };
   // Habla: grabar y subir; `lost`, las tareas cuya grabación no llegó y hay que confirmar antes de enviar.
-  const voice = useExamVoice(attempt.id, questions, onStale);
+  const voice = useExamVoice(attempt.id, questions, stale);
   const [lost, setLost] = useState<number[]>([]);
   const [exiting, setExiting] = useState(false);
+  const left = useCountdown(section);
+  const busy = submitting || exiting || timeUp;
   const q = questions[index]!;
   const last = index === questions.length - 1;
 
-  // Las respuestas se guardan de una en una, en orden; enviar espera a que terminen todas.
+  // Las respuestas se guardan de una en una, en orden; terminar espera a que terminen todas.
   const saves = useRef<Promise<void>>(Promise.resolve());
   const latest = useRef(new Map<number, number>());
   const saved = useRef<(number | null)[]>(questions.map((x) => x.answer));
+  const failedChoices = useRef(0);
+  // Lo último guardado y lo último puesto en la cola de cada texto: así no se guarda dos veces lo mismo.
   const savedTexts = useRef<string[]>(questions.map((x) => x.text ?? ''));
+  const queuedTexts = useRef<string[]>(questions.map((x) => x.text ?? ''));
+  const unsaved = () =>
+    questions.some((x, i) => x.skill === 'write' && written.current[i] !== savedTexts.current[i]);
+
+  /** Un guardado rechazado porque la sección o el intento ya se cerraron: hay que releer `estado`. */
+  const checkClosed = (e: unknown) => {
+    if (e instanceof ExamError && (e.detail === 'seccion_cerrada' || e.detail === 'cerrado'))
+      stale();
+  };
 
   const choose = (question: ExamQuestion, i: number, choice: number) => {
     const seq = (latest.current.get(i) ?? 0) + 1;
@@ -237,9 +394,11 @@ function Quiz({
       try {
         await composition.exam.answer(attempt.id, question.slot, choice);
         saved.current[i] = choice;
-      } catch {
+      } catch (e) {
+        checkClosed(e);
         // Solo se deshace si nadie eligió otra cosa después en esa pregunta.
         if (latest.current.get(i) !== seq) return;
+        failedChoices.current += 1;
         const back = saved.current[i] ?? null;
         setAnswers((a) => a.map((x, k) => (k === i ? back : x)));
         setSaveError(true);
@@ -247,24 +406,58 @@ function Quiz({
     });
   };
 
-  /** Guarda el texto de la tarea `i` si cambió desde lo último guardado (al cambiar de pregunta y al enviar). */
+  /** Guarda el texto de la tarea `i` si cambió desde lo último puesto en la cola. */
   const saveText = (i: number) => {
     const question = questions[i]!;
     if (question.skill !== 'write') return;
-    const text = texts[i] ?? '';
-    if (text === savedTexts.current[i]) return;
+    const text = written.current[i] ?? '';
+    if (text === queuedTexts.current[i]) return;
+    queuedTexts.current[i] = text;
     saves.current = saves.current.then(async () => {
       try {
         await composition.exam.answerText(attempt.id, question.slot, text);
         savedTexts.current[i] = text;
-      } catch {
+        if (!unsaved()) setSaveError(false);
+      } catch (e) {
         // El texto queda en pantalla para reintentar: no se pierde lo escrito.
+        if (queuedTexts.current[i] === text) queuedTexts.current[i] = savedTexts.current[i]!;
         setSaveError(true);
+        checkClosed(e);
       }
     });
   };
+  const saveTexts = () => questions.forEach((_, i) => saveText(i));
+
+  // Autoguardado: a lo sumo un guardado cada 3 s mientras se escribe, para no perder el texto si la app se corta.
+  const autosave = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cancelAutosave = () => {
+    if (autosave.current) clearTimeout(autosave.current);
+    autosave.current = null;
+  };
+  const write = (i: number, value: string) => {
+    written.current = written.current.map((x, k) => (k === i ? value : x));
+    setTexts(written.current);
+    autosave.current ??= setTimeout(() => {
+      autosave.current = null;
+      saveText(i);
+    }, AUTOSAVE_MS);
+  };
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      cancelAutosave();
+    };
+  }, []);
+  // Al volver la red se reintenta el texto que no se pudo guardar.
+  const wasOnline = useRef(online);
+  useEffect(() => {
+    if (online && !wasOnline.current && !over.current) saveTexts();
+    wasOnline.current = online;
+  });
 
   const go = (next: number) => {
+    cancelAutosave();
     saveText(index);
     void voice.stop();
     setListenError(null);
@@ -318,7 +511,7 @@ function Quiz({
         markRetry(question.slot, true);
         setListenError(reason === 'network' ? 'network' : 'play');
       } else {
-        onStale();
+        stale();
       }
       return;
     }
@@ -340,33 +533,104 @@ function Quiz({
     setListening(null);
   };
 
-  /** `anyway`: ya aceptó enviar aunque una grabación no haya subido. */
-  const submit = async (anyway = false) => {
+  /** Lo que queda sin responder en esta sección. */
+  const missing = questions.filter((x, i) =>
+    x.skill === 'write'
+      ? !texts[i]?.trim()
+      : x.skill === 'speak'
+        ? !voice.voices.get(x.slot)?.takes
+        : answers[i] === null,
+  ).length;
+
+  const closeWaitMs = lastSection ? SUBMIT_WAIT_MS : SAVE_GRACE_MS;
+  /** Termina la sección en el servidor; en la última, envía el intento. */
+  const close = () =>
+    lastSection
+      ? composition.exam.submit(attempt.id)
+      : composition.exam.closeSection(attempt.id, section.skill);
+
+  /**
+   * «Terminar sección» o «Enviar». `sure`: ya aceptó dejar preguntas sin responder; `anyway`: ya aceptó enviar aunque una
+   * grabación no haya subido. Si el plazo se cumple antes de pedir el cierre, o el cierre falla, sigue `expire`.
+   */
+  const finish = async ({ sure = false, anyway = false } = {}) => {
+    if (over.current) return;
+    if (!lastSection && !sure && missing > 0) {
+      setConfirming(true);
+      return;
+    }
+    setConfirming(false);
     setSubmitting(true);
     setLost([]);
     setSubmitError(false);
     setSaveError(false);
+    cancelAutosave();
     // Todas las tareas con texto sin guardar (también una que falló antes), no solo la de esta pantalla.
-    questions.forEach((_, i) => saveText(i));
+    saveTexts();
+    const failures = failedChoices.current;
     try {
       await saves.current;
-      // Con un texto sin guardar no se envía: el servidor calificaría otra cosa.
-      if (questions.some((x, i) => x.skill === 'write' && texts[i] !== savedTexts.current[i])) {
-        throw new Error('texto sin guardar');
-      }
+      if (over.current) return;
+      // Con una respuesta sin guardar no se termina: el servidor calificaría otra cosa.
+      if (unsaved() || failedChoices.current !== failures) throw new Error('respuesta sin guardar');
       const settled = await voice.settle();
-      if (settled.stale) return; // `onStale` ya vuelve a leer el estado
+      if (over.current) return;
+      if (settled.stale) {
+        // `onStale` ya vuelve a leer el estado.
+        setSubmitting(false);
+        return;
+      }
       if (settled.lost.length > 0 && !anyway) {
         setLost(settled.lost);
         setSubmitting(false);
         return;
       }
-      onSubmitted(await composition.exam.submit(attempt.id));
-    } catch {
-      setSubmitError(true);
+      closing.current = true;
+      // Con tope: una petición colgada no puede frenar para siempre el cierre por plazo.
+      const next = await within(closeWaitMs, close()).finally(() => (closing.current = false));
+      if (!next) throw new Error('sin respuesta');
+      // El envío puede tardar (califica): su resultado vale aunque una relectura ya haya quitado las preguntas.
+      if (!over.current && (mounted.current || lastSection)) onFinished(next);
+    } catch (e) {
+      if (over.current) return;
       setSubmitting(false);
+      if (e instanceof ExamError && e.reason === 'invalid') stale();
+      else setSubmitError(true);
     }
   };
+
+  /**
+   * Se cumplió el plazo: guarda una vez lo escrito, detiene y sube lo grabado, y cierra la sección (o envía) sin
+   * preguntar nada y aunque algo falle.
+   */
+  const expire = async () => {
+    if (over.current || leaving.current || closing.current) return;
+    over.current = true;
+    setTimeUp(true);
+    setSubmitError(false);
+    setConfirming(false);
+    setLost([]);
+    cancelAutosave();
+    player.stop();
+    saveTexts();
+    await within(
+      section.skill === 'speak' ? VOICE_GRACE_MS : SAVE_GRACE_MS,
+      Promise.all([saves.current, voice.flush()]),
+    );
+    if (!mounted.current) return;
+    const next = await within(
+      closeWaitMs,
+      close()
+        .catch(() => composition.exam.status())
+        .catch(() => null),
+    );
+    if (!mounted.current && !(lastSection && next)) return;
+    const stuck = next && isOpen(next) && next.attempt?.section?.skill === section.skill;
+    onFinished(stuck ? null : next);
+  };
+  useEffect(() => {
+    if (left === 0) void expire();
+  });
 
   const sections = status.sections.filter((s) => s.count > 0);
   const sectionIndex = Math.max(
@@ -388,11 +652,14 @@ function Quiz({
     <Shell
       exitTo={exitTo}
       beforeExit={() => {
+        leaving.current = true;
+        cancelAutosave();
         // Salir descarta lo que se esté grabando y suelta el micrófono. Lo que ya se está subiendo se espera: al
         // volver a abrir antes de que llegue, la tarea saldría sin grabar y la grabación nueva se perdería.
         voice.discard();
         setExiting(true);
-        saveText(index);
+        // Todos: el de otra tarea pudo fallar antes.
+        saveTexts();
         return Promise.all([saves.current, voice.uploaded()]).then(() => undefined);
       }}
     >
@@ -406,6 +673,16 @@ function Quiz({
           {t('exam.speak.uploading')}
         </p>
       )}
+      <p
+        className={`${styles.clock} ${left <= LAST_SECONDS ? styles.clockLow : ''}`}
+        data-testid="exam-clock"
+      >
+        {t('exam.time', { time: clock(left) })}
+      </p>
+      {/* Siempre presente para que el lector de pantalla anuncie el cambio. */}
+      <p className={styles.gateNote} role="status" data-testid="exam-time-notice">
+        {timeUp ? t('exam.time.up') : left <= LAST_SECONDS ? t('exam.time.last') : ''}
+      </p>
       <p className={styles.progress} data-testid="exam-progress">
         {t(isTaskSkill(q.skill) ? 'exam.section.task' : 'exam.section', {
           i: sectionIndex + 1,
@@ -421,7 +698,7 @@ function Quiz({
           <button
             type="button"
             className={styles.primary}
-            disabled={listening !== null || listenUsed}
+            disabled={listening !== null || listenUsed || busy}
             aria-busy={listening === index}
             onClick={() => void listen(q, index)}
           >
@@ -453,9 +730,9 @@ function Quiz({
             autoComplete="off"
             autoCapitalize="sentences"
             spellCheck={false}
+            readOnly={busy}
             onChange={(e) => {
-              const value = e.target.value;
-              setTexts((all) => all.map((x, k) => (k === index ? value : x)));
+              write(index, e.target.value);
               setSaveError(false);
             }}
           />
@@ -467,7 +744,7 @@ function Quiz({
         <SpeakTask
           voice={voice.voices.get(q.slot)!}
           seconds={voice.seconds}
-          disabled={submitting || exiting}
+          disabled={busy}
           onRecord={() => void voice.record(q.slot)}
           onStop={() => void voice.stop()}
           onRetry={() => void voice.retry(q.slot)}
@@ -481,6 +758,7 @@ function Quiz({
               role="radio"
               aria-checked={answers[index] === choice}
               className={`${styles.choice} ${answers[index] === choice ? styles.chosen : ''}`}
+              disabled={busy}
               onClick={() => choose(q, index, choice)}
             >
               {option}
@@ -495,14 +773,14 @@ function Quiz({
       )}
       {submitError && (
         <p className={styles.error} role="alert">
-          {t('exam.submitError')}
+          {t(lastSection ? 'exam.submitError' : 'exam.section.finishError')}
         </p>
       )}
       <div className={styles.nav}>
         <button
           type="button"
           className={styles.ghost}
-          disabled={index === 0}
+          disabled={index === 0 || timeUp}
           onClick={() => go(index - 1)}
         >
           {t('exam.prev')}
@@ -511,17 +789,47 @@ function Quiz({
           <button
             type="button"
             className={styles.primary}
-            disabled={submitting || exiting}
-            onClick={() => void submit()}
+            disabled={busy}
+            onClick={() => void finish()}
           >
-            {submitting ? t('exam.submitting') : t('exam.submit')}
+            {t(
+              lastSection
+                ? submitting
+                  ? 'exam.submitting'
+                  : 'exam.submit'
+                : submitting
+                  ? 'exam.section.finishing'
+                  : 'exam.section.finish',
+            )}
           </button>
         ) : (
-          <button type="button" className={styles.primary} onClick={() => go(index + 1)}>
+          <button
+            type="button"
+            className={styles.primary}
+            disabled={timeUp}
+            onClick={() => go(index + 1)}
+          >
             {t('exam.next')}
           </button>
         )}
       </div>
+      {confirming && (
+        <Modal title={t('exam.section.confirm')} onClose={() => setConfirming(false)}>
+          <p className={styles.modalText} data-testid="exam-left">
+            {missing === 1 ? t('exam.section.left.one') : t('exam.section.left', { n: missing })}
+          </p>
+          <button type="button" className={styles.primary} onClick={() => setConfirming(false)}>
+            {t('exam.section.back')}
+          </button>
+          <button
+            type="button"
+            className={styles.ghost}
+            onClick={() => void finish({ sure: true })}
+          >
+            {t('exam.section.finish')}
+          </button>
+        </Modal>
+      )}
       {lost.length > 0 && (
         <Modal title={t('exam.lost.title')} onClose={() => setLost([])}>
           <ul className={styles.rules} data-testid="exam-lost">
@@ -536,7 +844,11 @@ function Quiz({
           <button type="button" className={styles.primary} onClick={() => setLost([])}>
             {t('exam.lost.back')}
           </button>
-          <button type="button" className={styles.ghost} onClick={() => void submit(true)}>
+          <button
+            type="button"
+            className={styles.ghost}
+            onClick={() => void finish({ sure: true, anyway: true })}
+          >
             {t('exam.lost.send')}
           </button>
         </Modal>
@@ -615,18 +927,124 @@ function SpeakTask({
   );
 }
 
-/** La IA no pudo calificar la escritura o el habla: el intento queda pendiente y se califica en otra visita (AD-45). */
-function PendingAi() {
+/**
+ * Entre dos secciones: cuál sigue, cuántas preguntas trae y cuánto dura. Su reloj arranca al tocar «Empezar sección».
+ * Antes de la de habla se comprueba el micrófono; sin él se avisa y se puede seguir.
+ */
+function SectionBreak({
+  status,
+  next,
+  exitTo,
+  onStarted,
+  onStale,
+}: {
+  status: ExamStatus;
+  next: NonNullable<ExamSection['next']>;
+  exitTo: string;
+  onStarted: (next: ExamStatus) => void;
+  /** La sección no está como se ve (otra pestaña, intento cerrado): vuelve a leer `estado`. */
+  onStale: () => void;
+}) {
+  const { composition } = useServices();
+  const [starting, setStarting] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [micProblem, setMicProblem] = useState<MicProblem | null>(null);
+  // El permiso del micrófono puede tardar: si ya salió, no se empieza.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const sections = status.sections.filter((s) => s.count > 0);
+  const index = sections.findIndex((s) => s.skill === next.skill);
+
+  const start = async (withoutMic = false) => {
+    setStarting(true);
+    setFailed(false);
+    setMicProblem(null);
+    try {
+      if (next.skill === 'speak' && !withoutMic) {
+        const problem = await composition.examRecorder.check();
+        if (!mounted.current) return;
+        if (problem) {
+          setMicProblem(problem);
+          setStarting(false);
+          return;
+        }
+      }
+      const opened = await composition.exam.startSection(status.attempt!.id, next.skill);
+      if (mounted.current) onStarted(opened);
+    } catch (e) {
+      if (!mounted.current) return;
+      setStarting(false);
+      if (e instanceof ExamError && e.reason === 'invalid') onStale();
+      else setFailed(true);
+    }
+  };
+
+  return (
+    <Shell exitTo={exitTo}>
+      <div className={styles.break} data-testid="exam-break">
+        <h1 className={styles.question}>
+          {t(isTaskSkill(next.skill) ? 'exam.section.next.task' : 'exam.section.next', {
+            i: index + 1,
+            n: sections.length,
+            skill: skillName(next.skill),
+            count: sections[index]?.count ?? 0,
+            minutes: Math.max(1, Math.round(next.seconds / 60)),
+          })}
+        </h1>
+        <p className={styles.gateNote}>{t('exam.section.next.hint')}</p>
+        {micProblem && (
+          <p className={styles.error} role="alert">
+            {t(`exam.mic.${micProblem}`)} {t('exam.section.noMic')}
+          </p>
+        )}
+        {failed && (
+          <p className={styles.error} role="alert">
+            {t('exam.section.startError')}
+          </p>
+        )}
+        <button
+          type="button"
+          className={styles.primary}
+          disabled={starting}
+          onClick={() => void start()}
+        >
+          {t(starting ? 'exam.section.starting' : 'exam.section.start')}
+        </button>
+        {micProblem && (
+          <button
+            type="button"
+            className={styles.ghost}
+            disabled={starting}
+            onClick={() => void start(true)}
+          >
+            {t('exam.section.startAnyway')}
+          </button>
+        )}
+      </div>
+    </Shell>
+  );
+}
+
+/** El intento se cerró y aún no tiene nota (calificándose, o pendiente de la IA, AD-45): se relee al reintentar. */
+function Grading({ onRetry }: { onRetry: () => void }) {
   const navigate = useNavigate();
   return (
     <div className={styles.screen} data-testid="exam-pending">
       <div className={`${styles.body} ${styles.center}`}>
         <p className={styles.notice} role="status">
-          {t('exam.pendingAi')}
+          {t('exam.grading')}
         </p>
+        <button type="button" className={styles.primary} onClick={onRetry}>
+          {t('exam.retry')}
+        </button>
         <button
           type="button"
-          className={styles.primary}
+          className={styles.ghost}
           onClick={() => navigate('/aprender', { replace: true })}
         >
           {t('exam.toMap')}

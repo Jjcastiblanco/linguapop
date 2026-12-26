@@ -5,7 +5,9 @@ import {
   type ExerciseSkill,
   type Unit,
 } from '@linguapop/content';
+import { examMissing, gradedSkills } from '../exam';
 import { exercisesOfLesson } from '../lesson/lesson-list';
+import type { ExamScores } from '../ports';
 import type { ProgressState } from './state';
 
 /** Porcentaje mínimo por habilidad que pedirá el examen del nivel (marca de las barras). */
@@ -89,8 +91,11 @@ export type ReinforceItem = {
   exercise: Exercise;
   /** La frase o palabra en inglés que trabaja el ejercicio. */
   text: string;
-  /** `error`: fallado y pendiente; `voice`: de hablar, omitido o respondido escribiendo. */
-  reason: 'error' | 'voice';
+  /**
+   * `error`: fallado y pendiente; `voice`: de hablar, omitido o respondido escribiendo; `new`: aún no aprendido (solo en
+   * los refuerzos del examen).
+   */
+  reason: 'error' | 'voice' | 'new';
 };
 
 /** La frase o palabra en inglés de un ejercicio, para la lista de qué reforzar. */
@@ -134,4 +139,34 @@ export function toReinforce(
     })
     .map((i) => item(i, 'voice'));
   return [...errors, ...voice];
+}
+
+/** Refuerzos que se arman como máximo tras reprobar el examen. */
+export const EXAM_REINFORCE_MAX = 3;
+
+/**
+ * Los refuerzos tras reprobar el examen de un nivel, hasta `EXAM_REINFORCE_MAX`: la lista que se ve y la práctica que se
+ * abre. Salen de las habilidades que faltaron, de la nota más baja a la más alta (si solo faltó el total, de la de nota
+ * más baja). Primero sus errores pendientes, sin completar con otros; sin ninguno, sus ejercicios aún no aprendidos, en
+ * el orden del nivel. Con `speak` en falso (sin micrófono) se omite el habla. Puro.
+ */
+export function examReinforce(
+  units: readonly Unit[],
+  progress: SkillProgress & Pick<ProgressState, 'lessonsDone'>,
+  scores: ExamScores,
+  { speak = true }: { speak?: boolean } = {},
+): ReinforceItem[] {
+  const missing = examMissing(scores).skills;
+  const lowest = gradedSkills(scores).sort((a, b) => (scores[a] as number) - (scores[b] as number));
+  const skills: ExerciseSkill[] = (missing.length > 0 ? missing : lowest.slice(0, 1)).filter(
+    (k) => speak || k !== 'speak',
+  );
+  const errors = skills.flatMap((k) =>
+    toReinforce(units, progress, k).filter((i) => i.reason === 'error'),
+  );
+  if (errors.length > 0) return errors.slice(0, EXAM_REINFORCE_MAX);
+  return levelExercises(units)
+    .filter((i) => skills.includes(i.skill) && !isLearned(i, progress, new Set()))
+    .slice(0, EXAM_REINFORCE_MAX)
+    .map((i) => ({ exercise: i.exercise, text: reinforceText(i.exercise), reason: 'new' }));
 }

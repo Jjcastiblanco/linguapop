@@ -3,10 +3,11 @@ import { ExamError, type ExamSkill, type ExamStatus } from '@linguapop/domain';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import type { MicProblem } from '../../composition/adapters/mic-recorder';
-import { useOnline, useServices } from '../../composition/context';
+import { useOnline, useProgress, useServices } from '../../composition/context';
 import { t, type TextKey } from '../../i18n';
 import { Modal } from '../../ui/Modal';
 import styles from './Exam.module.css';
+import { formatTime } from './formato';
 
 type GateState =
   | { kind: 'loading' }
@@ -23,8 +24,10 @@ export const isTaskSkill = (skill: ExamSkill) => skill === 'write' || skill === 
 /**
  * Puerta dorada del examen (EXPERIENCE, «Puerta del examen») al final del camino del mundo de TU NIVEL. Se arma
  * solo con `estado` del servidor (AD-38): sin interruptor, sin sesión, con C2 aprobado, sin banco o sin calibrar
- * no se muestra, salvo que haya un intento. Tocarla abre las reglas (solo lectura) y «Empezar»; con un intento
- * abierto (o pendiente de calificar) entra directo a él. Si el examen tiene habla, «Empezar» comprueba antes el
+ * no se muestra, salvo que haya un intento o un resultado de hoy. Tocarla abre las reglas (solo lectura) y «Empezar»;
+ * con un intento abierto dice «Tienes un examen en curso» y «Continuar» entra a él; calificándose, también entra. Con
+ * el día gastado queda cerrada con la hora del servidor en que reabre. Con un resultado de hoy y ningún intento,
+ * «Ver mi resultado» lo abre; tras aprobar sale en la puerta del nivel nuevo, aunque ese examen esté cerrado. Si el examen tiene habla, «Empezar» comprueba antes el
  * micrófono: sin él no empieza, así no se gasta el intento del día.
  */
 export function ExamGate({ level }: { level: Level }) {
@@ -44,6 +47,7 @@ export function ExamGate({ level }: { level: Level }) {
     },
     [],
   );
+  const timeZone = useProgress((s) => s.progress.settings.timeZone);
   const available = composition.exam.available();
 
   const load = useCallback(async () => {
@@ -136,37 +140,56 @@ export function ExamGate({ level }: { level: Level }) {
   }
 
   const { status } = state;
-  const open = status.attempt !== null;
-  // Con un intento (abierto o pendiente de calificar) la puerta se ve en el mundo de su nivel, aunque el nivel ya no
-  // se pueda empezar. Sin intento manda el servidor: si su TU NIVEL es otro (por ejemplo, el aprobado aún no llegó
-  // a la app), o no puede presentar (C2, sin banco, sin calibrar), no hay puerta aquí.
-  if (
-    open
-      ? status.attempt!.level !== level
-      : status.level !== level || status.blocked === 'not_eligible'
-  )
-    return null;
-  const grading = status.attempt?.status === 'pendiente_ia';
+  const { attempt } = status;
+  const open = attempt?.status === 'abierto';
+  // Con un intento, la puerta se ve en el mundo de su nivel, aunque el nivel ya no se pueda empezar. Sin intento manda
+  // el servidor: si su TU NIVEL es otro (por ejemplo, el aprobado aún no llegó a la app), o no puede presentar (C2, sin
+  // banco, sin calibrar), aquí no hay examen.
+  if (attempt && attempt.level !== level) return null;
+  const offered = attempt !== null || (status.level === level && status.blocked !== 'not_eligible');
+  // El resultado de hoy se puede volver a ver en la puerta de TU NIVEL y en la del nivel presentado.
+  const result =
+    !attempt && (status.level === level || status.result?.level === level) ? status.result : null;
+  if (!offered && !result) return null;
   const speaks = status.sections.some((s) => s.skill === 'speak' && s.count > 0);
+  const reopens = status.reopensAt ? formatTime(status.reopensAt, timeZone) : null;
+  const note = open
+    ? t('exam.gate.open')
+    : attempt
+      ? t('exam.gate.grading')
+      : status.blocked === 'attempt_used'
+        ? reopens
+          ? t('exam.tomorrow', { time: reopens })
+          : t('exam.gate.used')
+        : t('exam.gate.hint');
 
   return (
     <section className={styles.gateBox} data-testid="exam-gate" aria-label={title}>
-      <button
-        type="button"
-        className={styles.gate}
-        disabled={!open && !status.canStart}
-        onClick={() => (open ? navigate(examHref) : setRules(true))}
-      >
-        {title}
-      </button>
-      <p className={styles.gateNote}>
-        {grading
-          ? t('exam.gate.grading')
-          : status.blocked === 'attempt_used'
-            ? t('exam.gate.used')
-            : t('exam.gate.hint')}
-      </p>
-      {!open && status.canStart && status.annulled?.level === level && (
+      {offered && (
+        <>
+          <button
+            type="button"
+            className={styles.gate}
+            disabled={!attempt && !status.canStart}
+            onClick={() => (attempt ? navigate(examHref) : setRules(true))}
+          >
+            {open ? t('exam.gate.continue') : title}
+          </button>
+          <p className={styles.gateNote}>{note}</p>
+        </>
+      )}
+      {result && (
+        <button
+          type="button"
+          className={styles.ghost}
+          onClick={() => navigate(`/mundo/${result.level}/examen`)}
+        >
+          {result.level === level
+            ? t('exam.gate.result')
+            : t('exam.gate.resultOf', { level: result.level })}
+        </button>
+      )}
+      {!attempt && status.canStart && status.annulled?.level === level && (
         <p className={styles.gateNote} role="status">
           {t('exam.gate.annulled', { level })}
         </p>
@@ -179,11 +202,13 @@ export function ExamGate({ level }: { level: Level }) {
                 {t(isTaskSkill(s.skill) ? 'exam.rules.task' : 'exam.rules.section', {
                   skill: skillName(s.skill),
                   count: s.count,
+                  minutes: s.minutes,
                 })}
               </li>
             ))}
             {speaks && <li>{t('exam.rules.mic')}</li>}
             <li>{t('exam.rules.pass')}</li>
+            <li>{t('exam.rules.time')}</li>
             <li>{t('exam.rules.once')}</li>
             <li>{t('exam.rules.what', { level })}</li>
           </ul>

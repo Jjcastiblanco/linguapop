@@ -17,6 +17,7 @@ export type {
   ExamFailure,
   ExamListen,
   ExamQuestion,
+  ExamSection,
   ExamRemote,
   ExamScores,
   ExamSkill,

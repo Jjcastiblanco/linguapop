@@ -15,7 +15,7 @@ import {
   stepLesson,
   type LessonEffect,
 } from '../lesson';
-import { foldEvents, initialProgress, type ProgressState } from '../progress';
+import { examReinforce, foldEvents, initialProgress, type ProgressState } from '../progress';
 import { TEST_CONTEXT } from '../progress/test-support';
 import {
   PERSONALIZED_SIZE,
@@ -773,6 +773,38 @@ describe('refuerzo por habilidad de un nivel (reinforce-level)', () => {
     expect(buildLevelReinforceList(nivel, p, 'listen').length).toBe(
       Math.min(REINFORCE_SIZE, escucha.length),
     );
+  });
+});
+
+describe('refuerzos tras reprobar el examen (reinforce-exam)', () => {
+  const nivel = buildTestLevelPacks()[0]!.units;
+  const scores = { read: 50, listen: 40, write: 90, speak: 90, total: 67 };
+  const gratis = progreso({ settings: { ...initialProgress().settings, plan: 'free' } });
+
+  it('gratis, en modo repaso y con lo mismo que se lista', () => {
+    const r = practiceConfig(
+      { kind: 'reinforce-exam', units: nivel, scores, speak: true },
+      entrada(gratis),
+      TODAY,
+    );
+    if (!r.ok) throw new Error(r.reason);
+    expect(r.config.mode).toBe('review');
+    expect(r.config.exercises).toEqual(examReinforce(nivel, gratis, scores).map((i) => i.exercise));
+    expect(r.config.exercises).toHaveLength(3);
+  });
+
+  it('sin nada que reforzar no arma la sesión', () => {
+    const r = practiceConfig(
+      {
+        kind: 'reinforce-exam',
+        units: nivel,
+        scores: { read: 90, listen: 90, write: 90, speak: 20, total: 73 },
+        speak: false,
+      },
+      entrada(gratis),
+      TODAY,
+    );
+    expect(r).toEqual({ ok: false, reason: 'nothing-to-review' });
   });
 });
 

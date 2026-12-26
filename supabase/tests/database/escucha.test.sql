@@ -168,6 +168,12 @@ select is((select count(*)::integer from public.exam_items i where i.skill = 're
 select is((select count(*)::integer from public.exam_items i where i.prompt ? 'transcript' or i.prompt ? 'audio'), 0,
   'el enunciado no lleva la frase ni el audio');
 
+-- Deja un intento en la sección `p_skill`, recién empezada (el paso a paso lo prueba plazo-por-seccion).
+create function pg_temp.ir(p_attempt uuid, p_skill text) returns void language sql as $$
+  update public.exam_attempts set section = p_skill, section_started_at = now(), section_closed_at = null
+  where id = p_attempt
+$$;
+
 -- Estado: `plays` sin frase ni ruta -------------------------------------------------------------------------------
 
 select is(public.exam_start('00000000-0000-4000-8000-00000000000a', 'examen', null) ? 'attempt_id', true,
@@ -178,13 +184,15 @@ select is((select string_agg(an.skill, ',' order by an.slot) from public.exam_an
     where an.attempt_id = (select id from t_intento)),
   'read,read,read,read,read,read,read,read,listen,listen,listen,listen,listen,listen,listen,listen',
   '8 de lectura y luego 8 de escucha');
+select is((select count(*)::integer from jsonb_array_elements(
+      public.exam_status('00000000-0000-4000-8000-00000000000a', 'examen', null) -> 'attempt' -> 'questions') q
+    where q ->> 'skill' = 'read' and not q ? 'plays'), 8, 'las lecturas no traen plays');
+select pg_temp.ir((select id from t_intento), 'listen');
 create temporary table t_estado as
   select public.exam_status('00000000-0000-4000-8000-00000000000a', 'examen', null) as e;
 select is((select jsonb_agg(q -> 'plays' order by (q ->> 'slot')::integer) from t_estado,
     jsonb_array_elements(e -> 'attempt' -> 'questions') q where q ->> 'skill' = 'listen'),
   '[0, 0, 0, 0, 0, 0, 0, 0]'::jsonb, 'cada escucha trae plays 0');
-select is((select count(*)::integer from t_estado, jsonb_array_elements(e -> 'attempt' -> 'questions') q
-    where q ->> 'skill' = 'read' and q ? 'plays'), 0, 'las lecturas no traen plays');
 select is((select q -> 'options' -> pg_temp.posicion((select id from t_intento), 9, 'b') from t_estado,
     jsonb_array_elements(e -> 'attempt' -> 'questions') q where (q ->> 'slot')::integer = 9) ->> 0 ~ ' teas$', true,
   'las opciones de la escucha se ven');
@@ -244,11 +252,16 @@ select is(public.exam_status('00000000-0000-4000-8000-00000000000b', 'examen', n
 update public.exam_settings set listen_count = 8;
 
 -- Nota: 6 de 8 escuchas bien → la clave las califica; la lectura toda bien.
-select is((select count(*)::integer from public.exam_answers an
-    where an.attempt_id = (select id from t_intento)
+create function pg_temp.responder(p_skill text) returns integer language sql as $$
+  select count(*)::integer from public.exam_answers an
+    where an.attempt_id = (select id from t_intento) and an.skill = p_skill
       and (public.exam_answer('00000000-0000-4000-8000-00000000000a', an.attempt_id, an.slot,
-        pg_temp.posicion(an.attempt_id, an.slot, case when an.slot <= 14 then 'b' else 'a' end)) ->> 'ok')::boolean),
-  16, 'responde las 16');
+        pg_temp.posicion(an.attempt_id, an.slot, case when an.slot <= 14 then 'b' else 'a' end)) ->> 'ok')::boolean
+$$;
+select pg_temp.ir((select id from t_intento), 'read');
+select set_config('test.leidas', pg_temp.responder('read')::text, true);
+select pg_temp.ir((select id from t_intento), 'listen');
+select is(current_setting('test.leidas')::integer + pg_temp.responder('listen'), 16, 'responde las 16');
 select is(public.exam_submit('00000000-0000-4000-8000-00000000000a', (select id from t_intento)) ->> 'status', 'enviado',
   'envía');
 select is(public.exam_listen('00000000-0000-4000-8000-00000000000a', (select id from t_intento), 11),

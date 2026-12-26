@@ -29,6 +29,12 @@ const estado = {
     status: 'abierto',
     level: 'A1',
     started_at: '2026-12-13T15:00:00+00:00',
+    section: {
+      skill: 'read',
+      open: true,
+      remaining_s: 1100,
+      next: { skill: 'listen', seconds: 1200 },
+    },
     questions: [
       {
         slot: 1,
@@ -108,6 +114,12 @@ describe('adaptador del examen', () => {
         id: INTENTO,
         status: 'abierto',
         level: 'A1',
+        section: {
+          skill: 'read',
+          open: true,
+          remainingS: 1100,
+          next: { skill: 'listen', seconds: 1200 },
+        },
         questions: [
           {
             slot: 1,
@@ -202,6 +214,40 @@ describe('adaptador del examen', () => {
     expect(unavailableExam.available()).toBe(false);
     expect((await fallo(unavailableExam.status())).reason).toBe('unavailable');
     expect((await fallo(unavailableExam.listen(INTENTO, 9))).reason).toBe('unavailable');
+  });
+});
+
+describe('secciones (historia 7)', () => {
+  it('terminar y empezar mandan la habilidad y el paso, y devuelven el estado', async () => {
+    const { cliente, invoke } = clienteFalso({ data: estado, error: null });
+    const examen = createSupabaseExam(cliente, SUPABASE);
+    expect((await examen.closeSection(INTENTO, 'read')).attempt?.section?.remainingS).toBe(1100);
+    await examen.startSection(INTENTO, 'listen');
+    expect(invoke).toHaveBeenNthCalledWith(1, 'examen', {
+      body: { op: 'seccion', attempt_id: INTENTO, habilidad: 'read', paso: 'cerrar' },
+    });
+    expect(invoke).toHaveBeenNthCalledWith(2, 'examen', {
+      body: { op: 'seccion', attempt_id: INTENTO, habilidad: 'listen', paso: 'empezar' },
+    });
+  });
+
+  it.each([
+    ['función vieja', undefined],
+    ['sin segundos', { skill: 'read', open: true, next: null }],
+    ['siguiente rara', { skill: 'read', open: true, remaining_s: 5, next: { skill: 'x' } }],
+  ])('%s: el intento queda sin sección', (_nombre, section) => {
+    const s = parseStatus({ ...estado, attempt: { ...estado.attempt, section } });
+    expect(s.attempt?.id).toBe(INTENTO);
+    expect(s.attempt?.section).toBeNull();
+  });
+
+  it('un guardado fuera de la sección abierta: invalid con seccion_cerrada', async () => {
+    const { cliente } = clienteFalso({
+      data: null,
+      error: http(400, { error: 'invalid', detalle: 'seccion_cerrada' }),
+    });
+    const e = await fallo(createSupabaseExam(cliente, SUPABASE).answer(INTENTO, 1, 0));
+    expect([e.reason, e.detail]).toEqual(['invalid', 'seccion_cerrada']);
   });
 });
 

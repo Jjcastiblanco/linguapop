@@ -46,8 +46,14 @@ $$;
 create function pg_temp.i(x text) returns uuid language sql as $$
   select id from public.exam_attempts where user_id = pg_temp.u(x) order by started_at desc limit 1
 $$;
-create function pg_temp.empezar(x text) returns uuid language sql as $$
-  select (public.exam_start(pg_temp.u(x), 'examen', pg_temp.g()) ->> 'attempt_id')::uuid
+-- Empieza y pasa al habla, la última sección (el paso a paso lo prueba plazo-por-seccion).
+create function pg_temp.empezar(x text) returns uuid language plpgsql as $$
+declare
+  v_id uuid := (public.exam_start(pg_temp.u(x), 'examen', pg_temp.g()) ->> 'attempt_id')::uuid;
+begin
+  update public.exam_attempts set section = 'speak' where id = v_id;
+  return v_id;
+end;
 $$;
 create function pg_temp.toma(x text, p_slot integer, p_rerecord boolean default false) returns jsonb language sql as $$
   select public.exam_voice_take(pg_temp.u(x), pg_temp.i(x), p_slot, p_rerecord)
@@ -124,20 +130,21 @@ select is(pg_temp.toma('a', 1), '{"error": "invalid"}'::jsonb, 'un slot de lectu
 select is(pg_temp.toma('a', 9), '{"error": "invalid"}'::jsonb, 'un slot que no existe tampoco');
 select is(public.exam_voice_take(pg_temp.u('b'), pg_temp.i('a'), 3),
   '{"error": "invalid", "detalle": "cerrado"}'::jsonb, 'un intento ajeno no da URL');
-select is(pg_temp.estado('a') -> 'attempt' -> 'questions' -> 2,
+select is(pg_temp.estado('a') -> 'attempt' -> 'questions' -> 0,
   '{"slot": 3, "skill": "speak", "passage": "Mira", "question": "Habla", "options": [], "answer": null, "text": null, "takes": 0}'::jsonb,
   'estado: el habla sin tomas');
 select pg_temp.subir('a', 3, 1);
 select is(pg_temp.toma('a', 3), '{"subida": true, "takes": 1}'::jsonb, 'ya subida y sin regrabar: lo dice, sin ruta');
 select is(pg_temp.toma('a', 3, true) ->> 'path', pg_temp.u('a') || '/' || pg_temp.i('a') || '/3-2',
   'regrabar: la ruta de la toma 2');
-select is(pg_temp.estado('a') -> 'attempt' -> 'questions' -> 2 -> 'takes', '1'::jsonb,
+select is(pg_temp.estado('a') -> 'attempt' -> 'questions' -> 0 -> 'takes', '1'::jsonb,
   'takes cuenta las tomas subidas, no las pedidas');
 select pg_temp.subir('a', 3, 2);
 select is(pg_temp.toma('a', 3, true), '{"error": "invalid", "detalle": "takes_used"}'::jsonb, 'la tercera: takes_used');
 select is(pg_temp.toma('a', 3), '{"subida": true, "takes": 2}'::jsonb, 'y sin regrabar sigue diciendo que está subida');
-select is(pg_temp.estado('a') -> 'attempt' -> 'questions' -> 2 -> 'takes', '2'::jsonb, 'al recargar, 2 tomas');
-select ok(not (pg_temp.estado('a') -> 'attempt' -> 'questions' -> 0 ? 'takes'), 'la lectura no trae takes');
+select is(pg_temp.estado('a') -> 'attempt' -> 'questions' -> 0 -> 'takes', '2'::jsonb, 'al recargar, 2 tomas');
+select is((select string_agg(q ->> 'slot', ',') from jsonb_array_elements(pg_temp.estado('a') -> 'attempt' -> 'questions') q),
+  '3,4', 'en la sección de habla, solo sus tareas');
 
 -- Reclamar: fija la toma ------------------------------------------------------------------------------------------
 

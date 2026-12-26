@@ -4,9 +4,9 @@
 -- migración (nombrada en la descripción). Al recrear una de estas funciones, conservar todas las marcas o
 -- cambiar la aserción a conciencia. El comportamiento lo prueban tope-de-xp, tope-de-eventos, freno-global,
 -- cohortes, liga-mas-barata, retencion, eventos-del-servidor, reiniciar-progreso, examen-de-nivel, ai-usage,
--- escritura-con-ia, escucha y habla.
+-- escritura-con-ia, escucha, habla y plazo-por-seccion.
 begin;
-select plan(38);
+select plan(46);
 
 -- Por firma exacta (como retencion.test.sql): si cambia la firma, falla en vez de leer otra sobrecarga.
 create function pg_temp.cuerpo(p_funcion regprocedure) returns text
@@ -140,6 +140,28 @@ select ok(pg_temp.cuerpo('public.exam_claim(uuid)') ~ 'set voice_path = public\.
 select ok(pg_temp.cuerpo('public.exam_ai_room(uuid)') ~ 'v_row\.ai_extra_day = v_today'
     and pg_temp.cuerpo('public.exam_ai_room(uuid)') ~ $re$public\.ai_take\(v_user, 'examen'$re$,
   '20261226 habla: el cupo toma otro aparte a lo sumo una vez por día');
+
+-- Recreadas en 20261227 (plazo por sección) -----------------------------------------------------------------------
+select ok(pg_temp.cuerpo('public.exam_expire(uuid)') ~ 'a\.day < public\.exam_today\(\)'
+    and pg_temp.cuerpo('public.exam_expire(uuid)') ~ 'public\.exam_section_deadline\(a\)',
+  '20261227 plazo_por_seccion: vence por el día (20261214) y por el plazo de la última sección');
+select ok(pg_temp.cuerpo('public.exam_start(uuid, text, jsonb)') ~ 'public\.exam_sections\(v_settings\)\)\[1\], now\(\)',
+  '20261227 plazo_por_seccion: empezar abre la primera sección');
+select ok(pg_temp.cuerpo('public.exam_answer(uuid, uuid, integer, integer)') ~ $re$exam_section_accepts\(p_attempt, v_skill, interval '30 seconds'\)$re$
+    and pg_temp.cuerpo('public.exam_answer_text(uuid, uuid, integer, text)') ~ $re$exam_section_accepts\(p_attempt, 'write', interval '30 seconds'\)$re$,
+  '20261227 plazo_por_seccion: responder exige la sección actual en plazo');
+select ok(pg_temp.cuerpo('public.exam_listen(uuid, uuid, integer, boolean)') ~ $re$exam_section_accepts\(p_attempt, 'listen'$re$
+    and pg_temp.cuerpo('public.exam_listen(uuid, uuid, integer, boolean)') ~ $re$last_play_at > now\(\) - interval '30 seconds'$re$,
+  '20261227 plazo_por_seccion: escuchar también, y conserva la gracia del reintento de 20261217');
+select ok(pg_temp.cuerpo('public.exam_voice_take(uuid, uuid, integer, boolean)') ~ $re$exam_section_accepts\(p_attempt, 'speak', interval '120 seconds'\)$re$
+    and pg_temp.cuerpo('public.exam_voice_take(uuid, uuid, integer, boolean)') ~ $re$'takes_used'$re$,
+  '20261227 plazo_por_seccion: la voz también, con 120 s de gracia');
+select ok(pg_temp.cuerpo('public.exam_submit(uuid, uuid)') ~ $re$'faltan_secciones'$re$,
+  '20261227 plazo_por_seccion: enviar se niega con secciones por abrir');
+select ok(pg_temp.cuerpo('public.exam_questions(uuid)') ~ 'a\.skill = t\.section',
+  '20261227 plazo_por_seccion: solo las preguntas de la sección actual');
+select ok(pg_temp.cuerpo('public.exam_status(uuid, text, jsonb)') ~ $re$'section', case when v_open\.status = 'abierto'$re$,
+  '20261227 plazo_por_seccion: estado trae la sección actual');
 
 select * from finish();
 rollback;

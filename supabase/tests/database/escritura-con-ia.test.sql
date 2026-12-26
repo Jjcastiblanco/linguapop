@@ -7,6 +7,7 @@ delete from public.exam_attempts;
 delete from public.exam_item_keys;
 delete from public.exam_items;
 delete from public.exam_calibration;
+delete from public.ai_usage;
 -- Sin escucha ni habla: las cubren las pruebas escucha y habla.
 update public.exam_settings set listen_count = 0, speak_count = 0;
 
@@ -45,6 +46,12 @@ $$;
 create function pg_temp.g(p_model text default 'm', p_version text default 'v1') returns jsonb
   language sql as $$
   select jsonb_build_object('write', jsonb_build_object('model', p_model, 'version', p_version))
+$$;
+
+-- Deja un intento en la sección `p_skill`, recién empezada (el paso a paso lo prueba plazo-por-seccion).
+create function pg_temp.ir(p_attempt uuid, p_skill text) returns void language sql as $$
+  update public.exam_attempts set section = p_skill, section_started_at = now(), section_closed_at = null
+  where id = p_attempt
 $$;
 
 -- Ajustes y permisos -----------------------------------------------------------------------------------------
@@ -147,7 +154,8 @@ select is((select count(*)::integer from public.exam_answers where attempt_id = 
     and skill = 'write' and option_order is null), 2, '2 tareas de escritura, sin opciones');
 select is((select array_agg(skill order by slot) from public.exam_answers where attempt_id = current_setting('test.i1')::uuid),
   array['read', 'read', 'read', 'read', 'read', 'read', 'read', 'read', 'write', 'write'], 'lectura primero y escritura después');
-select is((public.exam_status('00000000-0000-4000-8000-00000000000a', 'examen', pg_temp.g()) -> 'attempt' -> 'questions' -> 8)
+select pg_temp.ir(current_setting('test.i1')::uuid, 'write');
+select is((public.exam_status('00000000-0000-4000-8000-00000000000a', 'examen', pg_temp.g()) -> 'attempt' -> 'questions' -> 0)
     - 'question',
   '{"slot": 9, "skill": "write", "passage": null, "options": [], "answer": null, "text": null}'::jsonb,
   'estado muestra la tarea sin opciones y sin texto todavía');
@@ -172,7 +180,7 @@ select is(public.exam_answer_text('00000000-0000-4000-8000-00000000000a', curren
   '{"ok": true}'::jsonb, 'solo espacios se acepta');
 select is((select answer from public.exam_answers where attempt_id = current_setting('test.i1')::uuid and slot = 10), null,
   'y queda vacía');
-select is(public.exam_status('00000000-0000-4000-8000-00000000000a', 'examen', pg_temp.g()) -> 'attempt' -> 'questions' -> 8 ->> 'text',
+select is(public.exam_status('00000000-0000-4000-8000-00000000000a', 'examen', pg_temp.g()) -> 'attempt' -> 'questions' -> 0 ->> 'text',
   'My family is big.', 'estado devuelve el texto guardado');
 
 -- Calificar: arriendo, nota única, liberar, pendiente --------------------------------------------------------
@@ -252,6 +260,7 @@ select is(public.exam_status('00000000-0000-4000-8000-00000000000a', 'examen', p
 
 update public.exam_settings set review_percent = 0;
 select set_config('test.i2', public.exam_start('00000000-0000-4000-8000-00000000000b', 'examen', pg_temp.g()) ->> 'attempt_id', true);
+select pg_temp.ir(current_setting('test.i2')::uuid, 'write');
 select public.exam_submit('00000000-0000-4000-8000-00000000000b', current_setting('test.i2')::uuid);
 select set_config('test.l4', public.exam_claim(current_setting('test.i2')::uuid) ->> 'lease', true);
 -- Sin reserva: con ella, la prueba habla comprueba que toma otro aparte.

@@ -213,6 +213,36 @@ describe.skipIf(!url || !anonKey || !serviceKey)(
       return (r.data as { name: string }[]).map((o) => o.name);
     }
 
+    /** Termina las secciones que falten hasta `destino`, la empieza como la app y devuelve sus preguntas. */
+    async function pasarA(token: string, id: string, destino: string): Promise<Pregunta[]> {
+      type Intento = {
+        questions: Pregunta[];
+        section: { skill: string; open: boolean; next: { skill: string } | null };
+      };
+      let intento = (await examen(token, { op: 'estado' })).body.attempt as Intento;
+      while (intento.section.skill !== destino) {
+        const { skill, next } = intento.section;
+        const cerrada = await examen(token, {
+          op: 'seccion',
+          attempt_id: id,
+          habilidad: skill,
+          paso: 'cerrar',
+        });
+        expect(cerrada.status).toBe(200);
+        expect(cerrada.body.attempt).toMatchObject({ questions: [], section: { open: false } });
+        const abierta = await examen(token, {
+          op: 'seccion',
+          attempt_id: id,
+          habilidad: next!.skill,
+          paso: 'empezar',
+        });
+        expect(abierta.status).toBe(200);
+        intento = abierta.body.attempt as Intento;
+        expect(intento.section).toMatchObject({ skill: next!.skill, open: true });
+      }
+      return intento.questions;
+    }
+
     it('calibrar: una cuenta que no es publicadora recibe 403', async () => {
       const ana = await cuenta({ interruptor: true });
       expect(
@@ -255,8 +285,39 @@ describe.skipIf(!url || !anonKey || !serviceKey)(
         questions: Pregunta[];
       };
       expect(intento.status).toBe('abierto');
-      expect(intento.questions).toHaveLength(20);
-      const escuchas = intento.questions.filter((q) => q.skill === 'listen');
+      // Solo la sección abierta, con los segundos que cuenta el servidor (cerca de la medianoche, menos de 20 min).
+      expect(intento.questions.map((q) => q.skill)).toEqual(Array(8).fill('read'));
+      const { section } = empezado.body.attempt as { section: Record<string, unknown> };
+      expect(section).toMatchObject({ skill: 'read', open: true, next: { skill: 'listen' } });
+      expect(section.remaining_s).toBeLessThanOrEqual(1200);
+      expect(await llamar({ op: 'enviar', attempt_id: intento.id })).toEqual({
+        status: 400,
+        body: { error: 'invalid', detalle: 'faltan_secciones' },
+      });
+
+      // La prueba conoce la clave del juguete; la función no la manda nunca.
+      const responder = async (q: Pregunta, acertar: boolean) => {
+        const item = banco.items.find((i) => i.question === q.question)!;
+        const elegida = item.options!.find((o) =>
+          acertar ? o.id === item.answer : o.id !== item.answer,
+        )!.text;
+        return llamar({
+          op: 'responder',
+          attempt_id: intento.id,
+          slot: q.slot,
+          opcion: q.options.indexOf(elegida),
+        });
+      };
+      for (const q of intento.questions) {
+        expect(await responder(q, true)).toEqual({ status: 200, body: { ok: true } });
+      }
+
+      const escuchas = await pasarA(ana.token, intento.id, 'listen');
+      // La lectura terminada no se vuelve a responder.
+      expect(await responder(intento.questions[0]!, false)).toEqual({
+        status: 400,
+        body: { error: 'invalid', detalle: 'seccion_cerrada' },
+      });
       expect(escuchas.map((q) => q.plays)).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
 
       // Escuchar: cuenta y firma; la repetición también; la tercera, listen_used. La URL firmada (relativa) da el
@@ -302,8 +363,26 @@ describe.skipIf(!url || !anonKey || !serviceKey)(
       const recargado = (await llamar({ op: 'estado' })).body.attempt as { questions: Pregunta[] };
       expect(recargado.questions.find((q) => q.slot === primera.slot)!.plays).toBe(2);
 
+      // En escucha acierta 6 de 8.
+      for (const [i, q] of escuchas.entries()) {
+        expect(await responder(q, i < 6)).toEqual({ status: 200, body: { ok: true } });
+      }
+
+      const texto = 'My favourite toy is a red ball. I play with it every day.';
+      for (const q of await pasarA(ana.token, intento.id, 'write')) {
+        expect(q.options).toEqual([]);
+        expect(
+          await llamar({ op: 'responder', attempt_id: intento.id, slot: q.slot, texto }),
+        ).toEqual({ status: 200, body: { ok: true } });
+      }
+      // El texto queda guardado en el servidor y `estado` lo devuelve.
+      const retomado = (await llamar({ op: 'estado' })).body.attempt as {
+        questions: (Pregunta & { text: string | null })[];
+      };
+      expect(retomado.questions.map((q) => q.text)).toEqual([texto, texto]);
+
       // Habla: sube la primera toma, se pierde la respuesta, regraba una vez y la tercera se rechaza.
-      const [habla1, habla2] = intento.questions.filter((q) => q.skill === 'speak');
+      const [habla1, habla2] = await pasarA(ana.token, intento.id, 'speak');
       expect([habla1!.takes, habla2!.takes]).toEqual([0, 0]);
       const pedirVoz = (slot: number, regrabar?: boolean) =>
         llamar({
@@ -349,42 +428,6 @@ describe.skipIf(!url || !anonKey || !serviceKey)(
       );
       expect(leer.ok).toBe(false);
       expect((await pedirVoz(1)).status).toBe(400);
-
-      // La prueba conoce la clave del juguete; la función no la manda nunca. En escucha acierta 6 de 8.
-      for (const q of intento.questions) {
-        if (q.skill === 'speak') continue;
-        if (q.skill === 'write') {
-          expect(q.options).toEqual([]);
-          const r = await llamar({
-            op: 'responder',
-            attempt_id: intento.id,
-            slot: q.slot,
-            texto: 'My favourite toy is a red ball. I play with it every day.',
-          });
-          expect(r).toMatchObject({ status: 200, body: { ok: true } });
-          continue;
-        }
-        const item = banco.items.find((i) => i.question === q.question)!;
-        const acertar = q.skill !== 'listen' || escuchas.indexOf(q) < 6;
-        const elegida = item.options!.find((o) =>
-          acertar ? o.id === item.answer : o.id !== item.answer,
-        )!.text;
-        const r = await llamar({
-          op: 'responder',
-          attempt_id: intento.id,
-          slot: q.slot,
-          opcion: q.options.indexOf(elegida),
-        });
-        expect(r).toMatchObject({ status: 200, body: { ok: true } });
-      }
-      // El texto queda guardado en el servidor y `estado` lo devuelve.
-      const retomado = (await llamar({ op: 'estado' })).body.attempt as {
-        questions: (Pregunta & { text: string | null })[];
-      };
-      expect(retomado.questions.filter((q) => q.skill === 'write').map((q) => q.text)).toEqual([
-        'My favourite toy is a red ball. I play with it every day.',
-        'My favourite toy is a red ball. I play with it every day.',
-      ]);
 
       const enviado = await llamar({ op: 'enviar', attempt_id: intento.id });
       expect(enviado.status).toBe(200);
@@ -453,7 +496,7 @@ describe.skipIf(!url || !anonKey || !serviceKey)(
         id: string;
         questions: Pregunta[];
       };
-      const tarea = intento.questions.find((q) => q.skill === 'write')!;
+      const tarea = (await pasarA(bea.token, intento.id, 'write'))[0]!;
       expect(
         await examen(bea.token, {
           op: 'responder',
@@ -462,6 +505,7 @@ describe.skipIf(!url || !anonKey || !serviceKey)(
           texto: 'Hello [[falla-ia]]',
         }),
       ).toMatchObject({ status: 200 });
+      await pasarA(bea.token, intento.id, 'speak');
       const enviado = await examen(bea.token, { op: 'enviar', attempt_id: intento.id });
       expect(enviado.status).toBe(200);
       expect(enviado.body.result).toBeNull();
@@ -479,7 +523,7 @@ describe.skipIf(!url || !anonKey || !serviceKey)(
         id: string;
         questions: Pregunta[];
       };
-      const [uno, dos] = intento.questions.filter((q) => q.skill === 'speak');
+      const [uno, dos] = await pasarA(cata.token, intento.id, 'speak');
       for (const [q, audio] of [
         [uno!, 'webm [[vacio]]'],
         [dos!, 'webm [[falla-ia]]'],
@@ -500,7 +544,7 @@ describe.skipIf(!url || !anonKey || !serviceKey)(
         id: string;
         questions: Pregunta[];
       };
-      const tarea = intento.questions.find((q) => q.skill === 'speak')!;
+      const tarea = (await pasarA(dora.token, intento.id, 'speak'))[0]!;
       const r = await examen(dora.token, {
         op: 'url_voz',
         attempt_id: intento.id,

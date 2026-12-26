@@ -7,6 +7,7 @@ import {
   type ExamQuestion,
   type ExamRemote,
   type ExamScores,
+  type ExamSection,
   type ExamSkill,
   type ExamStatus,
   type ExamVoiceClip,
@@ -33,6 +34,8 @@ export const unavailableExam: ExamRemote = {
   answerText: () => Promise.reject(new ExamError('unavailable')),
   listen: () => Promise.reject(new ExamError('unavailable')),
   uploadVoice: () => Promise.reject(new ExamError('unavailable')),
+  closeSection: () => Promise.reject(new ExamError('unavailable')),
+  startSection: () => Promise.reject(new ExamError('unavailable')),
   submit: () => Promise.reject(new ExamError('unavailable')),
 };
 
@@ -157,6 +160,22 @@ function parseScores(raw: unknown): ExamScores | null {
   };
 }
 
+/** La sección actual; `null` si no viene o no tiene la forma esperada (la pantalla no ofrece seguir sin ella). */
+function parseSection(raw: unknown): ExamSection | null {
+  const s = obj(raw);
+  const remainingS = int(s?.remaining_s);
+  if (!s || !isSkill(s.skill) || typeof s.open !== 'boolean' || remainingS === null) return null;
+  const next = obj(s.next);
+  const seconds = int(next?.seconds);
+  if (next && (!isSkill(next.skill) || seconds === null)) return null;
+  return {
+    skill: s.skill,
+    open: s.open,
+    remainingS: Math.max(0, remainingS),
+    next: next ? { skill: next.skill as ExamSkill, seconds: Math.max(0, seconds!) } : null,
+  };
+}
+
 /** El estado que devuelve la función, ya validado; falla con `unavailable` si no tiene la forma esperada. */
 export function parseStatus(data: unknown): ExamStatus {
   const d = obj(data);
@@ -174,6 +193,7 @@ export function parseStatus(data: unknown): ExamStatus {
           id: a.id,
           status: a.status as ExamAttemptStatus,
           level: a.level,
+          section: parseSection(a.section),
           questions: (Array.isArray(a.questions) ? a.questions : [])
             .map(parseQuestion)
             .filter((q): q is ExamQuestion => q !== null),
@@ -309,6 +329,14 @@ export function createSupabaseExam(
       await put(path, clip);
       return { takes: takes + 1 };
     },
+    closeSection: async (attemptId, skill) =>
+      parseStatus(
+        await call({ op: 'seccion', attempt_id: attemptId, habilidad: skill, paso: 'cerrar' }),
+      ),
+    startSection: async (attemptId, skill) =>
+      parseStatus(
+        await call({ op: 'seccion', attempt_id: attemptId, habilidad: skill, paso: 'empezar' }),
+      ),
     submit: async (attemptId) => parseStatus(await call({ op: 'enviar', attempt_id: attemptId })),
   };
 }

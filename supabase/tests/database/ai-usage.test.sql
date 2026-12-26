@@ -226,7 +226,8 @@ select set_config('test.x2', public.exam_start('00000000-0000-4000-8000-00000000
 select is((select u.held || '/' || u.use from public.exam_attempts a join public.ai_usage u on u.id = a.ai_hold_id
     where a.id = current_setting('test.x2')::uuid), '250/examen', 'aparta 250 de la reserva ligados al intento');
 
--- Al finalizar libera lo no usado.
+-- Al finalizar libera lo no usado. Solo se envía desde la última sección (escritura).
+update public.exam_attempts set section = 'write' where id = current_setting('test.x2')::uuid;
 select public.exam_submit('00000000-0000-4000-8000-00000000000c', current_setting('test.x2')::uuid);
 select set_config('test.lx2', public.exam_claim(current_setting('test.x2')::uuid) ->> 'lease', true);
 -- La escritura se califica y se cobra al aparte del intento.
