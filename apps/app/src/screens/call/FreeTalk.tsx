@@ -6,7 +6,7 @@ import {
 } from '@linguapop/domain';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useServices } from '../../composition/context';
-import { t } from '../../i18n';
+import { interfaceLanguage, t } from '../../i18n';
 import { Nova } from '../../mascots';
 import styles from './CallScreen.module.css';
 
@@ -14,6 +14,9 @@ import styles from './CallScreen.module.css';
 export const FREE_TALK_HISTORY = 10;
 /** Tope del texto de la persona en un turno (el de la función `nova`). */
 export const FREE_TALK_MAX_TEXT = 300;
+
+/** Un mensaje en pantalla; la explicación (`note`) no viaja en el historial. */
+type Shown = DialogueMessage & { note?: string; noteLanguage?: 'es' | 'en' };
 
 /**
  * Conversación libre en texto con Nova, después del guion de un tema. Pasa por la función `nova` (con sesión y
@@ -32,7 +35,9 @@ export function FreeTalk({
   onClose: () => void;
 }) {
   const { composition } = useServices();
-  const [messages, setMessages] = useState<DialogueMessage[]>([]);
+  const [messages, setMessages] = useState<Shown[]>([]);
+  /** Nova pidió corregir algo: el próximo mensaje es el único intento. */
+  const [awaiting, setAwaiting] = useState(false);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<DialogueFailure | null>(null);
@@ -54,7 +59,8 @@ export function FreeTalk({
     e.preventDefault();
     const userText = draft.trim();
     if (!userText || busy || failure) return;
-    const history = messages.slice(-FREE_TALK_HISTORY);
+    const history = messages.slice(-FREE_TALK_HISTORY).map(({ role, text }) => ({ role, text }));
+    const language = interfaceLanguage();
     setMessages((m) => [...m, { role: 'user', text: userText }]);
     setDraft('');
     setBusy(true);
@@ -62,8 +68,21 @@ export function FreeTalk({
     // mientras Nova piensa, y el teclado del celular no se cierra.
     field.current?.focus();
     try {
-      const { text } = await composition.dialogueAgent.reply({ topicId, level, history, userText });
-      if (alive.current) setMessages((m) => [...m, { role: 'nova', text }]);
+      const { text, step, note } = await composition.dialogueAgent.reply({
+        topicId,
+        level,
+        history,
+        userText,
+        awaiting,
+        language,
+      });
+      if (alive.current) {
+        setAwaiting(step === 'ask');
+        setMessages((m) => [
+          ...m,
+          { role: 'nova', text, ...(note ? { note, noteLanguage: language } : {}) },
+        ]);
+      }
     } catch (err) {
       if (alive.current) setFailure(err instanceof DialogueAgentError ? err.reason : 'unavailable');
     } finally {
@@ -90,6 +109,11 @@ export function FreeTalk({
               className={`${styles.msg} ${m.role === 'user' ? styles.msgMe : ''}`}
             >
               {m.text}
+              {m.note && (
+                <p className={styles.why} lang={m.noteLanguage} data-testid="free-talk-note">
+                  <b>{t('call.freeTalk.why')}</b> {m.note}
+                </p>
+              )}
             </div>
           ))}
           {busy && (

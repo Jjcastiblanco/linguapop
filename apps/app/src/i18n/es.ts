@@ -448,6 +448,7 @@ export const es = {
     'Escríbele a Nova en inglés sobre «{topic}». Esta charla no da XP ni se guarda.',
   'call.freeTalk.log': 'Conversación libre con Nova',
   'call.freeTalk.thinking': 'Nova está escribiendo…',
+  'call.freeTalk.why': '💡 ¿Por qué?',
   'call.freeTalk.end': 'Terminar',
   'call.freeTalk.failed.signed-out': 'Inicia sesión para seguir hablando con Nova.',
   'call.freeTalk.failed.user-limit': 'Ya practicaste mucho con Nova hoy. Vuelve mañana.',

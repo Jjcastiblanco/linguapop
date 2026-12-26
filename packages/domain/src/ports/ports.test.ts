@@ -95,7 +95,16 @@ describe('puertos del dominio', () => {
     sonido.play('ok');
     expect(sonidos).toEqual(['ok']);
     expect((await contenido.load()).from).toBe('es');
-    expect(await agente.reply({ topicId: 't', level: 'a1', history: [], userText: 'hi' })).toEqual({
+    expect(
+      await agente.reply({
+        topicId: 't',
+        level: 'a1',
+        history: [],
+        userText: 'hi',
+        awaiting: false,
+        language: 'es',
+      }),
+    ).toEqual({
       text: 'Hello!',
       remaining: 19,
     });

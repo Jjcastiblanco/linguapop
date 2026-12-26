@@ -55,7 +55,7 @@ async function failureFrom(error: InvokeError): Promise<DialogueFailure> {
  */
 export function createSupabaseDialogueAgent(client: FunctionsClientLike): DialogueAgent {
   return {
-    async reply({ topicId, level, history, userText }) {
+    async reply({ topicId, level, history, userText, awaiting, language }) {
       const text = userText.trim();
       if (!text || text.length > NOVA_MAX_USER_TEXT) throw new DialogueAgentError('invalid');
       const recent: DialogueMessage[] = history
@@ -64,13 +64,15 @@ export function createSupabaseDialogueAgent(client: FunctionsClientLike): Dialog
       let result: { data: unknown; error: InvokeError | null };
       try {
         result = await client.functions.invoke('nova', {
-          body: { topicId, level, history: recent, userText: text },
+          body: { topicId, level, history: recent, userText: text, awaiting, language },
         });
       } catch {
         throw new DialogueAgentError('network');
       }
       if (result.error) throw new DialogueAgentError(await failureFrom(result.error));
-      const data = result.data as { text?: unknown; remaining?: unknown } | null;
+      const data = result.data as Partial<
+        Record<'text' | 'remaining' | 'step' | 'note', unknown>
+      > | null;
       if (
         !data ||
         typeof data.text !== 'string' ||
@@ -79,7 +81,12 @@ export function createSupabaseDialogueAgent(client: FunctionsClientLike): Dialog
       ) {
         throw new DialogueAgentError('unavailable');
       }
-      return { text: data.text, remaining: data.remaining };
+      return {
+        text: data.text,
+        remaining: data.remaining,
+        ...(data.step === 'ask' || data.step === 'none' ? { step: data.step } : {}),
+        ...(typeof data.note === 'string' && data.note.trim() ? { note: data.note } : {}),
+      };
     },
   };
 }

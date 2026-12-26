@@ -4,7 +4,15 @@
 // (`ai_settle`). Nunca escribe el texto ni las claves en los registros.
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 import { providerFromEnv, usageJson } from '../_shared/ia.ts';
-import { CORS_HEADERS, MAX_BODY_BYTES, handleTurn, type HoldResult } from './core.ts';
+import {
+  CEFR_GUIDE,
+  CORS_HEADERS,
+  FLAG_KEY,
+  MAX_BODY_BYTES,
+  handleTurn,
+  type CefrLevel,
+  type HoldResult,
+} from './core.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
@@ -37,6 +45,18 @@ async function userFrom(req: Request): Promise<{ id: string } | null> {
   return { id: user.id };
 }
 
+/** TU NIVEL según el servidor si la cuenta tiene el currículo nuevo; `null` si no. Falla si la base falla. */
+async function levelOf(userId: string): Promise<CefrLevel | null> {
+  const flag = await service.rpc('feature_enabled_for', { p_key: FLAG_KEY, p_user_id: userId });
+  if (flag.error) throw new Error('interruptor');
+  if (flag.data !== true) return null;
+  const level = await service.rpc('exam_current_level', { p_user: userId });
+  if (level.error || typeof level.data !== 'string' || !Object.hasOwn(CEFR_GUIDE, level.data)) {
+    throw new Error('nivel');
+  }
+  return level.data as CefrLevel;
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS_HEADERS });
   if (req.method !== 'POST') return json(405, { error: 'method' });
@@ -53,6 +73,7 @@ Deno.serve(async (req) => {
 
   const result = await handleTurn(body, {
     getUser: () => userFrom(req),
+    getLevel: levelOf,
     hold: async (userId, estimate) => {
       const { data, error } = await service.rpc('ai_hold', {
         p_user: userId,

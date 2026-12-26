@@ -6,7 +6,10 @@ import {
   DEFAULT_RATES,
   FAKE_AUDIO_SECONDS,
   FAKE_FAILURE_MARKER,
+  FAKE_MISTAKE_MARKER,
+  FAKE_NOTE,
   FAKE_REPLY,
+  NOVA_JSON_KEY,
   FAKE_RUBRIC,
   FAKE_SILENCE_MARKER,
   FAKE_TRANSCRIPT,
@@ -285,6 +288,28 @@ describe('proveedores', () => {
     ).rejects.toThrow();
   });
 
+  it('el falso responde un turno de Nova por nivel cuando las instrucciones lo piden', async () => {
+    const signal = new AbortController().signal;
+    const turno = (texto: string) =>
+      fakeProvider.chat(
+        [
+          { role: 'system', content: `CEFR level: B1. ${NOVA_JSON_KEY}` },
+          { role: 'user', content: texto },
+        ],
+        { maxTokens: 1, signal, json: true },
+      );
+    expect((await turno('hi')).content).toMatchObject({
+      safe: true,
+      mistake: '',
+      note: FAKE_NOTE,
+      reply: `${FAKE_REPLY} [B1]`,
+    });
+    expect((await turno(FAKE_MISTAKE_MARKER)).content).toMatchObject({
+      safe: true,
+      mistake: 'error',
+    });
+  });
+
   it('el falso entiende marcas en los bytes del audio: silencio y falla', async () => {
     const signal = new AbortController().signal;
     const bytes = (s: string) => new TextEncoder().encode(`webm ${s} audio`);
@@ -393,6 +418,19 @@ describe('proveedores', () => {
     expect(r).toEqual({ content: { task: 1 }, usage: null });
     expect(JSON.parse(llamadas[0]!.init.body as string)).toMatchObject({
       response_format: { type: 'json_object' },
+      temperature: 0,
+    });
+  });
+
+  it('Workers AI usa la temperatura y el esquema de la llamada en JSON', async () => {
+    const { f, llamadas } = fetchFalso({ choices: [{ message: { content: { a: 1 } } }] });
+    const p = workersAiProvider({ accountId: 'c', apiToken: 't', model: 'm', fetch: f });
+    await chatJson(p, [], { maxTokens: 1, timeoutMs: 100, temperature: 0.6 });
+    expect(JSON.parse(llamadas[0]!.init.body as string).temperature).toBe(0.6);
+    const schema = { type: 'object' };
+    await chatJson(p, [], { maxTokens: 1, timeoutMs: 100, schema });
+    expect(JSON.parse(llamadas[1]!.init.body as string)).toMatchObject({
+      response_format: { type: 'json_schema', json_schema: { schema } },
       temperature: 0,
     });
   });

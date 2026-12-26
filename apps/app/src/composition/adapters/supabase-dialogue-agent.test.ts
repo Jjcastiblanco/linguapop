@@ -31,6 +31,8 @@ const pedir = (
     level: 'a1',
     history: [],
     userText: ' hello ',
+    awaiting: false,
+    language: 'es',
     ...extra,
   });
 
@@ -48,8 +50,27 @@ describe('Nova con IA sobre la función de Supabase', () => {
     const { cliente, invoke } = clienteFalso({ data: { text: 'Hi!', remaining: 19 }, error: null });
     expect(await pedir(cliente)).toEqual({ text: 'Hi!', remaining: 19 });
     expect(invoke).toHaveBeenCalledWith('nova', {
-      body: { topicId: 't-presentarse', level: 'a1', history: [], userText: 'hello' },
+      body: {
+        topicId: 't-presentarse',
+        level: 'a1',
+        history: [],
+        userText: 'hello',
+        awaiting: false,
+        language: 'es',
+      },
     });
+  });
+
+  it('pasa el paso y la explicación del currículo nuevo, y descarta los que no entiende', async () => {
+    const con = (data: object) => pedir(clienteFalso({ data, error: null }).cliente);
+    const base = { text: 'Hi!', remaining: 3 };
+    expect(await con({ ...base, step: 'ask' })).toEqual({ ...base, step: 'ask' });
+    expect(await con({ ...base, step: 'none', note: 'Porque sí.' })).toEqual({
+      ...base,
+      step: 'none',
+      note: 'Porque sí.',
+    });
+    expect(await con({ ...base, step: 'otro', note: 7 })).toEqual(base);
   });
 
   it('recorta el historial a los 10 últimos mensajes de hasta 600 caracteres', async () => {
@@ -102,7 +123,14 @@ describe('Nova con IA sobre la función de Supabase', () => {
   it('sin servidor Nova no está disponible', async () => {
     expect(
       await fallo(
-        unavailableDialogueAgent.reply({ topicId: 't', level: 'a1', history: [], userText: 'hi' }),
+        unavailableDialogueAgent.reply({
+          topicId: 't',
+          level: 'a1',
+          history: [],
+          userText: 'hi',
+          awaiting: false,
+          language: 'es',
+        }),
       ),
     ).toBe('unavailable');
   });
