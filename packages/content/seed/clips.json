@@ -11,12 +11,14 @@
         {
           "id": "lucy",
           "name": "Lucy",
-          "voice": "af_bella"
+          "voice": "af_bella",
+          "voiceGb": "bf_isabella"
         },
         {
           "id": "mark",
           "name": "Mark",
-          "voice": "am_michael"
+          "voice": "am_michael",
+          "voiceGb": "bm_fable"
         }
       ],
       "lines": [
@@ -197,12 +199,14 @@
         {
           "id": "emma",
           "name": "Emma",
-          "voice": "af_heart"
+          "voice": "af_heart",
+          "voiceGb": "bf_emma"
         },
         {
           "id": "george",
           "name": "George",
-          "voice": "am_fenrir"
+          "voice": "am_fenrir",
+          "voiceGb": "bm_george"
         }
       ],
       "lines": [

@@ -118,7 +118,7 @@ try {
         });
         if (listo.problems.length > 0) throw new ContenidoInvalido(listo.problems);
         console.log(
-          `Paquete ${pedido.nivel} válido (contra los paquetes de prueba inferiores). Audio: ${listo.plan.bundled.length} empaquetados, ${listo.plan.remote.length} remotos (por generar o ya subidos).`,
+          `Paquete ${pedido.nivel} válido (contra los paquetes de prueba inferiores). Audio: ${listo.plan.bundled.length} empaquetados, ${listo.plan.remote.length} remotos y ${listo.planGb.remote.length} británicos (por generar o ya subidos).`,
         );
         break;
       }
@@ -129,7 +129,7 @@ try {
       });
       if (listo.problems.length > 0) throw new ContenidoInvalido(listo.problems);
       console.log(
-        `Contenido válido. Audio: ${listo.plan.bundled.length} empaquetados, ${listo.plan.remote.length} remotos (por generar o ya subidos).`,
+        `Contenido válido. Audio: ${listo.plan.bundled.length} empaquetados, ${listo.plan.remote.length} remotos y ${listo.planGb.remote.length} británicos (por generar o ya subidos).`,
       );
       break;
     }

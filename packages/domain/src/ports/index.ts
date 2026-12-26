@@ -6,6 +6,7 @@ export type {
   DeleteAccountResult,
   GoogleSignInResult,
 } from './auth';
+export type { AccentAudio, AccentAudioStatus } from './accent-audio';
 export type { ClipAudio, ClipLineAudio } from './clip-audio';
 export type { Clock } from './clock';
 export type { ContentRemote, ContentSnapshot } from './content-remote';

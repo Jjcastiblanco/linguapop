@@ -11,9 +11,10 @@ export type ClipLineAudio = { text: string; voice: string };
 export interface ClipAudio {
   /**
    * El audio que publica el paquete de un nivel (sin él, ese nivel ya no pide nada). Se guarda en
-   * segundo plano salvo con ahorro de datos, y nunca quita el del curso ni el de otro nivel.
+   * segundo plano salvo con ahorro de datos, y nunca quita el del curso ni el de otro nivel. El
+   * británico (`audioGb`) solo se guarda si se eligió ese acento.
    */
-  use(level: PackLevel, audio: RemoteAudio | undefined): void;
+  use(level: PackLevel, audio: RemoteAudio | undefined, audioGb?: RemoteAudio): void;
   /** Vuelve a intentar lo que quedó sin guardar (al volver la red). */
   retry(): void;
   /** ¿Están todas las líneas en el dispositivo? */

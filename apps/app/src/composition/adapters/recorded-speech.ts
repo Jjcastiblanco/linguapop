@@ -1,8 +1,11 @@
 import {
+  AMERICAN_FOR,
   audioKey,
+  BRITISH_VOICES,
   DEFAULT_VOICE,
   RemoteAudioSchema,
   speedFor,
+  type Accent,
   type AudioManifest,
   type RemoteAudio,
 } from '@linguapop/content';
@@ -25,14 +28,17 @@ export type RecordingsEnv = {
   /** Dónde viven los archivos, con la barra final: `/audio/`. */
   baseUrl: string;
   /** Clips que publica el snapshot y no vienen empaquetados; opcional. */
-  remote?: Pick<RemoteClips, 'has' | 'urlOf'>;
+  remote?: Pick<RemoteClips, 'has' | 'urlOf'> & Partial<Pick<RemoteClips, 'saved'>>;
 };
 
 /** El audio que publican los paquetes guardados, leído sin validar el resto de su contenido. */
 export async function audioOfStoredPacks(packs: DevicePackStore): Promise<RemoteAudio[]> {
   return (await packs.all()).flatMap(({ content }) => {
-    const audio = RemoteAudioSchema.safeParse((content as { audio?: unknown } | null)?.audio);
-    return audio.success ? [audio.data] : [];
+    const { audio, audioGb } = (content ?? {}) as { audio?: unknown; audioGb?: unknown };
+    return [audio, audioGb].flatMap((piece) => {
+      const parsed = RemoteAudioSchema.safeParse(piece);
+      return parsed.success ? [parsed.data] : [];
+    });
   });
 }
 
@@ -90,13 +96,61 @@ export function browserRecordingsEnv(
  * con anticipación, al instante y sin red una vez guardados. Lo que no tiene grabación (frases
  * libres, un archivo que falta o no carga) lo dice la voz de respaldo `base`, y escuchar siempre
  * es de `base`. El manifiesto se lee una vez al crear el adaptador.
+ *
+ * Con acento británico suena la grabación británica si ya está en el dispositivo; mientras no, la voz
+ * británica del sistema, y si no hay, la grabación americana.
  */
-export function withRecordings(base: Speech, env: RecordingsEnv): Speech {
+export function withRecordings(
+  base: Speech,
+  env: RecordingsEnv,
+  accent: () => Accent = () => 'us',
+): Speech {
+  /** Cambia con cada frase y al cancelar: lo que se pidió antes ya no debe sonar. */
+  let turn = 0;
+  /** La voz del sistema está diciendo algo en británico: se corta antes de que suene una grabación. */
+  let systemSpeaking = false;
   let keys: ReadonlySet<string> = new Set();
   const ready = env
     .loadManifest()
     .then((list) => void (keys = new Set(list)))
     .catch(() => undefined); // sin manifiesto, todo lo dice la voz de respaldo
+
+  /** Dice la frase en británico; `null` si aquí no hay con qué y toca el americano. */
+  async function speakBritish(
+    text: string,
+    options: SpeakOptions,
+    mine: number,
+  ): Promise<boolean | null> {
+    const { remote } = env;
+    const wanted = options.rate ?? 1;
+    const voice = BRITISH_VOICES.find((v) => v === options.voice) ?? BRITISH_VOICES[0];
+    const { speed, playbackRate } = speedFor(wanted);
+    const candidates = [
+      { key: audioKey(text, speed, voice), rate: playbackRate },
+      { key: audioKey(text, 'normal', voice), rate: wanted },
+      { key: audioKey(text, 'normal', BRITISH_VOICES[0]), rate: wanted },
+    ];
+    for (const { key, rate } of candidates) {
+      if (!remote?.has(key)) continue;
+      try {
+        if (!(await remote.saved?.([key]))) continue;
+        const url = await remote.urlOf(key);
+        if (mine !== turn) return false;
+        if (systemSpeaking) base.cancel();
+        return (await env.player.play(url, rate)) === 'ended';
+      } catch {
+        if (mine !== turn) return false; // si no, se prueba lo siguiente
+      }
+    }
+    const hasVoice = await base.hasAccentVoice?.('gb').catch(() => false);
+    if (mine !== turn) return false;
+    if (!hasVoice) return null;
+    env.player.stop();
+    systemSpeaking = true;
+    const spoken = await base.speak(text, options);
+    if (mine === turn) systemSpeaking = false;
+    return spoken || mine !== turn ? spoken : null;
+  }
 
   return {
     capabilities: () => ({
@@ -104,20 +158,27 @@ export function withRecordings(base: Speech, env: RecordingsEnv): Speech {
       canListen: base.capabilities().canListen,
     }),
     async speak(text: string, options: SpeakOptions = {}) {
+      const mine = ++turn;
       await ready;
+      if (accent() === 'gb') {
+        const british = await speakBritish(text, options, mine);
+        if (british !== null) return british;
+      }
+      // Una voz británica sin con qué sonar deja su lugar a una americana: así siguen variando.
+      const voice = AMERICAN_FOR[options.voice ?? ''] ?? options.voice;
       const wanted = options.rate ?? 1;
       let { speed, playbackRate } = speedFor(wanted);
       // Lo empaquetado manda; lo que publicó el snapshot completa lo que falta.
       const have = (k: string) => keys.has(k) || (env.remote?.has(k) ?? false);
-      let key = audioKey(text, speed, options.voice);
+      let key = audioKey(text, speed, voice);
       if (!have(key) && speed === 'slow') {
         // Las palabras sueltas no tienen versión lenta: se estira la normal.
-        key = audioKey(text, 'normal', options.voice);
+        key = audioKey(text, 'normal', voice);
         playbackRate = wanted;
         speed = 'normal';
       }
       // Sin la grabación de esa voz suena la voz por defecto del curso.
-      if (!have(key) && options.voice && options.voice !== DEFAULT_VOICE) {
+      if (!have(key) && voice && voice !== DEFAULT_VOICE) {
         key = audioKey(text, speed, DEFAULT_VOICE);
       }
       if (have(key)) {
@@ -129,7 +190,7 @@ export function withRecordings(base: Speech, env: RecordingsEnv): Speech {
         }
         if (!keys.has(key)) {
           const packaged = [
-            audioKey(text, 'normal', options.voice),
+            audioKey(text, 'normal', voice),
             audioKey(text, 'normal', DEFAULT_VOICE),
           ].find((k) => keys.has(k));
           if (packaged) {
@@ -145,9 +206,11 @@ export function withRecordings(base: Speech, env: RecordingsEnv): Speech {
     },
     listen: (options?: ListenOptions) => base.listen(options),
     cancel() {
+      turn++;
       env.player.stop();
       base.cancel();
     },
+    ...(base.hasAccentVoice ? { hasAccentVoice: base.hasAccentVoice } : {}),
     ...(base.recognitionPack ? { recognitionPack: base.recognitionPack } : {}),
   };
 }

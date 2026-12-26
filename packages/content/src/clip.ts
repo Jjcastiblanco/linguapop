@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { AUDIO_VOICES, type SpokenText } from './audio';
+import { ACCENT_VOICES, type Accent, type SpokenText } from './audio';
 import { Slug, Texto } from './fields';
 
 /**
@@ -7,22 +7,13 @@ import { Slug, Texto } from './fields';
  * Este módulo tiene su forma, sus voces y cómo se parten sus líneas en palabras con glosa.
  */
 
-export type ClipAccent = 'us' | 'gb';
-
-/**
- * Voces de los clips y su acento. Es una lista aparte de `AUDIO_VOICES`: esa la usan los pares
- * mínimos, y una voz de más ahí generaría una grabación por cada palabra de cada par.
- */
-export const CLIP_VOICES: Readonly<Record<string, ClipAccent>> = {
-  ...Object.fromEntries(AUDIO_VOICES.map((voice) => [voice, 'us' as const])),
-  bf_emma: 'gb',
-  bf_isabella: 'gb',
-  bm_george: 'gb',
-  bm_fable: 'gb',
-};
+/** Voces de los clips y su acento. */
+export const CLIP_VOICES: Readonly<Record<string, Accent>> = Object.fromEntries(
+  (['us', 'gb'] as const).flatMap((accent) => ACCENT_VOICES[accent].map((v) => [v, accent])),
+);
 
 /** El acento de una voz, o `undefined` si no es una voz de clips. */
-export const clipAccent = (voice: string): ClipAccent | undefined =>
+export const clipAccent = (voice: string): Accent | undefined =>
   Object.hasOwn(CLIP_VOICES, voice) ? CLIP_VOICES[voice] : undefined;
 
 export type ClipToken = {
@@ -62,7 +53,15 @@ export const ClipSchema = z
     title: Texto,
     en: z.object({ title: Texto }),
     speakers: z
-      .array(z.object({ id: Slug, name: Texto, voice: Texto }))
+      .array(
+        z.object({
+          id: Slug,
+          name: Texto,
+          voice: Texto,
+          /** La voz británica; un paquete anterior no la trae. */
+          voiceGb: Texto.optional(),
+        }),
+      )
       .min(1)
       .max(6),
     lines: z
@@ -114,19 +113,24 @@ export type ClipLine = Clip['lines'][number];
 export const clipGlosses = (clip: Pick<Clip, 'glossary'>): ReadonlyMap<string, string> =>
   new Map(clip.glossary.map((g) => [clipWord(g.en), g.es]));
 
-/** Lo que dice cada línea y con qué voz, en orden. */
-export function clipSpokenLines(clip: Pick<Clip, 'lines' | 'speakers'>): Array<{
+/** Lo que dice cada línea y con qué voz, en orden. Un clip sin todas sus voces británicas suena entero en americano. */
+export function clipSpokenLines(
+  clip: Pick<Clip, 'lines' | 'speakers'>,
+  accent: Accent = 'us',
+): Array<{
   text: string;
   voice: string;
 }> {
-  const voices = new Map(clip.speakers.map((s) => [s.id, s.voice]));
+  const british = accent === 'gb' && clip.speakers.every((s) => s.voiceGb);
+  const voices = new Map(clip.speakers.map((s) => [s.id, british ? s.voiceGb! : s.voice]));
   return clip.lines.map((l) => ({ text: l.en, voice: voices.get(l.speaker)! }));
 }
 
 /** El audio que piden los clips: cada línea a velocidad normal con la voz de quien habla. */
 export const collectClipTexts = (
   clips: readonly Pick<Clip, 'lines' | 'speakers'>[],
+  accent: Accent = 'us',
 ): SpokenText[] =>
   clips.flatMap((clip) =>
-    clipSpokenLines(clip).map((s): SpokenText => ({ ...s, speed: 'normal' })),
+    clipSpokenLines(clip, accent).map((s): SpokenText => ({ ...s, speed: 'normal' })),
   );

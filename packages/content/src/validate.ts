@@ -4,6 +4,7 @@ import {
   audioKey,
   collectPairTexts,
   collectSpokenTexts,
+  inBritish,
   type RemoteAudio,
 } from './audio';
 import {
@@ -49,6 +50,8 @@ export type ContentBundle = {
   pairs: MinimalPair[];
   /** El audio remoto, solo si se publicó. */
   audio?: RemoteAudio;
+  /** Las grabaciones británicas, que solo baja quien elige ese acento. */
+  audioGb?: RemoteAudio;
 };
 
 export type ContentValidation =
@@ -59,7 +62,7 @@ const path = (parts: ReadonlyArray<PropertyKey>): string => parts.map(String).jo
 /** Ubicación de un defecto de esquema: la pieza y, en listas, el id de la entrada cuando lo tiene. */
 function schemaProblems(
   code: 'course-schema' | 'readings-schema' | 'pairs-schema' | 'audio-schema',
-  piece: 'course' | 'readings' | 'pairs' | 'audio',
+  piece: 'course' | 'readings' | 'pairs' | 'audio' | 'audioGb',
   error: ZodError,
   raw: unknown,
 ): ContentProblem[] {
@@ -80,11 +83,18 @@ function schemaProblems(
  * Valida un contenido completo antes de publicarlo o de usarlo: el esquema de cada pieza, que ningún
  * ejercicio use un prefijo reservado, que cada lectura apunte a una unidad del propio curso y tenga
  * al menos `READING_MIN_COVERAGE` de palabras ya enseñadas, que nada quede sin traducir y, si se
- * pasan las claves de audio disponibles, que todo lo que se dice tenga su grabación. Es pura y
+ * pasan las claves de audio disponibles, que todo lo que se dice tenga su grabación, también la
+ * británica en `audioGb`. Es pura y
  * devuelve todos los problemas.
  */
 export function validateContent(
-  input: { course: unknown; readings?: unknown; pairs?: unknown; audio?: unknown },
+  input: {
+    course: unknown;
+    readings?: unknown;
+    pairs?: unknown;
+    audio?: unknown;
+    audioGb?: unknown;
+  },
   options: { audioKeys?: ReadonlySet<string> } = {},
 ): ContentValidation {
   const problems: ContentProblem[] = [];
@@ -102,13 +112,17 @@ export function validateContent(
   if (!pairs.success) {
     problems.push(...schemaProblems('pairs-schema', 'pairs', pairs.error, rawPairs));
   }
-  const audio =
-    input.audio === undefined || input.audio === null
-      ? null
-      : RemoteAudioSchema.safeParse(input.audio);
-  if (audio && !audio.success) {
-    problems.push(...schemaProblems('audio-schema', 'audio', audio.error, input.audio));
-  }
+  const parseAudio = (piece: 'audio' | 'audioGb') => {
+    const raw = input[piece];
+    if (raw === undefined || raw === null) return null;
+    const parsed = RemoteAudioSchema.safeParse(raw);
+    if (!parsed.success) {
+      problems.push(...schemaProblems('audio-schema', piece, parsed.error, raw));
+    }
+    return parsed;
+  };
+  const audio = parseAudio('audio');
+  const audioGb = parseAudio('audioGb');
 
   // Cada comprobación corre en cuanto sus piezas son válidas: un par roto no esconde una lectura rota.
   if (course.success) {
@@ -160,12 +174,25 @@ export function validateContent(
         });
       }
     }
+    const british = new Set(audioGb?.success ? audioGb.data.keys : []);
+    for (const s of [
+      ...inBritish(collectSpokenTexts(course.data.units)),
+      ...collectPairTexts(pairs.data, 'gb'),
+    ]) {
+      if (british.has(audioKey(s.text, s.speed, s.voice))) continue;
+      problems.push({
+        code: 'audio-missing',
+        where: `audioGb: ${s.text}`,
+        message: `falta la grabación británica de «${s.text}» (${s.speed}, voz ${s.voice})`,
+      });
+    }
   }
   return problems.length > 0 ||
     !course.success ||
     !readings.success ||
     !pairs.success ||
-    (audio && !audio.success)
+    (audio && !audio.success) ||
+    (audioGb && !audioGb.success)
     ? { ok: false, problems }
     : {
         ok: true,
@@ -174,6 +201,7 @@ export function validateContent(
           readings: readings.data,
           pairs: pairs.data,
           ...(audio?.success ? { audio: audio.data } : {}),
+          ...(audioGb?.success ? { audioGb: audioGb.data } : {}),
         },
       };
 }

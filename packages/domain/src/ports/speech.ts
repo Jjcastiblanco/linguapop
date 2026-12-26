@@ -1,3 +1,5 @@
+import type { Accent } from '@linguapop/content';
+
 export type SpeechCapabilities = {
   /** Hay forma de reproducir voz (nativa o de respaldo). */
   canSpeak: boolean;
@@ -20,7 +22,7 @@ export type SpeakOptions = {
   /** 1 es la velocidad normal; menos de 1 es más lento. */
   rate?: number;
   pitch?: number;
-  /** Voz de las grabaciones del curso (`AUDIO_VOICES`); las voces del sistema la ignoran. */
+  /** Voz de las grabaciones del curso (`ACCENT_VOICES`); las voces del sistema la ignoran. */
   voice?: string;
 };
 
@@ -59,6 +61,8 @@ export interface Speech {
   speak(text: string, options?: SpeakOptions): Promise<boolean>;
   listen(options?: ListenOptions): Promise<ListenResult>;
   cancel(): void;
+  /** ¿Tiene el dispositivo una voz propia de ese acento? Sin este método, no se sabe y vale como no. */
+  hasAccentVoice?(accent: Accent): Promise<boolean>;
   /** Solo existe si el navegador puede ofrecer reconocimiento de voz en el dispositivo. */
   recognitionPack?: ModelPack;
 }

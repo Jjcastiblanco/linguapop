@@ -3,6 +3,7 @@ import { registerSW } from 'virtual:pwa-register';
 import { startApp } from './bootstrap';
 import { composeWithContent } from './composition';
 import { createWebUpdate } from './composition/adapters/web-update';
+import { createAccentAudio } from './composition/adapters/accent-audio';
 import { createClipAudio } from './composition/adapters/clip-audio';
 import { createIndexedDbPackStore } from './composition/adapters/indexeddb-pack-store';
 import { browserRecordingsEnv, withRecordings } from './composition/adapters/recorded-speech';
@@ -32,12 +33,20 @@ if (import.meta.env.PROD) {
 
 const packStore = createIndexedDbPackStore();
 const recordings = browserRecordingsEnv(packStore);
+const accentAudio = createAccentAudio(recordings.remote);
 
 void composeWithContent(undefined, {
   update,
-  speech: withRecordings(withWhisperRecognition(createWebSpeech()), recordings),
+  speech: withRecordings(
+    withWhisperRecognition(createWebSpeech(undefined, accentAudio.current)),
+    recordings,
+    accentAudio.current,
+  ),
   packStore,
   clipAudio: createClipAudio(recordings),
-  onRemoteAudio: (audio) =>
-    void recordings.remote.use(audio).catch((e: unknown) => console.warn('Audio remoto:', e)),
+  accentAudio,
+  onRemoteAudio: (audio, audioGb) =>
+    void recordings.remote
+      .use(audio, audioGb)
+      .catch((e: unknown) => console.warn('Audio remoto:', e)),
 }).then((composition) => startApp(composition, { router: createBrowserRouter(appRoutes) }));

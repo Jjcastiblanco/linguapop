@@ -23,7 +23,7 @@ export function createClipAudio({
   const failed = (error: unknown) =>
     log(`Audio de los paquetes: ${error instanceof Error ? error.message : String(error)}`);
   return {
-    use: (level, audio) => void remote.useLevel(level, audio).catch(failed),
+    use: (level, audio, audioGb) => void remote.useLevel(level, audio, audioGb).catch(failed),
     retry: () => void remote.retryLevels().catch(failed),
     saved: (lines) => remote.saved(lines.map(keyOf)),
     download: (lines) => remote.save(lines.map(keyOf)),

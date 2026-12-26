@@ -25,6 +25,7 @@ import {
   startClientVersionRefresh,
   startCurriculumFlagRefresh,
   startLevelPacks,
+  startAccentAudio,
   startPackAudio,
   startProgressSync,
   type CallStore,
@@ -99,6 +100,7 @@ export function createServices(composition: Composition): AppServices {
   // Los niveles que se bajan siguen al progreso: los aprobados y TU NIVEL.
   startLevelPacks(curriculumFlag, levelPacks, connectivity, progress);
   startPackAudio(curriculumFlag, levelPacks, composition.clipAudio, connectivity);
+  startAccentAudio(ui, composition.accentAudio, connectivity);
   return {
     composition,
     progress,
@@ -190,6 +192,12 @@ export function useLevelUnits(): ReadonlyArray<Course['units']> {
 /** ¿Hay conexión ahora mismo? */
 export function useOnline(): boolean {
   return useStore(useServices().connectivity, (s) => s.online);
+}
+
+/** Cómo va el audio británico en este dispositivo. */
+export function useAccentStatus() {
+  const { accentAudio } = useServices().composition;
+  return useSyncExternalStore(accentAudio.subscribe, accentAudio.status);
 }
 
 /** ¿Se puede ofrecer instalar la app ahora mismo? */

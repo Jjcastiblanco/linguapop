@@ -24,6 +24,7 @@ import { SkillBars } from '../learn/SkillBars';
 import { useDark } from '../../shell/AppShell';
 import { Modal } from '../../ui/Modal';
 import { eraseProgress } from '../../stores';
+import { AccentSetting } from './AccentSetting';
 import { AccountCard } from './AccountCard';
 import { AppealCard } from './AppealCard';
 import styles from './ProfileScreen.module.css';
@@ -335,6 +336,7 @@ export function ProfileScreen() {
             onToggle={() => void ui.getState().setSubtitles(!subtitles)}
           />
         </div>
+        <AccentSetting />
         <div className={styles.setrow}>
           {t('profile.immersion')}
           <Switch
