@@ -33,6 +33,22 @@ describe('camino de aprendizaje', () => {
     expect(c[2]!.unlocked).toBe(false);
   });
 
+  it('un clip se abre al completar su lección anterior y no cambia el estado de ninguna lección', () => {
+    const conClips = buildTestLevelPacks()[0]!.units;
+    const sinClips = conClips.map(({ clips: _clips, ...u }) => u);
+    const estadoDe = (hechas: Record<string, number>, open = false) => {
+      const progreso = { lessonsDone: hechas, chestsOpened: [] };
+      const c = learningPath(conClips, progreso, { open });
+      expect(c.map(estados)).toEqual(learningPath(sinClips, progreso, { open }).map(estados));
+      return c.flatMap((u) => u.clips.map((x) => x.status));
+    };
+    expect(estadoDe({})).toEqual(['locked', 'locked']);
+    expect(estadoDe({ 'u-saludos': 1 })).toEqual(['locked', 'locked']);
+    expect(estadoDe({ 'u-saludos': 2 })).toEqual(['open', 'locked']);
+    expect(estadoDe({ 'u-saludos': 3, 'u-comida': 2 })).toEqual(['open', 'open']);
+    expect(estadoDe({}, true)).toEqual(['open', 'open']);
+  });
+
   it('con `open` todo lo cerrado queda abierto; hechas, actual y cofres siguen la regla normal', () => {
     const c = learningPath(
       units,

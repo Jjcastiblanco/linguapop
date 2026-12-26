@@ -2,6 +2,7 @@ import { seedCourse, seedPairs, seedReadings } from '@linguapop/content';
 import type { Course, MinimalPair, ReadingText, RemoteAudio } from '@linguapop/content';
 import type {
   Auth,
+  ClipAudio,
   ClientVersionRemote,
   Clock,
   ContentRemote,
@@ -28,6 +29,7 @@ import { createWebUpdate, type WebUpdate } from './adapters/web-update';
 import { createWebSound, type WebSound } from './adapters/web-sound';
 import { createWebSpeech } from './adapters/web-speech';
 import { createCachedContent } from './adapters/cached-content';
+import { unavailableClipAudio } from './adapters/clip-audio';
 import { createIndexedDbPackStore } from './adapters/indexeddb-pack-store';
 import { createSupabaseServices, type NativeGoogle } from './adapters/supabase';
 import { unavailableExam } from './adapters/supabase-exam';
@@ -78,6 +80,8 @@ export type Composition = {
   levelPackRemote: LevelPackRemote;
   /** Paquetes por nivel guardados en el dispositivo, en IndexedDB (AD-17). */
   packStore: PackStore;
+  /** Audio de los clips de los paquetes; sin caché de clips (pruebas) nada está guardado ni suena. */
+  clipAudio: ClipAudio;
   /** Examen de nivel por la función `examen` (AD-38); sin Supabase configurado no hay examen. */
   exam: ExamRemote;
   /** Reproductor del audio de la escucha del examen (URL firmada que entrega `exam.listen`). */
@@ -122,6 +126,7 @@ export type CompositionOverrides = Partial<
     | 'examAudio'
     | 'examRecorder'
     | 'packStore'
+    | 'clipAudio'
     | 'novaIa'
     | 'store'
     | 'contentVersion'
@@ -197,6 +202,7 @@ export function createComposition(overrides: CompositionOverrides = {}): Composi
     clientVersion: overrides.clientVersion ?? supabase!.clientVersion,
     levelPackRemote: overrides.levelPackRemote ?? supabase!.levelPackRemote,
     packStore: overrides.packStore ?? createIndexedDbPackStore(),
+    clipAudio: overrides.clipAudio ?? unavailableClipAudio,
     exam: overrides.exam ?? supabase?.exam ?? unavailableExam,
     examAudio: overrides.examAudio ?? browserExamAudio(),
     examRecorder: overrides.examRecorder ?? browserExamRecorder(),

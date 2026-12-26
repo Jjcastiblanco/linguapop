@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   buildTestLevelPacks,
   CourseSchema,
+  neededClipAudio,
   neededPackAudio,
   seedCourse,
   seedPairs,
@@ -456,12 +457,26 @@ describe('paquetes por nivel', () => {
     return { api, rpc };
   }
 
-  it('un paquete de prueba válido no tiene audio remoto si todo está empaquetado', () => {
-    const [a1] = paquetes();
+  /** El paquete con el audio de sus clips publicado, como lo deja la herramienta. */
+  const conAudio = (pack: LevelPack): LevelPack => ({
+    ...pack,
+    audio: { baseUrl: BASE, keys: [...neededClipAudio(pack).keys()].sort() },
+  });
+
+  it('con todo empaquetado, solo el audio de los clips viaja con el paquete', () => {
+    const [a1, a2] = paquetes();
     const listo = prepararNivel({ pack: a1, bundledKeys: empaquetadasDe([a1!]), baseUrl: BASE });
     expect(listo.problems).toEqual([]);
-    expect(listo.plan.remote).toEqual([]);
-    expect(listo.content).toEqual(a1);
+    expect(listo.plan.remote).toEqual([...neededClipAudio(a1!).keys()].sort());
+    expect(listo.content).toEqual(conAudio(a1!));
+    const sinClips = prepararNivel({
+      pack: a2,
+      lowerPacks: [a1!],
+      bundledKeys: empaquetadasDe([a2!]),
+      baseUrl: BASE,
+    });
+    expect(sinClips.plan.remote).toEqual([]);
+    expect(sinClips.content).toEqual(a2);
   });
 
   it('una frase nueva va al audio remoto y se sube solo lo que falta', async () => {
@@ -549,7 +564,7 @@ describe('paquetes por nivel', () => {
 
   it('revisar y publicar un nivel: exige versión y huella, y llama a publish_pack', async () => {
     const [a1] = paquetes();
-    const borrador = { version: 7, content: a1, updated_at: MARCA };
+    const borrador = { version: 7, content: conAudio(a1!), updated_at: MARCA };
     const bundledKeys = empaquetadasDe([a1!]);
     const { api, rpc } = apiNivel({ drafts: { A1: borrador } });
     const r = await revisarNivel({ api, nivel: 'A1', bundledKeys });
@@ -576,7 +591,7 @@ describe('paquetes por nivel', () => {
 
   it('un borrador de nivel con un campo desconocido se reporta y un autor no publica', async () => {
     const [a1] = paquetes();
-    const content = { ...copia(a1!), extra: true };
+    const content = { ...conAudio(copia(a1!)), extra: true };
     const { api } = apiNivel({ drafts: { A1: { version: 7, content, updated_at: MARCA } } });
     const r = await revisarNivel({ api, nivel: 'A1', bundledKeys: empaquetadasDe([a1!]) });
     expect(r.problems.map((p: { code: string }) => p.code)).toEqual(['pack-schema']);

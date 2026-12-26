@@ -25,6 +25,7 @@ import {
   startClientVersionRefresh,
   startCurriculumFlagRefresh,
   startLevelPacks,
+  startPackAudio,
   startProgressSync,
   type CallStore,
   type ClientVersionStore,
@@ -97,6 +98,7 @@ export function createServices(composition: Composition): AppServices {
   // Con el interruptor apagado no se lee ni se baja nada; si se enciende después, arranca entonces.
   // Los niveles que se bajan siguen al progreso: los aprobados y TU NIVEL.
   startLevelPacks(curriculumFlag, levelPacks, connectivity, progress);
+  startPackAudio(curriculumFlag, levelPacks, composition.clipAudio, connectivity);
   return {
     composition,
     progress,

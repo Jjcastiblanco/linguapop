@@ -1,15 +1,23 @@
+import { LEVELS } from '@linguapop/content';
 import type { PackLevel, PackStore, StoredPack } from '@linguapop/domain';
 
 export const PACK_DB_NAME = 'linguapop';
 export const PACK_DB_VERSION = 1;
 export const PACK_STORE_NAME = 'level-packs';
 
+/** El almacén de paquetes de esta plataforma: además de uno por uno, los lee todos de una vez. */
+export type DevicePackStore = PackStore & {
+  /** Todos los paquetes guardados; a diferencia de `get`, lanza si no se pueden leer. */
+  all(): Promise<StoredPack[]>;
+};
+
 /** Sin IndexedDB (pruebas, navegadores muy viejos): los paquetes viven solo mientras la app está abierta. */
-export function createMemoryPackStore(): PackStore {
+export function createMemoryPackStore(): DevicePackStore {
   const packs = new Map<PackLevel, StoredPack>();
   return {
     get: async (level) => packs.get(level) ?? null,
     put: async (level, pack) => void packs.set(level, pack),
+    all: async () => [...packs.values()],
   };
 }
 
@@ -36,7 +44,7 @@ function readStored(raw: unknown): StoredPack | null {
  */
 export function createIndexedDbPackStore(
   factory: IDBFactory | undefined = typeof indexedDB === 'undefined' ? undefined : indexedDB,
-): PackStore {
+): DevicePackStore {
   if (!factory) return createMemoryPackStore();
   let opening: Promise<IDBDatabase> | null = null;
   const open = () => {
@@ -73,6 +81,12 @@ export function createIndexedDbPackStore(
       } catch {
         return null; // ilegible o sin acceso: como si faltara, y se vuelve a bajar
       }
+    },
+    async all() {
+      const db = await open();
+      const store = db.transaction(PACK_STORE_NAME, 'readonly').objectStore(PACK_STORE_NAME);
+      const raw = await Promise.all(LEVELS.map((level) => asPromise(store.get(level))));
+      return raw.flatMap((r) => readStored(r) ?? []);
     },
     async put(level, pack) {
       const db = await open();

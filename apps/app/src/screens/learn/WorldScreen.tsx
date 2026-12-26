@@ -88,6 +88,7 @@ function World({ level, pack }: { level: Level; pack: LevelPack }) {
       <UnitPath
         path={path}
         lessonHref={(unitId, lessonId) => `/mundo/${level}/leccion/${unitId}/${lessonId}`}
+        clipHref={(unitId, clipId) => `/mundo/${level}/clip/${unitId}/${clipId}`}
         lessonPercent={(unit, lesson) => lessonPercent(unit, lesson, progress)}
       />
       {mine && <ExamGate level={level} />}

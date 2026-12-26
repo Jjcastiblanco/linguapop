@@ -1,5 +1,13 @@
-import { audioKey, DEFAULT_VOICE, speedFor, type AudioManifest } from '@linguapop/content';
+import {
+  audioKey,
+  DEFAULT_VOICE,
+  RemoteAudioSchema,
+  speedFor,
+  type AudioManifest,
+  type RemoteAudio,
+} from '@linguapop/content';
 import type { ListenOptions, SpeakOptions, Speech } from '@linguapop/domain';
+import type { DevicePackStore } from './indexeddb-pack-store';
 import { browserClipCache, createRemoteClips, type RemoteClips } from './remote-clips';
 
 /** Reproduce un archivo de audio; `stop` lo corta. */
@@ -17,10 +25,21 @@ export type RecordingsEnv = {
   /** Dónde viven los archivos, con la barra final: `/audio/`. */
   baseUrl: string;
   /** Clips que publica el snapshot y no vienen empaquetados; opcional. */
-  remote?: RemoteClips;
+  remote?: Pick<RemoteClips, 'has' | 'urlOf'>;
 };
 
-export function browserRecordingsEnv(): RecordingsEnv {
+/** El audio que publican los paquetes guardados, leído sin validar el resto de su contenido. */
+export async function audioOfStoredPacks(packs: DevicePackStore): Promise<RemoteAudio[]> {
+  return (await packs.all()).flatMap(({ content }) => {
+    const audio = RemoteAudioSchema.safeParse((content as { audio?: unknown } | null)?.audio);
+    return audio.success ? [audio.data] : [];
+  });
+}
+
+/** `packs` son los paquetes guardados en el dispositivo: el audio que mencionan no se retira. */
+export function browserRecordingsEnv(
+  packs: DevicePackStore,
+): RecordingsEnv & { remote: RemoteClips } {
   const baseUrl = `${import.meta.env.BASE_URL}audio/`;
   let current: HTMLAudioElement | null = null;
   let finish: ((result: 'ended' | 'stopped') => void) | null = null;
@@ -32,7 +51,10 @@ export function browserRecordingsEnv(): RecordingsEnv {
   };
   return {
     baseUrl,
-    remote: createRemoteClips({ openCache: browserClipCache }),
+    remote: createRemoteClips({
+      openCache: browserClipCache,
+      storedAudio: () => audioOfStoredPacks(packs),
+    }),
     async loadManifest() {
       const response = await fetch(`${baseUrl}manifest.json`);
       if (!response.ok) throw new Error(`manifest ${response.status}`);

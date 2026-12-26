@@ -1,4 +1,11 @@
-import { LEVELS, type Course, type Lesson, type Level, type Unit } from '@linguapop/content';
+import {
+  LEVELS,
+  type Clip,
+  type Course,
+  type Lesson,
+  type Level,
+  type Unit,
+} from '@linguapop/content';
 import { isUnitComplete, isUnitUnlocked } from '../practice';
 import { freeReview, levelView } from '../progress/levels';
 
@@ -13,11 +20,19 @@ export type ChestStatus = 'locked' | 'ready' | 'opened';
 
 export type PathLesson = { lesson: Lesson; status: LessonStatus };
 
+/** Un clip en el camino: se abre al completar la lección que lo precede y no frena la siguiente. */
+export type PathClip = { clip: Clip; status: 'open' | 'locked' };
+
+/** Unidad del camino: la del curso o la de un paquete, que puede traer clips. */
+export type UnitWithClips = Unit & { clips?: readonly Clip[] };
+
 export type PathUnit = {
   unit: Unit;
   unlocked: boolean;
   complete: boolean;
   lessons: PathLesson[];
+  /** Los clips de la unidad, en orden; van tras la lección `afterLessonId`. */
+  clips: PathClip[];
   chest: ChestStatus;
 };
 
@@ -36,7 +51,7 @@ export type PathOptions = { open?: boolean };
  * `current` y el cofre siguen la regla normal y lo que esta cierra queda `open`.
  */
 export function learningPath(
-  units: Course['units'],
+  units: readonly UnitWithClips[],
   progress: PathProgress,
   options: PathOptions = {},
 ): PathUnit[] {
@@ -49,12 +64,16 @@ export function learningPath(
       lesson,
       status: !inOrder ? closed : i < done ? 'done' : i === done ? 'current' : closed,
     }));
+    const clips = (unit.clips ?? []).map((clip): PathClip => {
+      const before = lessons.find((l) => l.lesson.id === clip.afterLessonId);
+      return { clip, status: options.open || before?.status === 'done' ? 'open' : 'locked' };
+    });
     const chest: ChestStatus = progress.chestsOpened.includes(unit.id)
       ? 'opened'
       : inOrder && complete
         ? 'ready'
         : 'locked';
-    return { unit, unlocked: inOrder || options.open === true, complete, lessons, chest };
+    return { unit, unlocked: inOrder || options.open === true, complete, lessons, clips, chest };
   });
 }
 
