@@ -9,6 +9,8 @@ export {
   checkAnswer,
   correctAnswerOf,
   isCorrectPair,
+  speakRetryOf,
+  type SpeakRetry,
 } from './check';
 export {
   ACCEPTED_SUBSTITUTIONS,

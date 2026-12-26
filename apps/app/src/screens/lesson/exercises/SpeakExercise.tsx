@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useServices } from '../../../composition/context';
 import { t, type TextKey } from '../../../i18n';
 import { Instruction } from '../../../ui/Instruction';
+import { retryText } from '../sound-hint';
 import styles from './Exercise.module.css';
 import { RecognitionPackPrompt, usePackUpdates } from './RecognitionPackPrompt';
 import type { ExerciseProps } from './types';
@@ -23,6 +24,7 @@ const UNAVAILABLE: Record<Unavailable, TextKey> = {
 export function SpeakExercise({
   exercise,
   locked,
+  retry,
   onAnswer,
   onSubmit,
 }: ExerciseProps<ExerciseOf<'speak'>>) {
@@ -35,6 +37,9 @@ export function SpeakExercise({
   const [status, setStatus] = useState<string>(t('speak.prompt'));
   const [typed, setTyped] = useState('');
   const mounted = useRef(true);
+  const mic = useRef<HTMLButtonElement>(null);
+  /** Lo que se estaba escuchando al pedir el segundo intento es del primero: se descarta. */
+  const attempt = useRef(retry);
   const pack = speech.recognitionPack;
   usePackUpdates(pack);
 
@@ -57,6 +62,15 @@ export function SpeakExercise({
     };
   }, [speech]);
 
+  // Al pedir el segundo intento se borra lo oído y el foco vuelve al micrófono: «Comprobar» se apaga.
+  useEffect(() => {
+    attempt.current = retry;
+    if (!retry) return;
+    speech.cancel();
+    setStatus(t('speak.prompt'));
+    mic.current?.focus();
+  }, [retry, speech]);
+
   const toggleMic = async () => {
     if (locked) return;
     if (listening) {
@@ -64,6 +78,7 @@ export function SpeakExercise({
       return;
     }
     speech.cancel(); // que la voz de Nova o de la frase no se cuele en el micrófono
+    const current = attempt.current;
     setListening(true);
     setStatus(t('speak.listening'));
     const result = await speech.listen({
@@ -71,6 +86,7 @@ export function SpeakExercise({
     });
     if (!mounted.current) return;
     setListening(false);
+    if (attempt.current !== current) return;
     if (result.kind === 'heard') {
       setStatus(t('speak.heard', { text: result.alternatives[0] ?? '' }));
       onAnswer({ type: 'speak', heard: result.alternatives });
@@ -90,18 +106,26 @@ export function SpeakExercise({
       <div className={styles.phraseCard}>
         <div className={styles.phrase}>{exercise.en}</div>
         <div className={styles.translation}>{exercise.es}</div>
-        <button
-          type="button"
-          className={styles.hear}
-          onClick={() => void speech.speak(exercise.en)}
-        >
-          🔊 {t('speak.hear')}
-        </button>
+        {!retry && (
+          <button
+            type="button"
+            className={styles.hear}
+            onClick={() => void speech.speak(exercise.en)}
+          >
+            🔊 {t('speak.hear')}
+          </button>
+        )}
       </div>
+      {retry && (
+        <div className={styles.retry} role="status" data-testid="speak-retry">
+          <b>{t('speak.retry.title')}</b> {retryText(retry)}
+        </div>
+      )}
 
       {unavailable === null ? (
         <>
           <button
+            ref={mic}
             type="button"
             className={`${styles.mic} ${listening ? styles.listening : ''}`}
             aria-label={listening ? t('speak.mic.stop') : t('speak.mic')}

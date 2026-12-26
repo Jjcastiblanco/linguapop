@@ -1,6 +1,6 @@
 import type { Exercise } from '@linguapop/content';
 import { levenshtein, normalizeText, similarity } from '../text';
-import { judgeSpeech, type SoundHint } from './sounds';
+import { ACCEPTED_SUBSTITUTIONS, judgeSpeech, substitutionOf, type SoundHint } from './sounds';
 import type { Answer, AnswerResult, ExerciseOf } from './answer';
 
 /** Cuántos intentos fallidos admite emparejar y aun así cuenta como acierto. */
@@ -109,6 +109,43 @@ function checkSpeak(e: ExerciseOf<'speak'>, heard: readonly string[]): AnswerRes
     ...(!ok && heard[0] ? { heard: heard[0] } : {}),
     ...(soundHint && !(ok && soundHint.kind === 'word') ? { soundHint } : {}),
   };
+}
+
+/** Qué corregir en el segundo intento de hablar. */
+export type SpeakRetry =
+  | SoundHint
+  /** Una palabra de la frase que no se oyó, sin saber qué se dijo en su lugar. */
+  | { kind: 'missing'; expected: string }
+  /** No se reconoció nada de la frase, o solo sobraron palabras: no hay cuál nombrar. */
+  | { kind: 'unclear' };
+
+/**
+ * ¿Merece esta respuesta un segundo intento antes de mostrar el resultado? Sí si se dijo con voz y
+ * falla, y también si pasa pero con un sonido que confunde. Nulo si no (o si no es hablar con voz).
+ */
+export function speakRetryOf(exercise: Exercise, answer: Answer): SpeakRetry | null {
+  if (exercise.type !== 'speak' || answer.type !== 'speak') return null;
+  const { ok, soundHint } = checkSpeak(exercise, answer.heard);
+  if (soundHint && soundHint.kind !== 'word') return soundHint;
+  if (ok) return null;
+  // Sin las mismas palabras en número no hay pareja a pareja: se busca la primera que no se oyó en
+  // la alternativa más parecida. Cada palabra oída cuenta una sola vez.
+  const closest = [...answer.heard].sort(
+    (a, b) => similarity(b, exercise.en) - similarity(a, exercise.en),
+  )[0];
+  const said = normalizeText(closest ?? '').split(' ');
+  const expected = normalizeText(exercise.en).split(' ');
+  const missing = expected.filter((word) => {
+    const at = said.findIndex((h) => {
+      const kind = h === word ? null : substitutionOf(h, word);
+      return h === word || (kind !== null && ACCEPTED_SUBSTITUTIONS.includes(kind));
+    });
+    if (at >= 0) said.splice(at, 1);
+    return at < 0;
+  });
+  const [first] = missing;
+  if (first === undefined || missing.length === expected.length) return { kind: 'unclear' };
+  return soundHint ?? { kind: 'missing', expected: first };
 }
 
 /**

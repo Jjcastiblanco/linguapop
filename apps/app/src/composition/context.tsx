@@ -74,7 +74,12 @@ export function createServices(composition: Composition): AppServices {
   const progress = createProgressStore(composition, {
     onRecorded: (prev, next) => notifyProgress(composition, toast, prev, next),
   });
-  const lesson = createLessonSessionStore(composition, progress);
+  const curriculumFlag = createCurriculumFlagStore(composition.store, composition.featureFlags);
+  const lesson = createLessonSessionStore(
+    composition,
+    progress,
+    () => curriculumFlag.getState().enabled,
+  );
   const call = createCallStore(composition, progress);
   startNotifications(composition, toast, lesson, call);
   const clientVersion = createClientVersionStore(composition.store, composition.clientVersion);
@@ -82,7 +87,6 @@ export function createServices(composition: Composition): AppServices {
   startClientVersionRefresh(composition.auth, clientVersion);
   // Una app vieja, o que aún no sabe la mínima, no envía ni trae eventos.
   const sync = startProgressSync(composition, progress, clientVersionGate(clientVersion));
-  const curriculumFlag = createCurriculumFlagStore(composition.store, composition.featureFlags);
   // Al entrar o salir una cuenta, el interruptor puede cambiar: se vuelve a preguntar.
   startCurriculumFlagRefresh(composition.auth, curriculumFlag);
   const connectivity = createConnectivityStore();

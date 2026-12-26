@@ -448,3 +448,70 @@ describe('lección de un mundo', () => {
     expect(sesion?.type === 'session_completed@1' && 'level' in sesion.payload).toBe(false);
   });
 });
+
+describe('segundo intento al hablar', () => {
+  const hablar = ejercicios.find((e) => e.type === 'speak')!;
+  const empezar = (o: Partial<LessonConfig> = {}) => {
+    const r = startLesson(
+      config({ exercises: [hablar], plan: 'free', speakRetry: true, ...o }),
+      T0,
+    );
+    if (!r.ok) throw new Error(r.reason);
+    return r.state;
+  };
+  const decir = (s: LessonState, answer: Answer) =>
+    stepLesson(s, { type: 'submit', answer, nowMs: T0 });
+
+  it('el primer fallo no se califica: sin sonido, vidas ni evento', () => {
+    const s = empezar();
+    const r = decir(s, mal(hablar));
+    expect(r.effects).toEqual([]);
+    expect(r.state).toEqual({ ...s, retry: { kind: 'unclear' } });
+    // Continuar no salta el ejercicio.
+    expect(stepLesson(r.state, { type: 'continue', nowMs: T0 }).state).toBe(r.state);
+  });
+
+  it('acertar en el segundo es acierto completo, con un solo evento', () => {
+    const r = decir(decir(empezar(), mal(hablar)).state, bien(hablar));
+    expect(r.state).toMatchObject({
+      phase: 'feedback',
+      retry: null,
+      correct: 1,
+      wrong: 0,
+      hearts: 5,
+    });
+    expect(r.state.feedback?.result.ok).toBe(true);
+    const eventos = eventosDe(r.effects);
+    expect(eventos).toHaveLength(1);
+    expect(eventos[0]).toMatchObject({
+      payload: { exerciseId: hablar.id, correct: true, mode: 'lesson' },
+    });
+  });
+
+  it('fallar el segundo quita una vida y no hay tercero', () => {
+    const r = decir(decir(empezar(), mal(hablar)).state, mal(hablar));
+    expect(r.state).toMatchObject({ phase: 'feedback', retry: null, wrong: 1, hearts: 4 });
+    expect(eventosDe(r.effects)).toHaveLength(1);
+  });
+
+  it('en el segundo también se puede omitir o escribir', () => {
+    const s = decir(empezar(), mal(hablar)).state;
+    expect(decir(s, { type: 'speak-skipped' }).state).toMatchObject({ skipped: 1, answered: 0 });
+    const frase = (hablar as Extract<Exercise, { type: 'speak' }>).en;
+    expect(decir(s, { type: 'speak-typed', text: frase }).state).toMatchObject({ correct: 1 });
+  });
+
+  it('cada ejercicio de hablar tiene su propio segundo intento', () => {
+    let s = empezar({ exercises: [hablar, hablar] });
+    s = decir(decir(s, mal(hablar)).state, bien(hablar)).state;
+    s = stepLesson(s, { type: 'continue', nowMs: T0 }).state;
+    expect(decir(s, mal(hablar)).state).toMatchObject({ phase: 'answering', index: 1 });
+  });
+
+  it('sin la opción se califica de una vez, y los demás ejercicios nunca repiten', () => {
+    expect(decir(empezar({ speakRetry: false }), mal(hablar)).state.phase).toBe('feedback');
+    for (const e of ejercicios.filter((x) => x.type !== 'speak')) {
+      expect(decir(empezar({ exercises: [e] }), mal(e)).state.phase, e.type).toBe('feedback');
+    }
+  });
+});

@@ -71,6 +71,9 @@ export const es = {
   'speak.listening': 'Escuchando…',
   'speak.silence': 'No te escuché, inténtalo otra vez.',
   'speak.heard': '“{text}”',
+  'speak.retry.title': '¡Casi! Inténtalo otra vez.',
+  'speak.retry.missing': 'No se oyó la palabra «{expected}».',
+  'speak.retry.unclear': 'No se entendió la frase: dila completa y más despacio.',
   'speak.skip': 'Omitir ejercicio',
   'speak.typed.placeholder': 'Escribe la frase…',
   'recpack.offer':

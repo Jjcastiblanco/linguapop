@@ -182,7 +182,10 @@ export function SessionView({ unit, exitTo, teach = [], glossary = [] }: Props) 
 
   const check = (answer?: Answer) => {
     const toSend = answer ?? draft;
-    if (lesson.phase === 'answering' && toSend) sessionStore.getState().submit(toSend);
+    if (lesson.phase !== 'answering' || !toSend) return;
+    sessionStore.getState().submit(toSend);
+    // Se pide un segundo intento: lo dicho antes ya no se puede comprobar otra vez.
+    if (sessionStore.getState().lesson?.retry) setDraft(null);
   };
   const next = () => {
     setDraft(null);
@@ -239,6 +242,7 @@ export function SessionView({ unit, exitTo, teach = [], glossary = [] }: Props) 
           exercise={exercise}
           locked={feedback !== null}
           result={feedback?.result ?? null}
+          retry={lesson.retry}
           onAnswer={setDraft}
           onSubmit={check}
         />

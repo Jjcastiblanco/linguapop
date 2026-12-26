@@ -36,6 +36,8 @@ export type LessonSessionStore = StoreApi<LessonSessionState>;
 export function createLessonSessionStore(
   c: Composition,
   progress: ProgressStore,
+  /** ¿Esta cuenta tiene el currículo nuevo? Se pregunta al empezar cada sesión. */
+  curriculum: () => boolean = () => false,
 ): LessonSessionStore {
   const run = (effects: readonly LessonEffect[]) => {
     for (const e of effects) {
@@ -50,7 +52,7 @@ export function createLessonSessionStore(
     lesson: null,
     failure: null,
     start(config) {
-      const result = startLesson(config, c.clock.now());
+      const result = startLesson({ ...config, speakRetry: curriculum() }, c.clock.now());
       if (!result.ok) return set({ lesson: null, failure: result.reason });
       set({ lesson: result.state, failure: null });
       run(result.effects);
