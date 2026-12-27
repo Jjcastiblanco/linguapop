@@ -113,8 +113,14 @@ export function UnitPath({
                     : status === 'locked'
                       ? t('learn.lesson.locked', { n: i + 1 })
                       : t('learn.lesson', { n: i + 1 });
-                const label =
-                  percent === null ? base : `${base}, ${t('learn.lesson.percent', { n: percent })}`;
+                const title = lesson.title && localized(lesson.title, lesson.en?.title);
+                const label = [
+                  base,
+                  title,
+                  percent !== null && t('learn.lesson.percent', { n: percent }),
+                ]
+                  .filter(Boolean)
+                  .join(', ');
                 return (
                   <Fragment key={lesson.id}>
                     <button
@@ -134,13 +140,17 @@ export function UnitPath({
                           ⭐
                         </span>
                       )}
-                      {percent !== null && (
+                      {(title || percent !== null) && (
                         <span
-                          className={`${styles.percent} ${x < 0 ? styles.percentRight : styles.percentLeft}`}
+                          className={`${styles.side} ${x < 0 ? styles.sideRight : styles.sideLeft}`}
                           aria-hidden="true"
-                          data-testid={`percent-${lesson.id}`}
                         >
-                          {percent} %
+                          {title && <span className={styles.lessonTitle}>{title}</span>}
+                          {percent !== null && (
+                            <span className={styles.percent} data-testid={`percent-${lesson.id}`}>
+                              {percent} %
+                            </span>
+                          )}
                         </span>
                       )}
                     </button>

@@ -29,6 +29,7 @@ import {
   type Level,
   type Unit,
 } from './schema';
+import saludosA1 from '../seed/level-units/saludos.json';
 import { seedAchievements, seedClips, seedDialogues, seedUnits, seedVideos } from './seed';
 import { findUntaughtTerms, type UntaughtTerm } from './teach';
 import { missingUnitTranslations } from './translations';
@@ -222,6 +223,22 @@ export function buildTestLevelPacks(): LevelPack[] {
     });
   });
 }
+
+/**
+ * Unidades escritas para un nivel, con sus clips y videos, por el id de la unidad de siempre a la que
+ * reemplazan allí. El curso v1 no cambia. Sus ejercicios llevan ids propios: en el progreso de una
+ * persona un mismo id no puede ser dos ejercicios distintos.
+ */
+const levelUnits: ReadonlyMap<string, unknown> = new Map([[saludosA1.id, saludosA1]]);
+
+/**
+ * Los paquetes que publica `pnpm contenido --nivel`: los de prueba, con las unidades que ya se
+ * escribieron para su nivel. Los de prueba quedan como estaban porque de ellos dependen las pruebas.
+ */
+export const buildLevelPacks = (): LevelPack[] =>
+  buildTestLevelPacks().map((pack) =>
+    LevelPackSchema.parse({ ...pack, units: pack.units.map((u) => levelUnits.get(u.id) ?? u) }),
+  );
 
 const packClips = (pack: Pick<LevelPack, 'units'>): Clip[] =>
   pack.units.flatMap((u) => u.clips ?? []);

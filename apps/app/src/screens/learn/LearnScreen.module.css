@@ -271,12 +271,27 @@
   white-space: nowrap;
 }
 
-/* Avance de una lección hecha (mundo del currículo nuevo), al lado del nodo, hacia el centro del
-   camino: debajo chocaba con «Empezar» de la lección siguiente. */
-.percent {
+/* Nombre y avance de una lección (mundo del currículo nuevo), al lado del nodo, hacia el centro del
+   camino: debajo chocaban con «Empezar» de la lección siguiente. */
+.side {
   position: absolute;
   top: 50%;
   transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: max-content;
+  max-width: 100px;
+}
+
+.lessonTitle {
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--ink);
+}
+
+.percent {
   font-size: 12px;
   font-weight: 900;
   color: var(--ink);
@@ -287,12 +302,16 @@
   white-space: nowrap;
 }
 
-.percentLeft {
-  right: calc(100% + 10px);
+.sideLeft {
+  right: calc(100% + 18px);
+  align-items: flex-end;
+  text-align: right;
 }
 
-.percentRight {
-  left: calc(100% + 10px);
+.sideRight {
+  left: calc(100% + 18px);
+  align-items: flex-start;
+  text-align: left;
 }
 
 .star {

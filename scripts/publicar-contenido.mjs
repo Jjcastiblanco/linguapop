@@ -19,7 +19,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildTestLevelPacks } from '../packages/content/src/level-pack.ts';
+import { buildLevelPacks } from '../packages/content/src/level-pack.ts';
 import { cargarFuente, copiarSemilla } from './lib/fuente.mjs';
 import {
   ContenidoInvalido,
@@ -60,7 +60,7 @@ const LINEAS_DE_AYUDA = 14;
 function nivelPedido() {
   if (!resto.includes('--nivel')) return null;
   const nivel = opcion('nivel');
-  const pruebas = buildTestLevelPacks();
+  const pruebas = buildLevelPacks();
   const disponibles = pruebas.map((p) => p.level).join(', ');
   if (!nivel || !esNivel(nivel)) {
     throw new Error(`Indica un nivel válido con --nivel (con paquete hoy: ${disponibles}).`);
