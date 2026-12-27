@@ -276,6 +276,8 @@ describe.skipIf(!url || !anonKey || !serviceKey)(
     /** Los paquetes de prueba con una frase propia de esta corrida en A1: su audio va al bucket. */
     const paquetes = (): LevelPack[] => {
       const [a1, a2] = copia(buildTestLevelPacks());
+      // Sin videos: publicarlos pide además preguntar a YouTube, y aquí no hay clave.
+      for (const u of [...a1!.units, ...a2!.units]) delete u.videos;
       a1!.units[0]!.lessons[0]!.teach!.push({ en: `Howdy ${CORRIDA}`, es: `Hola ${CORRIDA}` });
       return [a1!, a2!];
     };

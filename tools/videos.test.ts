@@ -4,6 +4,8 @@ import { conVideo } from '../packages/content/src/video.fixture';
 // @ts-expect-error módulos .mjs de herramienta, sin tipos
 import {
   crearConsulta,
+  leerLista,
+  nivelDe,
   problemasDeVideos,
   segundosDe,
   vocabularioDe,
@@ -19,7 +21,8 @@ const responde = (ficha?: object) => async () =>
 describe('comprobar los videos antes de publicar', () => {
   it('uno que YouTube permite pasa; un paquete sin videos no pregunta nada', async () => {
     expect(await mensajes(responde({}))).toEqual([]);
-    expect(await problemasDeVideos(buildTestLevelPacks()[0]!, undefined)).toEqual([]);
+    const sinVideos = { ...pack, units: pack.units.map((u) => ({ ...u, videos: undefined })) };
+    expect(await problemasDeVideos(sinVideos, undefined)).toEqual([]);
   });
 
   it.each([
@@ -84,5 +87,41 @@ describe('vocabulario de una transcripción', () => {
 
   it('una partícula de la frase siguiente no lo forma', () => {
     expect(vocabularioDe('Turn left. Off we go.', []).phrasalVerbs).toEqual([]);
+  });
+
+  it('no cuenta los nombres indicados ni las letras deletreadas', () => {
+    const v = vocabularioDe('Anna’s new. Is that A-N-N-A?', [leccion('is', 'new')], ['Anna']);
+    expect(v).toMatchObject({ total: 4, porcentaje: 75, nuevas: [['that', 1]] });
+  });
+});
+
+describe('palabras del nivel', () => {
+  const lista = leerLista(
+    '\uFEFFheadword,pos,CEFR\r\na.m./am,adverb,B1\r\nbe,verb,A1\r\ncome,verb,A1\r\nover,adverb,A1\r\nstore,verb,B2\r\nstore/shop,noun,A2\r\nexit,noun,B1\r\n',
+  );
+
+  it('toma el nivel más bajo de cada palabra y todas sus variantes', () => {
+    expect(['store', 'shop', 'exit'].map((p) => lista.get(p))).toEqual(['A2', 'A2', 'B1']);
+  });
+
+  it('una lista sin sus columnas se rechaza', () => {
+    expect(() => leerLista('palabra,nivel\nhello,A1')).toThrow(/headword/);
+  });
+
+  it('cuenta las del nivel y anteriores en cualquier forma, y dice cuáles sobran', () => {
+    const v = nivelDe('Anna is coming. Shops! Exit. Metro.', lista, 'A2', ['Anna']);
+    expect(v).toEqual({
+      total: 5,
+      porcentaje: 60,
+      fuera: [
+        ['exit [B1]', 1],
+        ['metro [sin nivel]', 1],
+      ],
+    });
+    expect(nivelDe('Shops', lista, 'A1').porcentaje).toBe(0);
+  });
+
+  it('un phrasal verb no pasa por sabido palabra por palabra', () => {
+    expect(nivelDe('Come over. Come.', lista, 'A1')).toMatchObject({ total: 1, porcentaje: 100 });
   });
 });
