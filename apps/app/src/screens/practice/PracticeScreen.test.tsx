@@ -288,6 +288,7 @@ describe('Practicar con los paquetes de niveles', () => {
       ...u,
       id: 'u-nueva',
       clips: undefined,
+      videos: undefined,
       exercises: u.exercises.map((e) => ({ ...e, id: id(e.id) })),
       lessons: u.lessons.map((l, i) => ({
         ...l,

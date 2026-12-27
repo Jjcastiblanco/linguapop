@@ -119,11 +119,30 @@ function phrasalVerbsDe(palabras) {
   return hallados;
 }
 
+/** Letras deletreadas, como «A-N-N-A»: no son palabras. */
+const DELETREO = /(?<![\p{L}-])\p{L}(?:-\p{L})+(?![\p{L}-])/gu;
+
+/**
+ * Las palabras de una transcripción por frases, sin lo que no es vocabulario: ni letras deletreadas ni los
+ * nombres propios que se indiquen. Por frases, para que la partícula de una no se una al verbo de otra.
+ */
+function frasesDe(transcripcion, nombres) {
+  const fuera = new Set(nombres.flatMap(palabrasDe));
+  return transcripcion
+    .replace(DELETREO, ' ')
+    .split(/[.!?\n]+/)
+    .map((frase) => palabrasDe(frase).filter((p) => !fuera.has(p)));
+}
+
+const sumar = (mapa, clave) => mapa.set(clave, (mapa.get(clave) ?? 0) + 1);
+const porUso = (mapa) => [...mapa].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+const porcentajeDe = (parte, total) => (total ? Math.floor((100 * parte) / total) : 0);
+
 /**
  * Compara una transcripción con lo enseñado en las tarjetas de las lecciones dadas. Un phrasal verb es una
  * sola pieza: si no se enseñó entero cuenta como nuevo, aunque se conozcan sus dos palabras.
  */
-export function vocabularioDe(transcripcion, lecciones) {
+export function vocabularioDe(transcripcion, lecciones, nombres = []) {
   const conocidas = new Set();
   const piezas = new Set();
   for (const tarjeta of lecciones.flatMap((l) => l.teach ?? [])) {
@@ -135,10 +154,7 @@ export function vocabularioDe(transcripcion, lecciones) {
   let sabidas = 0;
   const nuevas = new Map();
   const phrasalVerbs = new Map();
-  const sumar = (mapa, clave) => mapa.set(clave, (mapa.get(clave) ?? 0) + 1);
-  // Por frases: una partícula de la frase siguiente no forma un phrasal verb con esta.
-  for (const frase of transcripcion.split(/[.!?\n]+/)) {
-    const palabras = palabrasDe(frase);
+  for (const palabras of frasesDe(transcripcion, nombres)) {
     const enPieza = new Set();
     for (const { nombre, posiciones } of phrasalVerbsDe(palabras)) {
       if (piezas.has(nombre)) continue;
@@ -152,11 +168,86 @@ export function vocabularioDe(transcripcion, lecciones) {
       else sumar(nuevas, palabra);
     });
   }
-  const porUso = (mapa) => [...mapa].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   return {
     total,
-    porcentaje: total ? Math.floor((100 * sabidas) / total) : 0,
+    porcentaje: porcentajeDe(sabidas, total),
     nuevas: porUso(nuevas),
     phrasalVerbs: porUso(phrasalVerbs),
   };
+}
+
+const NIVELES = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
+const IRREGULARES = {
+  am: 'be',
+  is: 'be',
+  are: 'be',
+  was: 'be',
+  were: 'be',
+  has: 'have',
+  had: 'have',
+};
+
+/**
+ * Lee una lista de palabras por nivel en CSV, con las columnas `headword` y `CEFR`: un `Map` de cada
+ * palabra a su nivel más bajo. Una entrada puede traer variantes: `a.m./A.M./am/AM`.
+ */
+export function leerLista(csv) {
+  const [cabecera = '', ...filas] = csv.replace(/^\uFEFF/, '').split(/\r?\n/);
+  const columnas = cabecera.split(',');
+  const [iPalabra, iNivel] = ['headword', 'CEFR'].map((c) => columnas.indexOf(c));
+  if (iPalabra < 0 || iNivel < 0) {
+    throw new Error('La lista de palabras debe traer las columnas `headword` y `CEFR`.');
+  }
+  const lista = new Map();
+  for (const fila of filas) {
+    const celdas = fila.split(',');
+    const nivel = celdas[iNivel];
+    if (!NIVELES.includes(nivel)) continue;
+    for (const variante of celdas[iPalabra].split('/')) {
+      // «a.m.» sin puntos sería «am», el verbo: las abreviaturas no se comparan.
+      if (variante.includes('.')) continue;
+      const palabra = normalizeTerm(variante);
+      const previo = lista.get(palabra);
+      if (!previo || NIVELES.indexOf(nivel) < NIVELES.indexOf(previo)) lista.set(palabra, nivel);
+    }
+  }
+  return lista;
+}
+
+/** Las formas de diccionario que puede tener una palabra: «coming» puede ser «come». */
+const basesDe = (p) => [
+  p,
+  ...(IRREGULARES[p] ? [IRREGULARES[p]] : []),
+  ...[
+    [/ies$/, 'y'],
+    [/es$/, ''],
+    [/s$/, ''],
+    [/ied$/, 'y'],
+    [/ed$/, ''],
+    [/ed$/, 'e'],
+    [/ing$/, ''],
+    [/ing$/, 'e'],
+  ].flatMap(([fin, cambio]) => (fin.test(p) ? [p.replace(fin, cambio)] : [])),
+];
+
+/**
+ * Qué parte de una transcripción es de un nivel o de los anteriores, según una lista de `leerLista`. Los
+ * phrasal verbs no se cuentan: la lista va palabra por palabra y daría «come over» por sabido.
+ */
+export function nivelDe(transcripcion, lista, nivel, nombres = []) {
+  const tope = NIVELES.indexOf(nivel);
+  let total = 0;
+  let dentro = 0;
+  const fuera = new Map();
+  for (const palabras of frasesDe(transcripcion, nombres)) {
+    const enPieza = new Set(phrasalVerbsDe(palabras).flatMap((v) => v.posiciones));
+    palabras.forEach((palabra, i) => {
+      if (enPieza.has(i)) return;
+      total += 1;
+      const base = basesDe(palabra).find((b) => lista.has(b));
+      if (base && NIVELES.indexOf(lista.get(base)) <= tope) dentro += 1;
+      else sumar(fuera, `${palabra} [${base ? lista.get(base) : 'sin nivel'}]`);
+    });
+  }
+  return { total, porcentaje: porcentajeDe(dentro, total), fuera: porUso(fuera) };
 }
