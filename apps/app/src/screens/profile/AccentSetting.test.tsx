@@ -14,6 +14,7 @@ function audioFingido(inicial: Partial<AccentAudioStatus> = {}) {
     saved: 0,
     sizeMb: 5,
     downloading: false,
+    courseMissing: false,
     ...inicial,
   };
   let elegido: Accent = 'us';
@@ -102,6 +103,14 @@ describe('acento del inglés en Perfil', () => {
     expect(nota()).toBeUndefined();
     await userEvent.click(boton('Británico'));
     expect(nota()).toContain('aún no está listo');
+  });
+
+  it('si solo bajó el de un nivel, no dice que todo está guardado', async () => {
+    const { va } = await abrir(audioFingido({ saved: 600, courseMissing: true }));
+    await userEvent.click(boton('Británico'));
+    expect(nota()).toContain('ábrela de nuevo');
+    await va({ courseMissing: false });
+    expect(nota()).toBe('Audio británico guardado: también suena sin conexión.');
   });
 
   it('«Entrena tu oído» usa voces del acento elegido', async () => {

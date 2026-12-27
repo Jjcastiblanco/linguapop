@@ -445,6 +445,8 @@ export const en: Record<TextKey, string> = {
     'British English is not ready on this device yet. You will hear American English for now.',
   'profile.accent.downloading': 'Saving the British audio: {n} of {total}',
   'profile.accent.ready': 'British audio saved: it also plays offline.',
+  'profile.accent.reopen':
+    'The British audio for the course is still missing. Close the app and open it again online to save it.',
   'profile.accent.offline': 'The British audio will be saved when you are back online.',
   'profile.accent.missing': 'Some British audio is not saved yet (about {mb} MB in total).',
   'profile.accent.download': 'Download',

@@ -438,6 +438,8 @@ export const es = {
     'El inglés británico aún no está listo en este dispositivo. Mientras tanto suena el americano.',
   'profile.accent.downloading': 'Guardando el audio británico: {n} de {total}',
   'profile.accent.ready': 'Audio británico guardado: también suena sin conexión.',
+  'profile.accent.reopen':
+    'Falta el audio británico del curso. Cierra la app y ábrela de nuevo con conexión para guardarlo.',
   'profile.accent.offline': 'El audio británico se guardará al volver la conexión.',
   'profile.accent.missing': 'Falta guardar audio británico (unos {mb} MB en total).',
   'profile.accent.download': 'Descargar',

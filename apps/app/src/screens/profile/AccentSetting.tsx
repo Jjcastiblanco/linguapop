@@ -18,7 +18,9 @@ export function AccentSetting() {
       return status.available && !complete ? t('profile.accent.size', { mb: status.sizeMb }) : null;
     }
     if (!status.available) return t('profile.accent.unavailable');
-    if (complete) return t('profile.accent.ready');
+    if (complete) {
+      return t(status.courseMissing ? 'profile.accent.reopen' : 'profile.accent.ready');
+    }
     if (!online) return t('profile.accent.offline');
     if (status.downloading) {
       return t('profile.accent.downloading', { n: status.saved, total: status.total });

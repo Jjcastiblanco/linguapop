@@ -13,6 +13,7 @@ const NOTHING: AccentAudioStatus = {
   saved: 0,
   sizeMb: 0,
   downloading: false,
+  courseMissing: false,
 };
 
 /** El acento de la app sobre la caché de clips remotos; sin ella (`null`) siempre es el americano. */
@@ -31,13 +32,14 @@ export function createAccentAudio(
 
   async function refresh() {
     if (!remote) return;
-    const { total, saved, downloading } = await remote.british();
+    const { total, saved, downloading, courseMissing } = await remote.british();
     const next: AccentAudioStatus = {
       available: total > 0,
       total,
       saved,
       sizeMb: Math.max(total > 0 ? 1 : 0, Math.round((total * CLIP_KB) / 1000)),
       downloading,
+      courseMissing,
     };
     if (JSON.stringify(next) === JSON.stringify(status)) return;
     status = next;
