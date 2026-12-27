@@ -81,11 +81,17 @@ async function importLegacy(c: Composition, accountId: string): Promise<void> {
 /**
  * Trae lo que el servidor recibió desde el último cursor, lo anota y marca los rechazados que este
  * dispositivo tiene. El cursor solo avanza cuando todo quedó guardado: si falla a medias, la próxima
- * pasada repite desde el mismo punto. Sin progreso local no se confía en el cursor.
+ * pasada repite desde el mismo punto. Sin progreso local no se confía en el cursor. Si el dispositivo
+ * dejó de ser de la cuenta mientras respondía el servidor, no escribe nada.
  */
-async function pullNew(c: Composition, synced: Set<string>): Promise<void> {
+async function pullNew(
+  c: Composition,
+  synced: Set<string>,
+  assertSameAccount: () => Promise<void>,
+): Promise<void> {
   const local = await c.progressSink.readAll();
   const result = await c.progressRemote.pull(local.length > 0 ? await readCursor(c) : null);
+  await assertSameAccount();
   const dropped =
     result.resetAt === null ? false : await dropBeforeReset(c, synced, result.resetAt);
   // Si el reinicio ocurrió entre la lectura de los eventos y la de la marca, lo traído de antes ya no existe.
@@ -132,10 +138,14 @@ async function dropBeforeReset(
   return true;
 }
 
+/** El dispositivo cambió de cuenta o quedó sin ella a mitad de una pasada, casi siempre desde otra pestaña. */
+class AccountChanged extends Error {}
+
 /**
  * Una pasada de sincronización (AD-6): trae los eventos de la cuenta, envía los locales que el
  * servidor aún no tiene y marca los que rechaza. El estado resultante siempre es el pliegue de
- * todos los eventos, así dos dispositivos con la misma cuenta convergen al mismo progreso.
+ * todos los eventos, así dos dispositivos con la misma cuenta convergen al mismo progreso. Si a mitad
+ * de camino otra pestaña cierra la sesión o entra con otra cuenta, se abandona sin escribir ni enviar.
  */
 export async function syncProgress(
   c: Composition,
@@ -163,10 +173,15 @@ export async function syncProgress(
     await c.store.remove(PULL_CURSOR_KEY);
   }
   await c.store.set(SYNC_OWNER_KEY, account.id);
+  const ownsDevice = async () => (await c.store.get(SYNC_OWNER_KEY)) === account.id;
+  const signedIn = () => c.auth.account()?.id === account.id;
+  const assertSameAccount = async () => {
+    if (!(await ownsDevice()) || !signedIn()) throw new AccountChanged();
+  };
 
   let result: SyncResult = 'synced';
   try {
-    await pullNew(c, synced);
+    await pullNew(c, synced, assertSameAccount);
     await importLegacy(c, account.id);
     const rejected = await c.progressSink.rejectedIds();
     const pending = (await c.progressSink.readAll())
@@ -176,17 +191,25 @@ export async function syncProgress(
     if (pending.length > 0 && gate && !gate.canSync()) {
       result = 'skipped';
     } else if (pending.length > 0) {
+      await assertSameAccount();
       const outcome = await c.progressRemote.push(pending);
       outcome.accepted.forEach((id) => synced.add(id));
+      await assertSameAccount();
       await c.progressSink.reject(outcome.rejected);
       // El servidor guarda como rechazados los eventos fuera de tope (AD-7), también los que acaba de
       // recibir: otra lectura corta los trae para marcarlos y que no cuenten.
-      await pullNew(c, synced);
+      await pullNew(c, synced, assertSameAccount);
     }
   } catch {
     result = 'offline'; // sin red o servidor caído: lo pendiente se envía en la próxima pasada
-  } finally {
+  }
+  if (await ownsDevice()) {
+    // Aunque la sesión ya sea otra: así la próxima pasada sabe qué envió esta cuenta y no lo hereda nadie.
     await c.store.set(SYNCED_KEY, JSON.stringify([...synced]));
+    if (!signedIn()) result = 'skipped';
+  } else {
+    result = 'skipped';
+    c.progressSink.forget(); // lo leído era de la cuenta anterior
   }
   // También tras un fallo parcial: lo ya traído o descartado debe verse en el progreso.
   await progress.getState().load();
