@@ -446,7 +446,12 @@ describe('revisar y publicar', () => {
 });
 
 describe('paquetes por nivel', () => {
-  const paquetes = () => copia(buildTestLevelPacks()) as LevelPack[];
+  /** Sin videos: publicarlos pide además preguntar a YouTube, que se prueba en `videos.test.ts`. */
+  const paquetes = () => {
+    const packs = copia(buildTestLevelPacks()) as LevelPack[];
+    packs.forEach((p) => p.units.forEach((u) => delete u.videos));
+    return packs;
+  };
   const empaquetadasDe = (packs: LevelPack[]) =>
     new Set(packs.flatMap((p) => [...neededPackAudio(p).keys()]));
 

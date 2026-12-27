@@ -1,12 +1,15 @@
 import {
   LEVELS,
   clipExercises,
+  videoExercises,
   type Clip,
   type Course,
+  type Exercise,
   type Lesson,
   type Level,
   type Unit,
-  type UnitWithClips,
+  type UnitWithListening,
+  type Video,
 } from '@linguapop/content';
 import { isUnitComplete, isUnitUnlocked } from '../practice';
 import { freeReview, levelView } from '../progress/levels';
@@ -28,6 +31,12 @@ export type PathLesson = { lesson: Lesson; status: LessonStatus };
  */
 export type PathClip = { clip: Clip; status: 'open' | 'done' | 'locked' };
 
+/**
+ * Un video en el camino: siempre abierto, porque suma y no frena nada. `prepared` dice si ya se hizo la
+ * lección que lo prepara.
+ */
+export type PathVideo = { video: Video; status: 'open' | 'done'; prepared: boolean };
+
 export type PathUnit = {
   unit: Unit;
   unlocked: boolean;
@@ -35,6 +44,8 @@ export type PathUnit = {
   lessons: PathLesson[];
   /** Los clips de la unidad, en orden; van tras la lección `afterLessonId`. */
   clips: PathClip[];
+  /** Los videos de la unidad, en orden; también van tras `afterLessonId`. */
+  videos: PathVideo[];
   chest: ChestStatus;
 };
 
@@ -55,7 +66,7 @@ export type PathOptions = { open?: boolean };
  * `current` y el cofre siguen la regla normal y lo que esta cierra queda `open`.
  */
 export function learningPath(
-  units: readonly UnitWithClips[],
+  units: readonly UnitWithListening[],
   progress: PathProgress,
   options: PathOptions = {},
 ): PathUnit[] {
@@ -68,19 +79,32 @@ export function learningPath(
       lesson,
       status: !inOrder ? closed : i < done ? 'done' : i === done ? 'current' : closed,
     }));
+    const answered = (questions: readonly Exercise[]) =>
+      questions.length > 0 && questions.every((e) => progress.reviews?.[e.id]);
     const clips = (unit.clips ?? []).map((clip): PathClip => {
       const before = lessons.find((l) => l.lesson.id === clip.afterLessonId);
       if (!options.open && before?.status !== 'done') return { clip, status: 'locked' };
-      const questions = clipExercises(clip);
-      const done = questions.length > 0 && questions.every((e) => progress.reviews?.[e.id]);
-      return { clip, status: done ? 'done' : 'open' };
+      return { clip, status: answered(clipExercises(clip)) ? 'done' : 'open' };
     });
+    const videos = (unit.videos ?? []).map((video): PathVideo => ({
+      video,
+      status: answered(videoExercises(video)) ? 'done' : 'open',
+      prepared: lessons.some((l) => l.lesson.id === video.afterLessonId && l.status === 'done'),
+    }));
     const chest: ChestStatus = progress.chestsOpened.includes(unit.id)
       ? 'opened'
       : inOrder && complete
         ? 'ready'
         : 'locked';
-    return { unit, unlocked: inOrder || options.open === true, complete, lessons, clips, chest };
+    return {
+      unit,
+      unlocked: inOrder || options.open === true,
+      complete,
+      lessons,
+      clips,
+      videos,
+      chest,
+    };
   });
 }
 

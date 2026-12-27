@@ -14,7 +14,7 @@ import { useOnline, useProgress, useServices } from '../../composition/context';
 import { interfaceLanguage, localized, t } from '../../i18n';
 import { MeaningChip } from '../../ui/Meaning';
 import { useWorldPack } from '../learn/useWorldPack';
-import { ClipQuestions } from './ClipQuestions';
+import { ListeningQuestions } from './ListeningQuestions';
 import styles from './ClipScreen.module.css';
 
 /**
@@ -79,8 +79,9 @@ function Player({
   const [asking, setAsking] = useState(false);
   /** Oído hasta el final: ahora, o antes si ya se respondió algo. */
   const [heardAll, setHeardAll] = useState(false);
+  const exercises = useMemo(() => clipExercises(clip), [clip]);
   const answered = useProgress((s) =>
-    clipExercises(clip).some((e) => s.progress.reviews[e.id] !== undefined),
+    exercises.some((e) => s.progress.reviews[e.id] !== undefined),
   );
   const canAsk = !!clip.questions?.length && (heardAll || answered);
   /** Cambia con cada reproducción, pausa o salida: una vuelta anterior ya no sigue. */
@@ -145,8 +146,10 @@ function Player({
 
   if (asking) {
     return (
-      <ClipQuestions
-        clip={clip}
+      <ListeningQuestions
+        title={localized(clip.title, clip.en.title)}
+        questions={clip.questions ?? []}
+        exercises={exercises}
         onLeave={() => setAsking(false)}
         onDone={() => navigate(exitTo, { replace: true })}
       />

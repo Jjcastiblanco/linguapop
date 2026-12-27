@@ -5,6 +5,7 @@ import { composeWithContent } from './composition';
 import { createWebUpdate } from './composition/adapters/web-update';
 import { createAccentAudio } from './composition/adapters/accent-audio';
 import { createClipAudio } from './composition/adapters/clip-audio';
+import { createYouTubePlayer } from './composition/adapters/youtube-player';
 import { createIndexedDbPackStore } from './composition/adapters/indexeddb-pack-store';
 import { browserRecordingsEnv, withRecordings } from './composition/adapters/recorded-speech';
 import { createWebSpeech } from './composition/adapters/web-speech';
@@ -45,6 +46,7 @@ void composeWithContent(undefined, {
   packStore,
   clipAudio: createClipAudio(recordings),
   accentAudio,
+  videoPlayer: createYouTubePlayer(),
   onRemoteAudio: (audio, audioGb) =>
     void recordings.remote
       .use(audio, audioGb)

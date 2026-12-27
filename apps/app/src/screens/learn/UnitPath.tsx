@@ -1,3 +1,4 @@
+import type { Video } from '@linguapop/content';
 import { rollChestReward, type PathUnit } from '@linguapop/domain';
 import { Fragment, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Link, useNavigate } from 'react-router';
@@ -19,6 +20,8 @@ type Props = {
   lessonHref: (unitId: string, lessonId: string) => string;
   /** Ruta que abre un clip; sin ella el camino no muestra clips. */
   clipHref?: (unitId: string, clipId: string) => string;
+  /** Ruta que abre un video, o `null` si está oculto; sin ella el camino no muestra videos. */
+  videoHref?: (unitId: string, video: Video) => string | null;
   /** Muestra «Saltar» (prueba de la unidad) en las unidades sin terminar. */
   skip?: boolean;
   /**
@@ -33,7 +36,14 @@ type Props = {
  * camino de siempre y el mundo de un nivel del currículo nuevo. Al abrir, la lección actual se
  * centra en pantalla; el cofre listo se abre aquí mismo (`chest_opened@1`).
  */
-export function UnitPath({ path, lessonHref, clipHref, skip = false, lessonPercent }: Props) {
+export function UnitPath({
+  path,
+  lessonHref,
+  clipHref,
+  videoHref,
+  skip = false,
+  lessonPercent,
+}: Props) {
   const { composition, progress: store } = useServices();
   const navigate = useNavigate();
   const [reward, setReward] = useState<Reward | null>(null);
@@ -166,6 +176,39 @@ export function UnitPath({ path, lessonHref, clipHref, skip = false, lessonPerce
                             >
                               <span aria-hidden="true">🎧</span>
                               {clipStatus === 'done' && (
+                                <span className={styles.star} aria-hidden="true">
+                                  ⭐
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                    {videoHref &&
+                      entry.videos
+                        .filter(({ video }) => video.afterLessonId === lesson.id)
+                        .map(({ video, status: videoStatus }) => {
+                          const href = videoHref(unit.id, video);
+                          if (!href) return null;
+                          return (
+                            <button
+                              key={video.id}
+                              type="button"
+                              className={styles.node}
+                              style={nodeStyle(
+                                unit.color,
+                                unit.colorDark,
+                                ZIGZAG[k++ % ZIGZAG.length]!,
+                              )}
+                              data-testid={`video-${video.id}`}
+                              data-status={videoStatus}
+                              aria-label={t(
+                                videoStatus === 'done' ? 'video.node.done' : 'video.node',
+                                { title: localized(video.title, video.en.title) },
+                              )}
+                              onClick={() => navigate(href)}
+                            >
+                              <span aria-hidden="true">🎬</span>
+                              {videoStatus === 'done' && (
                                 <span className={styles.star} aria-hidden="true">
                                   ⭐
                                 </span>

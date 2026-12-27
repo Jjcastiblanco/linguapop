@@ -1,0 +1,206 @@
+{
+  "u-saludos": [
+    {
+      "id": "u-saludos-v1",
+      "afterLessonId": "u-saludos-l2",
+      "youtubeId": "heycg7D5VZw",
+      "title": "Anna conoce a Pete",
+      "en": {
+        "title": "Anna meets Pete"
+      },
+      "start": 184,
+      "end": 230,
+      "words": [
+        {
+          "en": "nice to meet you",
+          "es": "mucho gusto"
+        },
+        {
+          "en": "welcome to",
+          "es": "bienvenida a"
+        },
+        {
+          "en": "apartment",
+          "es": "apartamento"
+        },
+        {
+          "en": "new",
+          "es": "nuevo"
+        },
+        {
+          "en": "try again",
+          "es": "intentar otra vez"
+        }
+      ],
+      "sounds": [
+        {
+          "en": "Are you Anna?",
+          "linked": "áryu ána",
+          "es": "¿Eres Anna?",
+          "at": 201
+        },
+        {
+          "en": "Nice to meet you.",
+          "linked": "náis tu míchu",
+          "es": "Mucho gusto.",
+          "at": 205
+        }
+      ],
+      "questions": [
+        {
+          "heard": {
+            "en": "Anna and Pete meet for the first time.",
+            "es": "Anna y Pete se conocen por primera vez."
+          },
+          "prompt": "¿Qué pasa en el video?",
+          "options": [
+            "Dos amigos se despiden",
+            "Dos personas se conocen",
+            "Dos personas piden comida"
+          ],
+          "answerIndex": 1,
+          "en": {
+            "prompt": "What happens in the video?",
+            "options": ["Two friends say goodbye", "Two people meet", "Two people order food"]
+          }
+        },
+        {
+          "heard": {
+            "en": "Her name is Anna, with two n's.",
+            "es": "Se llama Anna, con dos enes."
+          },
+          "prompt": "¿Cómo se escribe el nombre de ella?",
+          "options": ["Anna", "Ana"],
+          "answerIndex": 0,
+          "en": {
+            "prompt": "How do you spell her name?",
+            "options": ["Anna", "Ana"]
+          }
+        },
+        {
+          "heard": {
+            "en": "Anna has a new apartment.",
+            "es": "Anna tiene un apartamento nuevo."
+          },
+          "prompt": "¿Qué tiene Anna?",
+          "options": ["Un carro nuevo", "Un trabajo nuevo", "Un apartamento nuevo"],
+          "answerIndex": 2,
+          "en": {
+            "prompt": "What does Anna have?",
+            "options": ["A new car", "A new job", "A new apartment"]
+          }
+        }
+      ]
+    }
+  ],
+  "u-viajes": [
+    {
+      "id": "u-viajes-v1",
+      "afterLessonId": "u-viajes-l2",
+      "youtubeId": "34LhID6vT1k",
+      "title": "¿Dónde queda tu apartamento?",
+      "en": {
+        "title": "Where is your apartment?"
+      },
+      "start": 206,
+      "end": 297,
+      "words": [
+        {
+          "en": "come over",
+          "es": "venir a mi casa"
+        },
+        {
+          "en": "come on",
+          "es": "ven, vamos"
+        },
+        {
+          "en": "near",
+          "es": "cerca de"
+        },
+        {
+          "en": "turn right",
+          "es": "girar a la derecha"
+        },
+        {
+          "en": "turn left",
+          "es": "girar a la izquierda"
+        },
+        {
+          "en": "straight ahead",
+          "es": "derecho, sin girar"
+        },
+        {
+          "en": "across from",
+          "es": "enfrente de"
+        },
+        {
+          "en": "department store",
+          "es": "tienda por departamentos"
+        },
+        {
+          "en": "exit",
+          "es": "salir de"
+        }
+      ],
+      "sounds": [
+        {
+          "en": "Where is your apartment?",
+          "linked": "uéris yor apártment",
+          "es": "¿Dónde queda tu apartamento?",
+          "at": 223
+        },
+        {
+          "en": "See you soon!",
+          "linked": "síyu sún",
+          "es": "¡Nos vemos pronto!",
+          "at": 250
+        }
+      ],
+      "questions": [
+        {
+          "heard": {
+            "en": "Ashley wants to find Anna's apartment.",
+            "es": "Ashley quiere encontrar el apartamento de Anna."
+          },
+          "prompt": "¿Qué necesita Ashley?",
+          "options": ["Llegar al apartamento de Anna", "Comprar un café", "Tomar un avión"],
+          "answerIndex": 0,
+          "en": {
+            "prompt": "What does Ashley need?",
+            "options": ["To get to Anna's apartment", "To buy a coffee", "To take a plane"]
+          }
+        },
+        {
+          "heard": {
+            "en": "There are three coffee shops on the street.",
+            "es": "Hay tres cafeterías en la calle."
+          },
+          "prompt": "¿Por qué se confunde Ashley?",
+          "options": ["No hay cafeterías", "Hay tres cafeterías", "El metro está cerrado"],
+          "answerIndex": 1,
+          "en": {
+            "prompt": "Why is Ashley confused?",
+            "options": [
+              "There are no coffee shops",
+              "There are three coffee shops",
+              "The metro is closed"
+            ]
+          }
+        },
+        {
+          "heard": {
+            "en": "The apartment is across from a big store.",
+            "es": "El apartamento queda enfrente de una tienda grande."
+          },
+          "prompt": "¿Qué hay enfrente del apartamento?",
+          "options": ["Un hospital", "Un parque", "Una tienda grande"],
+          "answerIndex": 2,
+          "en": {
+            "prompt": "What is across from the apartment?",
+            "options": ["A hospital", "A park", "A big store"]
+          }
+        }
+      ]
+    }
+  ]
+}

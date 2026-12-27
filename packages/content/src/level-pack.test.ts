@@ -179,7 +179,7 @@ describe('neededPackAudio y buildPackContent', () => {
     const [a1] = buildTestLevelPacks();
     const delCurso = collectSpokenTexts(a1!.units).map((s) => audioKey(s.text, s.speed, s.voice));
     const deClips = [...neededClipAudio(a1!).keys()];
-    expect(deClips).toHaveLength(17);
+    expect(deClips).toHaveLength(22);
     expect([...neededPackAudio(a1!).keys()].sort()).toEqual(
       [...new Set([...delCurso, ...deClips])].sort(),
     );
@@ -293,6 +293,10 @@ describe('validatePack', () => {
     for (const l of unidad.lessons) {
       l.id = cambiar(l.id);
       l.exerciseIds = l.exerciseIds.map(cambiar);
+    }
+    for (const v of unidad.videos ?? []) {
+      v.id = cambiar(v.id);
+      v.afterLessonId = cambiar(v.afterLessonId);
     }
     for (const d of a2!.dialogues) if (d.unitId === viejo) d.unitId = repetido;
     expect(validatePack(a2).ok).toBe(true);
