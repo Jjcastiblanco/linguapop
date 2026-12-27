@@ -9,7 +9,7 @@
 // Wordlist (Tono Laboratory, TUFS), que se descarga de https://github.com/openlanguageprofiles/olp-en-cefrj y
 // tampoco va en el repositorio. Sin clave, sin transcripción o sin lista, el informe sale sin esa parte y lo dice.
 import fs from 'node:fs';
-import { buildTestLevelPacks } from '../packages/content/src/level-pack.ts';
+import { buildLevelPacks } from '../packages/content/src/level-pack.ts';
 import { VIDEO_MAX_SECONDS } from '../packages/content/src/video.ts';
 import { esNivel, leerOpcion } from './lib/publicar.mjs';
 import { crearConsulta, leerLista, motivosDeVideo, nivelDe, vocabularioDe } from './lib/videos.mjs';
@@ -53,7 +53,7 @@ try {
   }
 
   if (archivo) {
-    const packs = buildTestLevelPacks();
+    const packs = buildLevelPacks();
     const lecciones = packs.flatMap((p) => p.units.flatMap((u) => u.lessons));
     const hasta = lecciones.findIndex((l) => l.id === leccion);
     if (hasta < 0) throw new Error(`Indica --leccion con una lección que exista: ${leccion}.`);

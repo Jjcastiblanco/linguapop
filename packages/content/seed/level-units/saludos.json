@@ -1,0 +1,1694 @@
+{
+  "id": "u-saludos",
+  "name": "Saludos y presentarse",
+  "emoji": "👋",
+  "color": "#ff8a1f",
+  "colorDark": "#c76200",
+  "description": "Saludar, decir tu nombre y deletrearlo",
+  "en": {
+    "name": "Greetings and introductions",
+    "description": "Say hello, say your name and spell it"
+  },
+  "level": "A1",
+  "exercises": [
+    {
+      "id": "u-saludos-a01",
+      "type": "mc",
+      "prompt": "¿Cómo se dice \"Hola\"?",
+      "promptEn": "How do you say \"Hola\"?",
+      "options": [
+        {
+          "emoji": "👋",
+          "text": "Hello"
+        },
+        {
+          "emoji": "🌙",
+          "text": "Good night"
+        },
+        {
+          "emoji": "🚪",
+          "text": "Goodbye"
+        },
+        {
+          "emoji": "🏠",
+          "text": "Welcome"
+        }
+      ],
+      "answerIndex": 0,
+      "skill": "read"
+    },
+    {
+      "id": "u-saludos-a02",
+      "type": "mc",
+      "prompt": "¿Cómo se dice \"Buenos días\"?",
+      "promptEn": "How do you say \"Buenos días\"?",
+      "options": [
+        {
+          "emoji": "☀️",
+          "text": "Good afternoon"
+        },
+        {
+          "emoji": "🌅",
+          "text": "Good morning"
+        },
+        {
+          "emoji": "🌙",
+          "text": "Good night"
+        },
+        {
+          "emoji": "🔜",
+          "text": "See you later"
+        }
+      ],
+      "answerIndex": 1,
+      "skill": "read"
+    },
+    {
+      "id": "u-saludos-a03",
+      "type": "match",
+      "pairs": [
+        {
+          "es": "Hola",
+          "en": "Hello"
+        },
+        {
+          "es": "Adiós",
+          "en": "Goodbye"
+        },
+        {
+          "es": "Bienvenido, bienvenida",
+          "en": "Welcome"
+        },
+        {
+          "es": "Hasta luego",
+          "en": "See you later"
+        }
+      ],
+      "skill": "read"
+    },
+    {
+      "id": "u-saludos-a04",
+      "type": "listen",
+      "en": "Good afternoon",
+      "es": "Buenas tardes",
+      "skill": "listen"
+    },
+    {
+      "id": "u-saludos-a05",
+      "type": "mc",
+      "prompt": "¿Qué significa \"Good night\"?",
+      "promptEn": "What does \"Good night\" mean?",
+      "options": [
+        {
+          "emoji": "🌙",
+          "text": "Buenas noches (al despedirse)"
+        },
+        {
+          "emoji": "🌅",
+          "text": "Buenos días"
+        },
+        {
+          "emoji": "🚪",
+          "text": "Adiós"
+        },
+        {
+          "emoji": "👋",
+          "text": "Hola"
+        }
+      ],
+      "answerIndex": 0,
+      "tip": "Se dice al despedirse o al irse a dormir. Para saludar de noche se dice «good evening».",
+      "tipEn": "You say it when you leave or go to bed. To greet someone at night, say \"good evening\".",
+      "skill": "read"
+    },
+    {
+      "id": "u-saludos-a06",
+      "type": "speak",
+      "en": "Hello",
+      "es": "Hola",
+      "tip": "La «h» de hello sí suena, no como la «h» del español: es un soplo de aire, parecido a una «j» muy suave, sin raspar la garganta.",
+      "tipEn": "The h in hello is pronounced, unlike the Spanish h: it is a puff of air, like a very soft Spanish j, with no rasp in the throat.",
+      "skill": "speak"
+    },
+    {
+      "id": "u-saludos-a07",
+      "type": "write",
+      "es": "Adiós",
+      "en": "Goodbye",
+      "alternatives": ["Bye", "Bye bye"],
+      "skill": "write"
+    },
+    {
+      "id": "u-saludos-a08",
+      "type": "order",
+      "es": "Hasta luego",
+      "en": "See you later",
+      "extraWords": ["good", "me"],
+      "skill": "write"
+    },
+    {
+      "id": "u-saludos-a09",
+      "type": "listen",
+      "en": "Welcome",
+      "es": "Bienvenido, bienvenida",
+      "skill": "listen"
+    },
+    {
+      "id": "u-saludos-a10",
+      "type": "mc",
+      "prompt": "¿Cómo se dice \"Chao\"?",
+      "promptEn": "How do you say \"Chao\"?",
+      "options": [
+        {
+          "emoji": "👋",
+          "text": "Hello"
+        },
+        {
+          "emoji": "✌️",
+          "text": "Bye"
+        },
+        {
+          "emoji": "🌅",
+          "text": "Good morning"
+        },
+        {
+          "emoji": "🏠",
+          "text": "Welcome"
+        }
+      ],
+      "answerIndex": 1,
+      "skill": "read"
+    },
+    {
+      "id": "u-saludos-a11",
+      "type": "speak",
+      "en": "Hi",
+      "es": "Hola",
+      "tip": "Otra vez la «h» suave: hi. Sin aire se oye «ai», que es otra palabra (eye).",
+      "tipEn": "The soft h again: hi. Without the air it sounds like another word: eye.",
+      "skill": "speak"
+    },
+    {
+      "id": "u-saludos-a12",
+      "type": "mc",
+      "prompt": "¿Cómo se dice \"Gracias\"?",
+      "promptEn": "How do you say \"Gracias\"?",
+      "options": [
+        {
+          "emoji": "🙏",
+          "text": "Please"
+        },
+        {
+          "emoji": "💛",
+          "text": "Thank you"
+        },
+        {
+          "emoji": "😔",
+          "text": "Sorry"
+        },
+        {
+          "emoji": "🙋",
+          "text": "Excuse me"
+        }
+      ],
+      "answerIndex": 1,
+      "skill": "read"
+    },
+    {
+      "id": "u-saludos-a13",
+      "type": "match",
+      "pairs": [
+        {
+          "es": "Sí",
+          "en": "Yes"
+        },
+        {
+          "es": "Por favor",
+          "en": "Please"
+        },
+        {
+          "es": "Lo siento",
+          "en": "Sorry"
+        },
+        {
+          "es": "Está bien, de acuerdo",
+          "en": "OK"
+        }
+      ],
+      "skill": "read"
+    },
+    {
+      "id": "u-saludos-a14",
+      "type": "listen",
+      "en": "Excuse me",
+      "es": "Disculpa, permiso",
+      "skill": "listen"
+    },
+    {
+      "id": "u-saludos-a15",
+      "type": "mc",
+      "prompt": "¿Cómo se dice \"Lo siento\"?",
+      "promptEn": "How do you say \"Lo siento\"?",
+      "options": [
+        {
+          "emoji": "😔",
+          "text": "Sorry"
+        },
+        {
+          "emoji": "💛",
+          "text": "Thank you"
+        },
+        {
+          "emoji": "☕",
+          "text": "Yes, please"
+        },
+        {
+          "emoji": "✅",
+          "text": "Yes"
+        }
+      ],
+      "answerIndex": 0,
+      "skill": "read"
+    },
+    {
+      "id": "u-saludos-a16",
+      "type": "order",
+      "es": "Sí, por favor",
+      "en": "Yes, please",
+      "extraWords": ["no", "thank"],
+      "skill": "write"
+    },
+    {
+      "id": "u-saludos-a17",
+      "type": "speak",
+      "en": "No, thank you",
+      "es": "No, gracias",
+      "skill": "speak"
+    },
+    {
+      "id": "u-saludos-a18",
+      "type": "write",
+      "es": "Gracias",
+      "en": "Thank you",
+      "alternatives": ["Thanks"],
+      "skill": "write"
+    },
+    {
+      "id": "u-saludos-a19",
+      "type": "mc",
+      "prompt": "¿Qué significa \"Excuse me\"?",
+      "promptEn": "What does \"Excuse me\" mean?",
+      "options": [
+        {
+          "emoji": "🙋",
+          "text": "Disculpa, permiso"
+        },
+        {
+          "emoji": "😔",
+          "text": "Lo siento"
+        },
+        {
+          "emoji": "💛",
+          "text": "Gracias"
+        },
+        {
+          "emoji": "👌",
+          "text": "Está bien, de acuerdo"
+        }
+      ],
+      "answerIndex": 0,
+      "tip": "Sirve para pedir permiso o llamar la atención de alguien.",
+      "tipEn": "You use it to get past someone or to get their attention.",
+      "skill": "read"
+    },
+    {
+      "id": "u-saludos-a20",
+      "type": "listen",
+      "en": "Pardon",
+      "es": "¿Perdón? ¿Cómo dices?",
+      "skill": "listen"
+    },
+    {
+      "id": "u-saludos-a21",
+      "type": "order",
+      "es": "No, gracias",
+      "en": "No, thank you",
+      "extraWords": ["yes", "sorry"],
+      "skill": "write"
+    },
+    {
+      "id": "u-saludos-a22",
+      "type": "mc",
+      "prompt": "¿Cómo se dice \"Me llamo Ana\"?",
+      "promptEn": "How do you say \"Me llamo Ana\"?",
+      "options": [
+        {
+          "emoji": "❓",
+          "text": "What is your name"
+        },
+        {
+          "emoji": "🤝",
+          "text": "Nice to meet you"
+        },
+        {
+          "emoji": "🏷️",
+          "text": "My name is Ana"
+        },
+        {
+          "emoji": "👉",
+          "text": "And you"
+        }
+      ],
+      "answerIndex": 2,
+      "skill": "read"
+    },
+    {
+      "id": "u-saludos-a23",
+      "type": "listen",
+      "en": "I am Ana",
+      "es": "Soy Ana",
+      "skill": "listen"
+    },
+    {
+      "id": "u-saludos-a24",
+      "type": "order",
+      "es": "¿Cómo te llamas?",
+      "en": "What is your name",
+      "extraWords": ["are", "my"],
+      "skill": "write"
+    },
+    {
+      "id": "u-saludos-a25",
+      "type": "match",
+      "pairs": [
+        {
+          "es": "Nombre",
+          "en": "Name"
+        },
+        {
+          "es": "Mucho gusto",
+          "en": "Nice to meet you"
+        },
+        {
+          "es": "¿Y tú?",
+          "en": "And you"
+        },
+        {
+          "es": "Me llamo Ana",
+          "en": "My name is Ana"
+        }
+      ],
+      "skill": "read"
+    },
+    {
+      "id": "u-saludos-a26",
+      "type": "speak",
+      "en": "My name is Ana",
+      "es": "Me llamo Ana",
+      "skill": "speak"
+    },
+    {
+      "id": "u-saludos-a27",
+      "type": "mc",
+      "prompt": "¿Cómo se dice \"Mucho gusto\"?",
+      "promptEn": "How do you say \"Mucho gusto\"?",
+      "options": [
+        {
+          "emoji": "❓",
+          "text": "What is your name"
+        },
+        {
+          "emoji": "👉",
+          "text": "And you"
+        },
+        {
+          "emoji": "🙋‍♀️",
+          "text": "I'm Ana"
+        },
+        {
+          "emoji": "🤝",
+          "text": "Nice to meet you"
+        }
+      ],
+      "answerIndex": 3,
+      "skill": "read"
+    },
+    {
+      "id": "u-saludos-a28",
+      "type": "write",
+      "es": "¿Cómo te llamas?",
+      "en": "What is your name",
+      "alternatives": ["What's your name"],
+      "skill": "write"
+    },
+    {
+      "id": "u-saludos-a29",
+      "type": "listen",
+      "en": "I'm Ana",
+      "es": "Soy Ana",
+      "skill": "listen"
+    },
+    {
+      "id": "u-saludos-a30",
+      "type": "order",
+      "es": "Me alegra conocerte",
+      "en": "I am glad to meet you",
+      "extraWords": ["is", "are"],
+      "skill": "write"
+    },
+    {
+      "id": "u-saludos-a31",
+      "type": "speak",
+      "en": "Nice to meet you",
+      "es": "Mucho gusto",
+      "skill": "speak"
+    },
+    {
+      "id": "u-saludos-a32",
+      "type": "mc",
+      "prompt": "¿Cómo se dice \"Él es Luis\"?",
+      "promptEn": "How do you say \"Él es Luis\"?",
+      "options": [
+        {
+          "emoji": "👩",
+          "text": "She is Ana"
+        },
+        {
+          "emoji": "👭",
+          "text": "We are friends"
+        },
+        {
+          "emoji": "👥",
+          "text": "They are friends"
+        },
+        {
+          "emoji": "👨",
+          "text": "He is Luis"
+        }
+      ],
+      "answerIndex": 3,
+      "skill": "read"
+    },
+    {
+      "id": "u-saludos-a33",
+      "type": "mc",
+      "prompt": "¿Cómo se dice \"Ella es Ana\"?",
+      "promptEn": "How do you say \"Ella es Ana\"?",
+      "options": [
+        {
+          "emoji": "👩",
+          "text": "She is Ana"
+        },
+        {
+          "emoji": "👨",
+          "text": "He is Luis"
+        },
+        {
+          "emoji": "🫵",
+          "text": "You are my friend"
+        },
+        {
+          "emoji": "👥",
+          "text": "They are friends"
+        }
+      ],
+      "answerIndex": 0,
+      "skill": "read"
+    },
+    {
+      "id": "u-saludos-a34",
+      "type": "match",
+      "pairs": [
+        {
+          "es": "Amigo, amiga",
+          "en": "Friend"
+        },
+        {
+          "es": "Él es Luis",
+          "en": "He is Luis"
+        },
+        {
+          "es": "Ella es Ana",
+          "en": "She is Ana"
+        },
+        {
+          "es": "Somos amigos",
+          "en": "We are friends"
+        }
+      ],
+      "skill": "read"
+    },
+    {
+      "id": "u-saludos-a35",
+      "type": "order",
+      "es": "Somos amigos",
+      "en": "We are friends",
+      "extraWords": ["is", "am"],
+      "skill": "write"
+    },
+    {
+      "id": "u-saludos-a36",
+      "type": "listen",
+      "en": "They are friends",
+      "es": "Ellos son amigos",
+      "skill": "listen"
+    },
+    {
+      "id": "u-saludos-a37",
+      "type": "write",
+      "es": "Él no es Luis",
+      "en": "He is not Luis",
+      "alternatives": ["He isn't Luis", "He's not Luis"],
+      "tip": "Para negar, «not» va después de «is».",
+      "tipEn": "To make it negative, put \"not\" after \"is\".",
+      "skill": "write"
+    },
+    {
+      "id": "u-saludos-a38",
+      "type": "speak",
+      "en": "We are friends",
+      "es": "Somos amigos",
+      "skill": "speak"
+    },
+    {
+      "id": "u-saludos-a39",
+      "type": "order",
+      "es": "Es mi nombre",
+      "en": "It is my name",
+      "extraWords": ["he", "are"],
+      "skill": "write"
+    },
+    {
+      "id": "u-saludos-a40",
+      "type": "listen",
+      "en": "She's Ana",
+      "es": "Ella es Ana",
+      "skill": "listen"
+    },
+    {
+      "id": "u-saludos-a41",
+      "type": "mc",
+      "prompt": "¿Qué significa \"You are my friend\"?",
+      "promptEn": "What does \"You are my friend\" mean?",
+      "options": [
+        {
+          "emoji": "🫵",
+          "text": "Eres mi amigo, eres mi amiga"
+        },
+        {
+          "emoji": "👭",
+          "text": "Somos amigos"
+        },
+        {
+          "emoji": "👥",
+          "text": "Ellos son amigos"
+        },
+        {
+          "emoji": "👨",
+          "text": "Él es Luis"
+        }
+      ],
+      "answerIndex": 0,
+      "skill": "read"
+    },
+    {
+      "id": "u-saludos-a42",
+      "type": "mc",
+      "prompt": "¿Cómo se dice \"¿Eres Luis?\"?",
+      "promptEn": "How do you say \"¿Eres Luis?\"?",
+      "options": [
+        {
+          "emoji": "❓",
+          "text": "Are you Luis"
+        },
+        {
+          "emoji": "❓",
+          "text": "Is she Ana"
+        },
+        {
+          "emoji": "💬",
+          "text": "How are you"
+        },
+        {
+          "emoji": "👥",
+          "text": "Are they friends"
+        }
+      ],
+      "answerIndex": 0,
+      "tip": "Para preguntar, «are» pasa al principio: You are, Are you…?",
+      "tipEn": "To ask, \"are\" goes first: You are, Are you…?",
+      "skill": "read"
+    },
+    {
+      "id": "u-saludos-a43",
+      "type": "order",
+      "es": "¿Ella es Ana?",
+      "en": "Is she Ana",
+      "extraWords": ["are", "he"],
+      "skill": "write"
+    },
+    {
+      "id": "u-saludos-a44",
+      "type": "listen",
+      "en": "How are you",
+      "es": "¿Cómo estás?",
+      "skill": "listen"
+    },
+    {
+      "id": "u-saludos-a45",
+      "type": "match",
+      "pairs": [
+        {
+          "es": "Sí, lo soy",
+          "en": "Yes, I am"
+        },
+        {
+          "es": "No, no lo soy",
+          "en": "No, I am not"
+        },
+        {
+          "es": "¿Cómo estás?",
+          "en": "How are you"
+        },
+        {
+          "es": "¿Eres Luis?",
+          "en": "Are you Luis"
+        }
+      ],
+      "skill": "read"
+    },
+    {
+      "id": "u-saludos-a46",
+      "type": "speak",
+      "en": "I am fine, thank you",
+      "es": "Estoy bien, gracias",
+      "skill": "speak"
+    },
+    {
+      "id": "u-saludos-a47",
+      "type": "write",
+      "es": "¿Cómo estás?",
+      "en": "How are you",
+      "alternatives": ["How are you doing"],
+      "skill": "write"
+    },
+    {
+      "id": "u-saludos-a48",
+      "type": "mc",
+      "prompt": "¿Cómo se dice \"No, no lo soy\"?",
+      "promptEn": "How do you say \"No, no lo soy\"?",
+      "options": [
+        {
+          "emoji": "✅",
+          "text": "Yes, I am"
+        },
+        {
+          "emoji": "✅",
+          "text": "Yes, she is"
+        },
+        {
+          "emoji": "❌",
+          "text": "No, I am not"
+        },
+        {
+          "emoji": "😊",
+          "text": "I am fine, thank you"
+        }
+      ],
+      "answerIndex": 2,
+      "skill": "read"
+    },
+    {
+      "id": "u-saludos-a49",
+      "type": "order",
+      "es": "¿Son amigos?",
+      "en": "Are they friends",
+      "extraWords": ["is", "we"],
+      "skill": "write"
+    },
+    {
+      "id": "u-saludos-a50",
+      "type": "listen",
+      "en": "Yes, she is",
+      "es": "Sí, lo es",
+      "skill": "listen"
+    },
+    {
+      "id": "u-saludos-a51",
+      "type": "speak",
+      "en": "Are you Luis",
+      "es": "¿Eres Luis?",
+      "skill": "speak"
+    },
+    {
+      "id": "u-saludos-a52",
+      "type": "match",
+      "pairs": [
+        {
+          "es": "Letra",
+          "en": "Letter"
+        },
+        {
+          "es": "Deletrear",
+          "en": "Spell"
+        },
+        {
+          "es": "Apellido",
+          "en": "Last name"
+        },
+        {
+          "es": "Señorita Díaz",
+          "en": "Miss Diaz"
+        }
+      ],
+      "skill": "read"
+    },
+    {
+      "id": "u-saludos-a53",
+      "type": "mc",
+      "prompt": "¿Cómo se dice \"Ana, letra por letra\"?",
+      "promptEn": "How do you say \"Ana, letra por letra\"?",
+      "options": [
+        {
+          "emoji": "🔠",
+          "text": "L, U, I, S"
+        },
+        {
+          "emoji": "👨‍💼",
+          "text": "Mr. Diaz"
+        },
+        {
+          "emoji": "🅰️",
+          "text": "A, N, A"
+        },
+        {
+          "emoji": "🔤",
+          "text": "Letter"
+        }
+      ],
+      "answerIndex": 2,
+      "tip": "En inglés la «a» se llama «ei» y la «n», «en».",
+      "tipEn": "In English, the letter a is called \"ay\" and the letter n is called \"en\".",
+      "skill": "read"
+    },
+    {
+      "id": "u-saludos-a54",
+      "type": "listen",
+      "en": "How do you spell your name",
+      "es": "¿Cómo se escribe tu nombre?",
+      "skill": "listen"
+    },
+    {
+      "id": "u-saludos-a55",
+      "type": "order",
+      "es": "¿Cómo se escribe tu nombre?",
+      "en": "How do you spell your name",
+      "extraWords": ["are", "my"],
+      "skill": "write"
+    },
+    {
+      "id": "u-saludos-a56",
+      "type": "mc",
+      "prompt": "¿Qué significa \"L, U, I, S\"?",
+      "promptEn": "What does \"L, U, I, S\" mean?",
+      "options": [
+        {
+          "emoji": "🅰️",
+          "text": "Ana, letra por letra"
+        },
+        {
+          "emoji": "🔠",
+          "text": "Luis, letra por letra"
+        },
+        {
+          "emoji": "📛",
+          "text": "Apellido"
+        },
+        {
+          "emoji": "🎩",
+          "text": "Señor (sin el apellido)"
+        }
+      ],
+      "answerIndex": 1,
+      "tip": "La «l» se llama «el»; la «u», «iu»; la «i», «ai», y la «s», «es».",
+      "tipEn": "The letters are called \"el\", \"you\", \"eye\" and \"ess\".",
+      "skill": "read"
+    },
+    {
+      "id": "u-saludos-a57",
+      "type": "mc",
+      "prompt": "¿Cómo se dice \"Señor Díaz\"?",
+      "promptEn": "How do you say \"Señor Díaz\"?",
+      "options": [
+        {
+          "emoji": "👩‍💼",
+          "text": "Mrs. Diaz"
+        },
+        {
+          "emoji": "👩",
+          "text": "Miss Diaz"
+        },
+        {
+          "emoji": "👨‍💼",
+          "text": "Mr. Diaz"
+        },
+        {
+          "emoji": "🎩",
+          "text": "Sir"
+        }
+      ],
+      "answerIndex": 2,
+      "skill": "read"
+    },
+    {
+      "id": "u-saludos-a58",
+      "type": "speak",
+      "en": "How do you spell your name",
+      "es": "¿Cómo se escribe tu nombre?",
+      "skill": "speak"
+    },
+    {
+      "id": "u-saludos-a59",
+      "type": "write",
+      "es": "Mi apellido es Díaz",
+      "en": "My last name is Diaz",
+      "alternatives": [
+        "My surname is Diaz",
+        "My family name is Diaz",
+        "My last name's Diaz",
+        "My surname's Diaz"
+      ],
+      "skill": "write"
+    },
+    {
+      "id": "u-saludos-a60",
+      "type": "listen",
+      "en": "Mrs. Diaz",
+      "es": "Señora Díaz",
+      "skill": "listen"
+    },
+    {
+      "id": "u-saludos-a61",
+      "type": "order",
+      "es": "¿Cómo se escribe tu apellido?",
+      "en": "How do you spell your last name",
+      "extraWords": ["are", "my"],
+      "skill": "write"
+    },
+    {
+      "id": "u-saludos-a62",
+      "type": "write",
+      "es": "Hola, me llamo Ana",
+      "en": "Hello, my name is Ana",
+      "alternatives": [
+        "Hello, I am Ana",
+        "Hi, my name is Ana",
+        "Hi, I am Ana",
+        "Hello, my name's Ana",
+        "Hi, my name's Ana"
+      ],
+      "tip": "Ahora cámbiale el nombre por el tuyo y ya sabes presentarte.",
+      "tipEn": "Now change the name to yours and you can introduce yourself.",
+      "skill": "write"
+    },
+    {
+      "id": "u-saludos-a63",
+      "type": "speak",
+      "en": "Nice to meet you, Mr. Diaz",
+      "es": "Mucho gusto, señor Díaz",
+      "skill": "speak"
+    },
+    {
+      "id": "u-saludos-a64",
+      "type": "speak",
+      "en": "Hello, my name is Ana",
+      "es": "Hola, me llamo Ana",
+      "tip": "Dilo otra vez con tu nombre en lugar de Ana.",
+      "tipEn": "Say it again with your name instead of Ana.",
+      "skill": "speak"
+    }
+  ],
+  "lessons": [
+    {
+      "id": "u-saludos-l1",
+      "title": "Hola y adiós",
+      "en": {
+        "title": "Hello and goodbye"
+      },
+      "teach": [
+        {
+          "en": "Hello",
+          "es": "Hola",
+          "emoji": "👋"
+        },
+        {
+          "en": "Hi",
+          "es": "Hola (más informal)",
+          "emoji": "😀"
+        },
+        {
+          "en": "Good morning",
+          "es": "Buenos días",
+          "emoji": "🌅"
+        },
+        {
+          "en": "Good afternoon",
+          "es": "Buenas tardes",
+          "emoji": "☀️"
+        },
+        {
+          "en": "Good night",
+          "es": "Buenas noches (al despedirse)",
+          "emoji": "🌙"
+        },
+        {
+          "en": "Goodbye",
+          "es": "Adiós",
+          "emoji": "🚪"
+        },
+        {
+          "en": "Bye",
+          "es": "Chao",
+          "emoji": "✌️"
+        },
+        {
+          "en": "See you later",
+          "es": "Hasta luego",
+          "emoji": "🔜"
+        },
+        {
+          "en": "Welcome",
+          "es": "Bienvenido, bienvenida",
+          "emoji": "🏠"
+        }
+      ],
+      "exerciseIds": [
+        "u-saludos-a01",
+        "u-saludos-a02",
+        "u-saludos-a03",
+        "u-saludos-a04",
+        "u-saludos-a05",
+        "u-saludos-a06",
+        "u-saludos-a07",
+        "u-saludos-a08",
+        "u-saludos-a09",
+        "u-saludos-a10",
+        "u-saludos-a11"
+      ]
+    },
+    {
+      "id": "u-saludos-l2",
+      "title": "Por favor y gracias",
+      "en": {
+        "title": "Please and thank you"
+      },
+      "teach": [
+        {
+          "en": "Yes",
+          "es": "Sí",
+          "emoji": "✅"
+        },
+        {
+          "en": "No",
+          "es": "No",
+          "emoji": "❌"
+        },
+        {
+          "en": "Please",
+          "es": "Por favor",
+          "emoji": "🙏"
+        },
+        {
+          "en": "Thank you",
+          "es": "Gracias",
+          "emoji": "💛"
+        },
+        {
+          "en": "Thanks",
+          "es": "Gracias (más corto)",
+          "emoji": "😊"
+        },
+        {
+          "en": "Sorry",
+          "es": "Lo siento",
+          "emoji": "😔"
+        },
+        {
+          "en": "Excuse me",
+          "es": "Disculpa, permiso",
+          "emoji": "🙋"
+        },
+        {
+          "en": "Pardon",
+          "es": "¿Perdón? ¿Cómo dices?",
+          "emoji": "👂"
+        },
+        {
+          "en": "OK",
+          "es": "Está bien, de acuerdo",
+          "emoji": "👌"
+        },
+        {
+          "en": "Yes, please",
+          "es": "Sí, por favor",
+          "emoji": "☕"
+        },
+        {
+          "en": "No, thank you",
+          "es": "No, gracias",
+          "emoji": "✋"
+        }
+      ],
+      "exerciseIds": [
+        "u-saludos-a12",
+        "u-saludos-a13",
+        "u-saludos-a14",
+        "u-saludos-a15",
+        "u-saludos-a16",
+        "u-saludos-a17",
+        "u-saludos-a18",
+        "u-saludos-a19",
+        "u-saludos-a20",
+        "u-saludos-a21",
+        "u-saludos-a04",
+        "u-saludos-a05"
+      ]
+    },
+    {
+      "id": "u-saludos-l3",
+      "title": "Me llamo…",
+      "en": {
+        "title": "My name is…"
+      },
+      "teach": [
+        {
+          "en": "I am Ana",
+          "es": "Soy Ana",
+          "emoji": "🙋‍♀️"
+        },
+        {
+          "en": "I'm Ana",
+          "es": "Soy Ana (forma corta)",
+          "emoji": "🙋‍♀️"
+        },
+        {
+          "en": "Name",
+          "es": "Nombre",
+          "emoji": "🏷️"
+        },
+        {
+          "en": "My name is Ana",
+          "es": "Me llamo Ana",
+          "emoji": "🏷️"
+        },
+        {
+          "en": "What is your name",
+          "es": "¿Cómo te llamas?",
+          "emoji": "❓"
+        },
+        {
+          "en": "Nice to meet you",
+          "es": "Mucho gusto",
+          "emoji": "🤝"
+        },
+        {
+          "en": "I am glad to meet you",
+          "es": "Me alegra conocerte",
+          "emoji": "😄"
+        },
+        {
+          "en": "And you",
+          "es": "¿Y tú?",
+          "emoji": "👉"
+        }
+      ],
+      "exerciseIds": [
+        "u-saludos-a22",
+        "u-saludos-a23",
+        "u-saludos-a24",
+        "u-saludos-a25",
+        "u-saludos-a26",
+        "u-saludos-a27",
+        "u-saludos-a28",
+        "u-saludos-a29",
+        "u-saludos-a30",
+        "u-saludos-a31",
+        "u-saludos-a15",
+        "u-saludos-a16"
+      ]
+    },
+    {
+      "id": "u-saludos-l4",
+      "title": "Él, ella, nosotros",
+      "en": {
+        "title": "He, she, we"
+      },
+      "teach": [
+        {
+          "en": "Friend",
+          "es": "Amigo, amiga",
+          "emoji": "🧑‍🤝‍🧑"
+        },
+        {
+          "en": "You are my friend",
+          "es": "Eres mi amigo, eres mi amiga",
+          "emoji": "🫵"
+        },
+        {
+          "en": "He is Luis",
+          "es": "Él es Luis",
+          "emoji": "👨"
+        },
+        {
+          "en": "She is Ana",
+          "es": "Ella es Ana",
+          "emoji": "👩"
+        },
+        {
+          "en": "It is my name",
+          "es": "Es mi nombre",
+          "emoji": "🏷️"
+        },
+        {
+          "en": "We are friends",
+          "es": "Somos amigos",
+          "emoji": "👭"
+        },
+        {
+          "en": "They are friends",
+          "es": "Ellos son amigos",
+          "emoji": "👥"
+        },
+        {
+          "en": "He is not Luis",
+          "es": "Él no es Luis",
+          "emoji": "🙅‍♂️"
+        },
+        {
+          "en": "She's Ana",
+          "es": "Ella es Ana (forma corta)",
+          "emoji": "👩"
+        }
+      ],
+      "exerciseIds": [
+        "u-saludos-a32",
+        "u-saludos-a33",
+        "u-saludos-a34",
+        "u-saludos-a35",
+        "u-saludos-a36",
+        "u-saludos-a37",
+        "u-saludos-a38",
+        "u-saludos-a39",
+        "u-saludos-a40",
+        "u-saludos-a41",
+        "u-saludos-a25",
+        "u-saludos-a26"
+      ]
+    },
+    {
+      "id": "u-saludos-l5",
+      "title": "Preguntar y responder",
+      "en": {
+        "title": "Ask and answer"
+      },
+      "teach": [
+        {
+          "en": "Are you Luis",
+          "es": "¿Eres Luis?",
+          "emoji": "❓"
+        },
+        {
+          "en": "Yes, I am",
+          "es": "Sí, lo soy",
+          "emoji": "✅"
+        },
+        {
+          "en": "No, I am not",
+          "es": "No, no lo soy",
+          "emoji": "❌"
+        },
+        {
+          "en": "Is she Ana",
+          "es": "¿Ella es Ana?",
+          "emoji": "❓"
+        },
+        {
+          "en": "Yes, she is",
+          "es": "Sí, lo es",
+          "emoji": "✅"
+        },
+        {
+          "en": "How are you",
+          "es": "¿Cómo estás?",
+          "emoji": "💬"
+        },
+        {
+          "en": "I am fine, thank you",
+          "es": "Estoy bien, gracias",
+          "emoji": "😊"
+        },
+        {
+          "en": "Are they friends",
+          "es": "¿Son amigos?",
+          "emoji": "👥"
+        }
+      ],
+      "exerciseIds": [
+        "u-saludos-a42",
+        "u-saludos-a43",
+        "u-saludos-a44",
+        "u-saludos-a45",
+        "u-saludos-a46",
+        "u-saludos-a47",
+        "u-saludos-a48",
+        "u-saludos-a49",
+        "u-saludos-a50",
+        "u-saludos-a51",
+        "u-saludos-a35",
+        "u-saludos-a36"
+      ]
+    },
+    {
+      "id": "u-saludos-l6",
+      "title": "Deletrear tu nombre",
+      "en": {
+        "title": "Spell your name"
+      },
+      "teach": [
+        {
+          "en": "Letter",
+          "es": "Letra",
+          "emoji": "🔤"
+        },
+        {
+          "en": "Spell",
+          "es": "Deletrear",
+          "emoji": "🔡"
+        },
+        {
+          "en": "A, N, A",
+          "es": "Ana, letra por letra",
+          "emoji": "🅰️"
+        },
+        {
+          "en": "L, U, I, S",
+          "es": "Luis, letra por letra",
+          "emoji": "🔠"
+        },
+        {
+          "en": "Last name",
+          "es": "Apellido",
+          "emoji": "📛"
+        },
+        {
+          "en": "How do you spell your name",
+          "es": "¿Cómo se escribe tu nombre?",
+          "emoji": "✍️"
+        },
+        {
+          "en": "How do you spell your last name",
+          "es": "¿Cómo se escribe tu apellido?",
+          "emoji": "✍️"
+        },
+        {
+          "en": "My last name is Diaz",
+          "es": "Mi apellido es Díaz",
+          "emoji": "📛"
+        },
+        {
+          "en": "Mr. Diaz",
+          "es": "Señor Díaz",
+          "emoji": "👨‍💼"
+        },
+        {
+          "en": "Mrs. Diaz",
+          "es": "Señora Díaz (casada)",
+          "emoji": "👩‍💼"
+        },
+        {
+          "en": "Miss Diaz",
+          "es": "Señorita Díaz",
+          "emoji": "👩"
+        },
+        {
+          "en": "Sir",
+          "es": "Señor (sin el apellido)",
+          "emoji": "🎩"
+        },
+        {
+          "en": "Hello, my name is Ana",
+          "es": "Hola, me llamo Ana",
+          "emoji": "👋"
+        },
+        {
+          "en": "Nice to meet you, Mr. Diaz",
+          "es": "Mucho gusto, señor Díaz",
+          "emoji": "🤝"
+        }
+      ],
+      "exerciseIds": [
+        "u-saludos-a52",
+        "u-saludos-a53",
+        "u-saludos-a54",
+        "u-saludos-a55",
+        "u-saludos-a56",
+        "u-saludos-a57",
+        "u-saludos-a58",
+        "u-saludos-a59",
+        "u-saludos-a60",
+        "u-saludos-a61",
+        "u-saludos-a62",
+        "u-saludos-a63",
+        "u-saludos-a64",
+        "u-saludos-a45",
+        "u-saludos-a46"
+      ]
+    }
+  ],
+  "clips": [
+    {
+      "id": "u-saludos-c1",
+      "afterLessonId": "u-saludos-l5",
+      "title": "El nuevo vecino",
+      "en": {
+        "title": "The new neighbor"
+      },
+      "speakers": [
+        {
+          "id": "lucy",
+          "name": "Lucy",
+          "voice": "af_bella",
+          "voiceGb": "bf_isabella"
+        },
+        {
+          "id": "mark",
+          "name": "Mark",
+          "voice": "am_michael",
+          "voiceGb": "bm_fable"
+        }
+      ],
+      "lines": [
+        {
+          "speaker": "lucy",
+          "en": "Good morning! Are you Luis?",
+          "es": "¡Buenos días! ¿Eres Luis?"
+        },
+        {
+          "speaker": "mark",
+          "en": "No, I am not. My name is Mark.",
+          "es": "No, no lo soy. Me llamo Mark."
+        },
+        {
+          "speaker": "lucy",
+          "en": "Sorry, Mark! I am Lucy. Nice to meet you.",
+          "es": "¡Lo siento, Mark! Soy Lucy. Mucho gusto."
+        },
+        {
+          "speaker": "mark",
+          "en": "Nice to meet you, Lucy. How are you?",
+          "es": "Mucho gusto, Lucy. ¿Cómo estás?"
+        },
+        {
+          "speaker": "lucy",
+          "en": "I am fine, thank you. And you?",
+          "es": "Estoy bien, gracias. ¿Y tú?"
+        },
+        {
+          "speaker": "mark",
+          "en": "I am fine, thanks. Is she your friend?",
+          "es": "Estoy bien, gracias. ¿Ella es tu amiga?"
+        },
+        {
+          "speaker": "lucy",
+          "en": "Yes, she is. She is Ana. We are friends.",
+          "es": "Sí, lo es. Ella es Ana. Somos amigas."
+        },
+        {
+          "speaker": "mark",
+          "en": "Hello, Ana! Nice to meet you. See you later!",
+          "es": "¡Hola, Ana! Mucho gusto. ¡Hasta luego!"
+        }
+      ],
+      "glossary": [
+        {
+          "en": "good",
+          "es": "bueno, buenos"
+        },
+        {
+          "en": "morning",
+          "es": "mañana (parte del día)"
+        },
+        {
+          "en": "are",
+          "es": "eres, estás, somos"
+        },
+        {
+          "en": "you",
+          "es": "tú"
+        },
+        {
+          "en": "luis",
+          "es": "Luis (nombre)"
+        },
+        {
+          "en": "no",
+          "es": "no"
+        },
+        {
+          "en": "i",
+          "es": "yo"
+        },
+        {
+          "en": "am",
+          "es": "soy, estoy"
+        },
+        {
+          "en": "not",
+          "es": "no (para negar)"
+        },
+        {
+          "en": "my",
+          "es": "mi"
+        },
+        {
+          "en": "name",
+          "es": "nombre"
+        },
+        {
+          "en": "is",
+          "es": "es"
+        },
+        {
+          "en": "mark",
+          "es": "Mark (nombre)"
+        },
+        {
+          "en": "sorry",
+          "es": "lo siento"
+        },
+        {
+          "en": "lucy",
+          "es": "Lucy (nombre)"
+        },
+        {
+          "en": "nice",
+          "es": "agradable"
+        },
+        {
+          "en": "to",
+          "es": "a; también acompaña al verbo"
+        },
+        {
+          "en": "meet",
+          "es": "conocer"
+        },
+        {
+          "en": "how",
+          "es": "cómo"
+        },
+        {
+          "en": "fine",
+          "es": "bien"
+        },
+        {
+          "en": "thank",
+          "es": "agradecer"
+        },
+        {
+          "en": "and",
+          "es": "y"
+        },
+        {
+          "en": "thanks",
+          "es": "gracias"
+        },
+        {
+          "en": "she",
+          "es": "ella"
+        },
+        {
+          "en": "your",
+          "es": "tu"
+        },
+        {
+          "en": "friend",
+          "es": "amigo, amiga"
+        },
+        {
+          "en": "yes",
+          "es": "sí"
+        },
+        {
+          "en": "ana",
+          "es": "Ana (nombre)"
+        },
+        {
+          "en": "we",
+          "es": "nosotros, nosotras"
+        },
+        {
+          "en": "friends",
+          "es": "amigos, amigas"
+        },
+        {
+          "en": "hello",
+          "es": "hola"
+        },
+        {
+          "en": "see",
+          "es": "ver"
+        },
+        {
+          "en": "later",
+          "es": "más tarde"
+        }
+      ],
+      "questions": [
+        {
+          "line": 1,
+          "prompt": "¿Cómo se llama el vecino?",
+          "options": ["Luis", "Mark", "David"],
+          "answerIndex": 1,
+          "en": {
+            "prompt": "What is the neighbor's name?",
+            "options": ["Luis", "Mark", "David"]
+          }
+        },
+        {
+          "line": 4,
+          "prompt": "¿Cómo está Lucy?",
+          "options": ["Está bien", "Está cansada", "Tiene hambre"],
+          "answerIndex": 0,
+          "en": {
+            "prompt": "How is Lucy?",
+            "options": ["She is fine", "She is tired", "She is hungry"]
+          }
+        },
+        {
+          "line": 6,
+          "prompt": "¿Quién es Ana?",
+          "options": ["La hermana de Mark", "La profesora de Lucy", "La amiga de Lucy"],
+          "answerIndex": 2,
+          "en": {
+            "prompt": "Who is Ana?",
+            "options": ["Mark's sister", "Lucy's teacher", "Lucy's friend"]
+          }
+        }
+      ]
+    }
+  ],
+  "videos": [
+    {
+      "id": "u-saludos-v1",
+      "afterLessonId": "u-saludos-l6",
+      "youtubeId": "heycg7D5VZw",
+      "title": "Anna conoce a Pete",
+      "en": {
+        "title": "Anna meets Pete"
+      },
+      "start": 184,
+      "end": 230,
+      "words": [
+        {
+          "en": "nice to meet you",
+          "es": "mucho gusto"
+        },
+        {
+          "en": "welcome to",
+          "es": "bienvenida a"
+        },
+        {
+          "en": "apartment",
+          "es": "apartamento"
+        },
+        {
+          "en": "new",
+          "es": "nuevo"
+        },
+        {
+          "en": "try again",
+          "es": "intentar otra vez"
+        }
+      ],
+      "sounds": [
+        {
+          "en": "Are you Anna?",
+          "linked": "áryu ána",
+          "es": "¿Eres Anna?",
+          "at": 201
+        },
+        {
+          "en": "Nice to meet you.",
+          "linked": "náis tu míchu",
+          "es": "Mucho gusto.",
+          "at": 205
+        }
+      ],
+      "questions": [
+        {
+          "heard": {
+            "en": "Anna and Pete meet today.",
+            "es": "Anna y Pete se conocen hoy."
+          },
+          "prompt": "¿Qué pasa en el video?",
+          "options": [
+            "Dos amigos se despiden",
+            "Dos personas se conocen",
+            "Dos personas piden comida"
+          ],
+          "answerIndex": 1,
+          "en": {
+            "prompt": "What happens in the video?",
+            "options": ["Two friends say goodbye", "Two people meet", "Two people order food"]
+          }
+        },
+        {
+          "heard": {
+            "en": "Her name is Anna, with two n's.",
+            "es": "Se llama Anna, con dos enes."
+          },
+          "prompt": "¿Cómo se escribe el nombre de ella?",
+          "options": ["Anna", "Ana"],
+          "answerIndex": 0,
+          "en": {
+            "prompt": "How do you spell her name?",
+            "options": ["Anna", "Ana"]
+          }
+        },
+        {
+          "heard": {
+            "en": "Anna has a new apartment.",
+            "es": "Anna tiene un apartamento nuevo."
+          },
+          "prompt": "¿Qué tiene Anna?",
+          "options": ["Un carro nuevo", "Un trabajo nuevo", "Un apartamento nuevo"],
+          "answerIndex": 2,
+          "en": {
+            "prompt": "What does Anna have?",
+            "options": ["A new car", "A new job", "A new apartment"]
+          }
+        }
+      ]
+    }
+  ]
+}

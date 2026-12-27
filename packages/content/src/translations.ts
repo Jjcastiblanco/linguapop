@@ -11,6 +11,15 @@ export type MissingTranslation = { code: 'missing-translation'; where: string; m
 export function missingUnitTranslations(units: readonly Unit[]): MissingTranslation[] {
   const missing: MissingTranslation[] = [];
   for (const unit of units) {
+    for (const l of unit.lessons) {
+      if (l.title && !l.en) {
+        missing.push({
+          code: 'missing-translation',
+          where: `${unit.id}.${l.id}`,
+          message: 'falta el nombre de la lección en inglés (`en.title`), para el modo inmersión',
+        });
+      }
+    }
     for (const e of unit.exercises) {
       if (e.retired) continue;
       const add = (what: string) =>
