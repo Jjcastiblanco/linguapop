@@ -1,11 +1,20 @@
 import { z } from 'zod';
 import { ACCENT_VOICES, type Accent, type SpokenText } from './audio';
 import { Slug, Texto } from './fields';
+import { QuestionSchema, questionExercise } from './question';
+import type { Exercise, Unit } from './schema';
 
 /**
  * Clips propios: diálogos cortos con voces de la app que una unidad de un paquete trae para escuchar.
  * Este módulo tiene su forma, sus voces y cómo se parten sus líneas en palabras con glosa.
  */
+
+/** Prefijo de los ids de las preguntas de clips; el dominio lo comparte como `CLIP_EXERCISE_PREFIX`. */
+export const CLIP_ID_PREFIX = 'clip-';
+
+/** Cuántas preguntas debe traer un clip para publicarse. */
+export const CLIP_QUESTIONS_MIN = 2;
+export const CLIP_QUESTIONS_MAX = 4;
 
 /** Voces de los clips y su acento. */
 export const CLIP_VOICES: Readonly<Record<string, Accent>> = Object.fromEntries(
@@ -70,6 +79,8 @@ export const ClipSchema = z
       .max(60),
     /** El español de cada palabra del clip, una sola vez por palabra. */
     glossary: z.array(z.object({ en: Texto, es: Texto })),
+    /** Preguntas de comprensión; un paquete anterior no las trae y `validatePack` las exige. */
+    questions: z.array(QuestionSchema).optional(),
   })
   .superRefine((clip, ctx) => {
     const speakers = new Set<string>();
@@ -92,6 +103,15 @@ export const ClipSchema = z
         });
       }
     });
+    clip.questions?.forEach((q, i) => {
+      if (q.line >= clip.lines.length) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'la pregunta apunta a una línea que no existe',
+          path: ['questions', i, 'line'],
+        });
+      }
+    });
     const words = new Set<string>();
     clip.glossary.forEach((g, i) => {
       const word = clipWord(g.en);
@@ -108,6 +128,9 @@ export const ClipSchema = z
 
 export type Clip = z.infer<typeof ClipSchema>;
 export type ClipLine = Clip['lines'][number];
+
+/** Unidad del curso o de un paquete, que puede traer clips. */
+export type UnitWithClips = Unit & { clips?: readonly Clip[] };
 
 /** Las glosas de un clip por palabra (`clipWord`). */
 export const clipGlosses = (clip: Pick<Clip, 'glossary'>): ReadonlyMap<string, string> =>
@@ -134,3 +157,25 @@ export const collectClipTexts = (
   clips.flatMap((clip) =>
     clipSpokenLines(clip, accent).map((s): SpokenText => ({ ...s, speed: 'normal' })),
   );
+
+/**
+ * Las preguntas de un clip como ejercicios de escucha, cada uno con el audio de su línea. El id es
+ * posicional (`clip-<clip>-q1`…): en un clip ya publicado solo se añaden preguntas al final.
+ */
+export function clipExercises(clip: Clip): Exercise[] {
+  const american = clipSpokenLines(clip, 'us');
+  const british = clip.speakers.every((s) => s.voiceGb) ? clipSpokenLines(clip, 'gb') : null;
+  return (clip.questions ?? []).map((q, i): Exercise => {
+    const voiceGb = british?.[q.line]!.voice;
+    return {
+      ...questionExercise(`${CLIP_ID_PREFIX}${clip.id}-q${i + 1}`, q, '🎧'),
+      skill: 'listen',
+      heard: {
+        text: clip.lines[q.line]!.en,
+        es: clip.lines[q.line]!.es,
+        voice: american[q.line]!.voice,
+        ...(voiceGb ? { voiceGb } : {}),
+      },
+    };
+  });
+}

@@ -1,4 +1,4 @@
-import { buildTestLevelPacks, seedCourse, type Level } from '@linguapop/content';
+import { buildTestLevelPacks, clipExercises, seedCourse, type Level } from '@linguapop/content';
 import { describe, expect, it } from 'vitest';
 import { CHEST_XP, isNovaUnlocked, learningPath, novaInLevels, rollChestReward } from './index';
 
@@ -47,6 +47,30 @@ describe('camino de aprendizaje', () => {
     expect(estadoDe({ 'u-saludos': 2 })).toEqual(['open', 'locked']);
     expect(estadoDe({ 'u-saludos': 3, 'u-comida': 2 })).toEqual(['open', 'open']);
     expect(estadoDe({}, true)).toEqual(['open', 'open']);
+  });
+
+  it('un clip queda hecho al responder todas sus preguntas, si está abierto', () => {
+    const conClips = buildTestLevelPacks()[0]!.units;
+    const ids = clipExercises(conClips[0]!.clips![0]!).map((e) => e.id);
+    const estado = (respondidas: string[], hechas = 2) =>
+      learningPath(conClips, {
+        lessonsDone: { 'u-saludos': hechas },
+        chestsOpened: [],
+        reviews: Object.fromEntries(respondidas.map((id) => [id, {}])),
+      })[0]!.clips[0]!.status;
+    expect(estado([])).toBe('open');
+    expect(estado(ids.slice(1))).toBe('open');
+    expect(estado(ids)).toBe('done');
+    expect(estado(ids, 1)).toBe('locked');
+    const sinPreguntas = buildTestLevelPacks()[0]!.units;
+    delete sinPreguntas[0]!.clips![0]!.questions;
+    expect(
+      learningPath(sinPreguntas, {
+        lessonsDone: { 'u-saludos': 2 },
+        chestsOpened: [],
+        reviews: {},
+      })[0]!.clips[0]!.status,
+    ).toBe('open');
   });
 
   it('con `open` todo lo cerrado queda abierto; hechas, actual y cofres siguen la regla normal', () => {

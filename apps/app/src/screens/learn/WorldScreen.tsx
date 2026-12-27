@@ -42,6 +42,7 @@ function World({ level, pack }: { level: Level; pack: LevelPack }) {
     {
       lessonsDone: progress.lessonsDone,
       chestsOpened: progress.chestsOpened,
+      reviews: progress.reviews,
     },
     { open: freeReview(progress) },
   );

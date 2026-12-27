@@ -1,5 +1,6 @@
 import {
   buildTestLevelPacks,
+  clipExercises,
   readingExercises,
   seedCourse,
   seedReadings,
@@ -871,5 +872,49 @@ describe('repaso extra para reparar la racha', () => {
       streak: 8,
       repairWeek: '2026-W44',
     });
+  });
+});
+
+describe('preguntas de clips en el repaso', () => {
+  const pack = buildTestLevelPacks()[0]!;
+  const pregunta = clipExercises(pack.units[0]!.clips![0]!)[0]!;
+  const fallada = (extra: Partial<ProgressState> = {}) => ({
+    ...entrada(
+      progreso({
+        errors: [pregunta.id],
+        reviews: { [pregunta.id]: { stage: 0, due: TODAY } },
+        ...extra,
+      }),
+    ),
+    levelUnits: [pack.units],
+  });
+
+  it('vuelve con su audio, aunque su unidad también esté en el curso de siempre', () => {
+    expect(units.some((u) => u.id === pack.units[0]!.id)).toBe(true);
+    expect(buildReviewList(fallada())).toEqual([pregunta]);
+    expect(buildDailyReviewList(fallada(), TODAY)).toEqual([pregunta]);
+    expect(dailyReviewCount(fallada(), TODAY)).toBe(1);
+  });
+
+  it('sin el paquete o sin la pregunta en el contenido, se omite', () => {
+    expect(buildReviewList({ ...fallada(), levelUnits: [] })).toEqual([]);
+    const otra = { ...fallada(), progress: progreso({ errors: [`${pregunta.id}9`] }) };
+    expect(buildReviewList(otra)).toEqual([]);
+  });
+
+  it('un fallo en la sesión de repaso no gasta vidas en el plan gratis', () => {
+    const gratis = { ...progreso().settings, plan: 'free' as const };
+    const r = practiceConfig({ kind: 'daily' }, fallada({ settings: gratis }), TODAY);
+    expect(r).toMatchObject({ ok: true, config: { plan: 'free' } });
+    if (!r.ok || pregunta.type !== 'mc') throw new Error('sin repaso');
+    const inicio = startLesson(r.config, T0);
+    if (!inicio.ok) throw new Error(inicio.reason);
+    const mala = (pregunta.answerIndex + 1) % pregunta.options.length;
+    const paso = stepLesson(inicio.state, {
+      type: 'submit',
+      answer: { type: 'mc', optionIndex: mala },
+      nowMs: T0,
+    });
+    expect(paso.state).toMatchObject({ wrong: 1, hearts: 5 });
   });
 });

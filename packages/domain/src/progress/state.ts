@@ -8,6 +8,8 @@ export const WORD_EXERCISE_PREFIX = 'w-';
 export const PAIR_EXERCISE_PREFIX = 'pair-';
 /** Prefijo de los ids de las preguntas de «Lectura corta»: cuentan para el calendario y el dominio, no para errores ni vidas. */
 export const READING_EXERCISE_PREFIX = 'read-';
+/** Prefijo de los ids de las preguntas de clips: lo fallado va a errores, pero nunca gasta vidas. */
+export const CLIP_EXERCISE_PREFIX = 'clip-';
 /** Vidas del plan gratis. */
 export const MAX_HEARTS = 5;
 /** Meta diaria de XP por defecto. */

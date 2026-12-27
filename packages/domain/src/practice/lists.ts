@@ -1,9 +1,11 @@
 import {
+  clipExercises,
   readingExercises,
   type Course,
   type Exercise,
   type ExerciseSkill,
   type ReadingText,
+  type UnitWithClips,
 } from '@linguapop/content';
 import {
   WORD_EXERCISE_PREFIX,
@@ -29,7 +31,7 @@ export type PracticeInput = {
    * Unidades del paquete de cada nivel abierto (currículo nuevo), cada paquete en su orden: sus
    * ejercicios también se repasan. Una unidad o un ejercicio con id que ya está en `units` no se repite.
    */
-  levelUnits?: ReadonlyArray<Course['units']>;
+  levelUnits?: ReadonlyArray<readonly UnitWithClips[]>;
 };
 
 /** Cuántos ejercicios arma cada modo (reglas de la versión heredada). */
@@ -83,12 +85,22 @@ function courseExercises(input: PracticeInput, onlyOpen: boolean): Exercise[] {
   return out;
 }
 
+/**
+ * Las preguntas de los clips de los paquetes. Una unidad que también está en el curso de siempre no se
+ * salta aquí: sus clips solo vienen en el paquete.
+ */
+const clipQuestions = (input: PracticeInput): Exercise[] =>
+  (input.levelUnits ?? []).flatMap((units) =>
+    units.flatMap((u) => (u.clips ?? []).flatMap(clipExercises)),
+  );
+
 function exerciseIndex(input: PracticeInput): Map<string, Exercise> {
   const index = new Map<string, Exercise>();
   for (const e of courseExercises(input, false)) index.set(e.id, e);
   for (const text of input.readings ?? []) {
     for (const e of readingExercises(text)) index.set(e.id, e);
   }
+  for (const e of clipQuestions(input)) index.set(e.id, e);
   return index;
 }
 
@@ -195,6 +207,8 @@ function dueExercises(input: PracticeInput, today: DayKey): Exercise[] {
     ...unlockedReadings(input)
       .flatMap(readingExercises)
       .map((e) => e.id),
+    // Solo vence lo ya respondido, y un clip se responde cuando está abierto.
+    ...clipQuestions(input).map((e) => e.id),
   ]);
   return Object.entries(input.progress.reviews)
     .filter(([id, slot]) => slot.due <= today && open.has(id) && index.has(id))

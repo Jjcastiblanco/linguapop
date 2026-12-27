@@ -4,7 +4,8 @@ import { useId, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useCurriculumFlag, useProgress, useServices } from '../../composition/context';
 import { interfaceLanguage, localized, t } from '../../i18n';
-import { Meaning, MeaningChip } from '../../ui/Meaning';
+import { MeaningChip } from '../../ui/Meaning';
+import { QuestionStep } from './QuestionStep';
 import styles from './ReadingScreen.module.css';
 
 const KIND_EMOJI = { message: '💬', sign: '🪧', dialogue: '🗣️' } as const;
@@ -107,9 +108,6 @@ function ReadingSession({
 
   const question = text.questions[index];
   const finished = index >= text.questions.length;
-  /** Una opción de la pregunta actual en el idioma de la interfaz. */
-  const optionText = (i: number) =>
-    question ? localized(question.options[i] ?? '', question.en?.options?.[i]) : '';
 
   function answer(optionIndex: number) {
     if (!question || picked !== null) return;
@@ -181,44 +179,15 @@ function ReadingSession({
           </>
         ) : (
           question && (
-            <>
-              <p className={styles.prompt}>{localized(question.prompt, question.en?.prompt)}</p>
-              {curriculum && interfaceLanguage() === 'en' && question.en && (
-                <Meaning key={index}>
-                  {question.prompt}
-                  {question.en.options && ` ${question.options.join(' · ')}`}
-                </Meaning>
-              )}
-              <div className={styles.options}>
-                {question.options.map((option, i) => (
-                  <button
-                    key={option}
-                    type="button"
-                    className={`${styles.option} ${picked !== null && i === question.answerIndex ? styles.good : ''} ${picked === i && i !== question.answerIndex ? styles.miss : ''}`}
-                    disabled={picked !== null}
-                    onClick={() => answer(i)}
-                  >
-                    {optionText(i)}
-                  </button>
-                ))}
-              </div>
-              {picked !== null && (
-                <div className={styles.feedback} role="status">
-                  {picked === question.answerIndex
-                    ? t('practice.read.good')
-                    : t('practice.read.miss', { answer: optionText(question.answerIndex) })}
-                </div>
-              )}
-              {picked !== null && (
-                <button type="button" className={styles.action} onClick={next}>
-                  {t(
-                    index + 1 >= text.questions.length
-                      ? 'practice.read.finish'
-                      : 'practice.read.next',
-                  )}
-                </button>
-              )}
-            </>
+            <QuestionStep
+              key={index}
+              question={question}
+              picked={picked}
+              onPick={answer}
+              missKey="practice.read.miss"
+              last={index + 1 >= text.questions.length}
+              onNext={next}
+            />
           )
         )}
       </div>

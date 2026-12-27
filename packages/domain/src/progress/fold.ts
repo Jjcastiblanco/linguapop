@@ -25,6 +25,7 @@ import {
   REVIEW_INTERVALS,
   PAIR_EXERCISE_PREFIX,
   READING_EXERCISE_PREFIX,
+  CLIP_EXERCISE_PREFIX,
   WORD_EXERCISE_PREFIX,
   initialProgress,
   type ProgressState,
@@ -209,6 +210,8 @@ function onExerciseAnswered(
   if (exerciseId.startsWith(READING_EXERCISE_PREFIX)) return scheduled;
   if (correct) return mode === 'review' ? removeError(scheduled, exerciseId) : scheduled;
   const failed = addError(scheduled, exerciseId);
+  // Una pregunta de un clip queda pendiente, pero no gasta vidas.
+  if (exerciseId.startsWith(CLIP_EXERCISE_PREFIX)) return failed;
   const losesHeart = failed.settings.plan === 'free' && mode !== 'timed';
   return losesHeart ? { ...failed, hearts: Math.max(0, failed.hearts - 1) } : failed;
 }

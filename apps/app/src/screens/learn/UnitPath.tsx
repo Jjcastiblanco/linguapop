@@ -152,7 +152,11 @@ export function UnitPath({ path, lessonHref, clipHref, skip = false, lessonPerce
                               data-testid={`clip-${clip.id}`}
                               data-status={clipStatus}
                               aria-label={t(
-                                clipStatus === 'open' ? 'clip.node' : 'clip.node.locked',
+                                clipStatus === 'open'
+                                  ? 'clip.node'
+                                  : clipStatus === 'done'
+                                    ? 'clip.node.done'
+                                    : 'clip.node.locked',
                                 {
                                   title,
                                 },
@@ -161,6 +165,11 @@ export function UnitPath({ path, lessonHref, clipHref, skip = false, lessonPerce
                               onClick={() => navigate(clipHref(unit.id, clip.id))}
                             >
                               <span aria-hidden="true">🎧</span>
+                              {clipStatus === 'done' && (
+                                <span className={styles.star} aria-hidden="true">
+                                  ⭐
+                                </span>
+                              )}
                             </button>
                           );
                         })}

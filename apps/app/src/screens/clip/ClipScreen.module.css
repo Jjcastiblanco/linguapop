@@ -177,3 +177,9 @@
   box-shadow: 0 5px 0 var(--locked-d);
   color: var(--muted);
 }
+
+.ask {
+  margin-bottom: 14px;
+  background: var(--ok);
+  box-shadow: none;
+}
