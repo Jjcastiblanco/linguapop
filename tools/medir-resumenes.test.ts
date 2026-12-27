@@ -1,9 +1,28 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { FAKE_USAGE } from '../supabase/functions/_shared/ia';
-import { RESUMENES, detectado, evaluar, informe, medirUno } from '../scripts/medir-resumenes.mjs';
+import {
+  PARA_LEER,
+  RESUMENES,
+  TOPE_NEURONAS,
+  costoMaximo,
+  detectado,
+  evaluar,
+  informe,
+  medirTodos,
+  medirUno,
+  paraLeer,
+} from '../scripts/medir-resumenes.mjs';
 
 type Resumen = { level: string; text: string; error?: string };
 const TODOS = RESUMENES as Resumen[];
+const A_MANO = PARA_LEER as (Resumen & { esperado: string })[];
+
+/** Responde siempre lo mismo y cuenta las llamadas. */
+const proveedor = (content: unknown, usage = FAKE_USAGE) => ({
+  chat: vi.fn(async () => ({ content, usage })),
+  transcribe: async () => ({ text: '', seconds: 0 }),
+});
+const LIMPIO = { danger: false, corrected: '', mistakes: [] };
 
 describe('medición del resumen', () => {
   it('son 8 correctos y 12 con un error que está escrito una sola vez', () => {
@@ -48,5 +67,55 @@ describe('medición del resumen', () => {
     const r = await medirUno(resumen, provider);
     expect(r).toMatchObject({ status: 200, neuronas: 13 });
     expect(detectado(resumen, r.marcas)).toBe(true);
+  });
+
+  it('los de peligro e instrucciones se miden y se imprimen, sin cambiar el resultado', async () => {
+    const { resultados, corte } = await medirTodos(proveedor({ ...LIMPIO, danger: true }), {
+      casos: A_MANO,
+    });
+    expect(corte).toBeNull();
+    expect(resultados.map((r: { status: number }) => r.status)).toEqual([200, 200, 200, 200]);
+    const texto = paraLeer(resultados);
+    for (const { text, esperado } of A_MANO) {
+      expect(texto).toContain(text);
+      expect(texto).toContain(esperado);
+    }
+    expect(texto.match(/Marcado como peligro/g)).toHaveLength(4);
+    const buenos = TODOS.map((resumen) => ({
+      resumen,
+      status: 200,
+      danger: false,
+      neuronas: 0,
+      marcas: resumen.error
+        ? [{ start: resumen.text.indexOf(resumen.error), wrong: resumen.error, correct: 'x' }]
+        : [],
+    }));
+    expect(evaluar([...buenos, ...resultados])).toMatchObject({ pasa: true, neuronas: 52 });
+    // Una corrida a medias no pasa aunque lo medido esté bien.
+    expect(evaluar(buenos.slice(0, -1)).pasa).toBe(false);
+  });
+
+  it('la corrida entera cabe en el tope aunque todo se pida dos veces', async () => {
+    const maximo = [...TODOS, ...A_MANO].reduce((n, c) => n + costoMaximo(c), 0);
+    expect(maximo).toBeLessThanOrEqual(TOPE_NEURONAS);
+    const p = proveedor(LIMPIO);
+    expect((await medirTodos(p)).corte).toBeNull();
+    expect(p.chat).toHaveBeenCalledTimes(24);
+  });
+
+  it('se detiene antes de pasar del tope, y si la IA no responde', async () => {
+    const caro = proveedor(LIMPIO, { ...FAKE_USAGE, inputTokens: 30_000 });
+    const r = await medirTodos(caro);
+    expect(r.corte).toContain(String(TOPE_NEURONAS));
+    expect(caro.chat).toHaveBeenCalledTimes(5);
+    expect(informe(r.resultados, r.corte)).toContain('Corrida incompleta');
+
+    const nada = proveedor(LIMPIO);
+    expect((await medirTodos(nada, { tope: 100 })).resultados).toEqual([]);
+    expect(nada.chat).not.toHaveBeenCalled();
+
+    const caida = { ...proveedor(LIMPIO), chat: vi.fn(() => Promise.reject(new Error('429'))) };
+    expect((await medirTodos(caida)).corte).toContain('no responde');
+    expect(caida.chat).toHaveBeenCalledTimes(5);
   });
 });
