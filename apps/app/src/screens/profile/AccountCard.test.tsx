@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-import { act, screen, within } from '@testing-library/react';
+import { act, cleanup, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Account, Auth, AuthResult, GoogleSignInResult } from '@linguapop/domain';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { crearServicios, memoria, renderApp } from '../../test/helpers';
+import { crearServicios, memoria, permisoFalso, renderApp } from '../../test/helpers';
 
 /** Un servicio de cuentas falso que se comporta como el real: guarda la sesión y avisa. */
 function authFalso(
@@ -489,6 +489,68 @@ describe('cuenta en el perfil', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Sí, borrar mi cuenta' }));
       expect(await screen.findByText(/Estás como invitado/)).toBeInTheDocument();
     });
+  });
+});
+
+describe('retirar el permiso de Nova (historia 14.4)', () => {
+  const RETIRAR = 'Retirar el permiso de Nova';
+
+  async function conSesion(permiso = permisoFalso(), novaIa = true) {
+    const { auth } = authFalso();
+    await auth.signIn('ana@prueba.test', 'secreto1');
+    const services = await crearServicios({
+      storage: memoria().storage,
+      auth,
+      novaIa,
+      novaConsent: permiso,
+    });
+    renderApp(services, '/perfil');
+    await screen.findByText('Sesión iniciada como ana@prueba.test');
+    return permiso;
+  }
+
+  it('con el permiso dado lo retira tras confirmar y deja de ofrecerlo', async () => {
+    const permiso = await conSesion();
+    await userEvent.click(await screen.findByRole('button', { name: RETIRAR }));
+    expect(permiso.withdraw).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Sí, retirarlo' }));
+    expect(await screen.findByText('Retiraste el permiso de Nova')).toBeInTheDocument();
+    expect(permiso.estado.version).toBeNull();
+    expect(screen.queryByRole('button', { name: RETIRAR })).not.toBeInTheDocument();
+  });
+
+  it('si falla avisa y el permiso sigue activo', async () => {
+    const permiso = permisoFalso();
+    permiso.withdraw.mockRejectedValueOnce(new Error('sin red'));
+    await conSesion(permiso);
+    await userEvent.click(await screen.findByRole('button', { name: RETIRAR }));
+    await userEvent.click(screen.getByRole('button', { name: 'Sí, retirarlo' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('el permiso sigue activo');
+    await userEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(screen.getByRole('button', { name: RETIRAR })).toBeInTheDocument();
+  });
+
+  it('sin permiso no se ofrece; con él sí, aunque Nova esté apagada', async () => {
+    const sin = await conSesion(permisoFalso(null));
+    await vi.waitFor(() => expect(sin.accepted).toHaveBeenCalled());
+    expect(screen.queryByRole('button', { name: RETIRAR })).not.toBeInTheDocument();
+    cleanup();
+    await conSesion(permisoFalso(), false);
+    expect(await screen.findByRole('button', { name: RETIRAR })).toBeInTheDocument();
+  });
+
+  it('si no se puede comprobar el permiso se ofrece igual, salvo con Nova apagada', async () => {
+    const caido = () => {
+      const permiso = permisoFalso();
+      permiso.accepted.mockRejectedValue(new Error('caído'));
+      return permiso;
+    };
+    await conSesion(caido());
+    expect(await screen.findByRole('button', { name: RETIRAR })).toBeInTheDocument();
+    cleanup();
+    const apagada = await conSesion(caido(), false);
+    await vi.waitFor(() => expect(apagada.accepted).toHaveBeenCalled());
+    expect(screen.queryByRole('button', { name: RETIRAR })).not.toBeInTheDocument();
   });
 });
 

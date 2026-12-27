@@ -1,5 +1,5 @@
 // Función `nova` (épica 14, historia 14.2): un turno de conversación libre con Nova. Exige una persona con
-// sesión (la clave anónima sola recibe 401), aparta las neuronas del turno en la base con `service_role`
+// sesión (la clave anónima sola recibe 401) y que haya aceptado el aviso (historia 14.4; si no, 403), aparta las neuronas del turno en la base con `service_role`
 // (`ai_hold`, épica examen de nivel, historia 4), llama a Workers AI con instrucciones fijas y ajusta a lo real
 // (`ai_settle`). Nunca escribe el texto ni las claves en los registros.
 import { createClient } from 'jsr:@supabase/supabase-js@2';
@@ -45,6 +45,13 @@ async function userFrom(req: Request): Promise<{ id: string } | null> {
   return { id: user.id };
 }
 
+/** La versión del aviso de Nova que la cuenta tiene aceptada; `null` si ninguna. Falla si la base falla. */
+async function consentOf(userId: string): Promise<number | null> {
+  const { data, error } = await service.rpc('nova_consent_of', { p_user: userId });
+  if (error) throw new Error('consentimiento');
+  return typeof data === 'number' ? data : null;
+}
+
 /** TU NIVEL según el servidor si la cuenta tiene el currículo nuevo; `null` si no. Falla si la base falla. */
 async function levelOf(userId: string): Promise<CefrLevel | null> {
   const flag = await service.rpc('feature_enabled_for', { p_key: FLAG_KEY, p_user_id: userId });
@@ -73,6 +80,7 @@ Deno.serve(async (req) => {
 
   const result = await handleTurn(body, {
     getUser: () => userFrom(req),
+    getConsent: consentOf,
     getLevel: levelOf,
     hold: async (userId, estimate) => {
       const { data, error } = await service.rpc('ai_hold', {

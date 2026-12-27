@@ -2,8 +2,15 @@
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
+import { es } from '../../i18n/es';
 import { crearServicios, memoria, renderApp } from '../../test/helpers';
-import { LEGAL_CONTACT_EMAIL, LEGAL_UPDATED, privacyPolicy, termsOfService } from './legal-content';
+import {
+  LEGAL_CONTACT_EMAIL,
+  LEGAL_UPDATED,
+  novaNotice,
+  privacyPolicy,
+  termsOfService,
+} from './legal-content';
 
 async function abrir(ruta: string) {
   const services = await crearServicios({ storage: memoria().storage });
@@ -39,6 +46,22 @@ describe('contenido legal', () => {
     expect(texto).toContain('15 días hábiles');
     expect(texto).toContain('Superintendencia de Industria y Comercio');
     expect(texto).toContain('Borrar cuenta');
+  });
+
+  it('el aviso de Nova y la política dicen quién procesa la charla, dónde y qué no se hace con ella', () => {
+    for (const texto of [JSON.stringify(novaNotice), JSON.stringify(privacyPolicy)]) {
+      expect(texto).toMatch(/Cloudflare/);
+      expect(texto).toMatch(/Estados Unidos u otros países/);
+      expect(texto).toMatch(/entrenar modelos/);
+      expect(texto).toMatch(/guarda después de responder/);
+      expect(texto).toMatch(/datos personales ni sensibles/);
+      expect(texto).toMatch(/puede equivocarse/);
+      expect(texto).toMatch(/cuando quieras desde Perfil/);
+      expect(texto).toMatch(/18 años o más/);
+      expect(texto).toContain('Built with Llama');
+    }
+    // El botón de Perfil se llama como dice la política.
+    expect(JSON.stringify(privacyPolicy)).toContain(`Perfil → ${es['account.nova']}`);
   });
 
   it('las condiciones remiten a la política y tienen contacto', () => {

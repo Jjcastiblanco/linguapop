@@ -74,7 +74,7 @@ jobs:
             exit 1
           fi
       # La URL y la clave anónima de Supabase son públicas (AD-9); si faltan, la app sale sin cuentas.
-      # `NOVA_IA=on` (hoy solo en staging) ofrece la conversación libre con Nova; la clave del proveedor nunca va aquí.
+      # `NOVA_IA=on` ofrece la conversación libre con Nova; la clave del proveedor nunca va aquí.
       - run: pnpm --filter @linguapop/app build
         if: steps.credenciales.outputs.listas == 'true'
         env:

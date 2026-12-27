@@ -1,3 +1,4 @@
+import { vi } from 'vitest';
 import { render } from '@testing-library/react';
 import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
@@ -10,6 +11,7 @@ import type {
   PackLevel,
 } from '@linguapop/domain';
 import { AppProvider, createServices, type AppServices } from '../composition/context';
+import { NOVA_CONSENT_VERSION } from '../screens/legal/legal-content';
 import { appRoutes } from '../routes';
 
 export type Memoria = {
@@ -84,6 +86,21 @@ export function paquetesFingidos(
     },
   };
   return Object.assign(estado, { remoto });
+}
+
+/** Un permiso de Nova falso que guarda lo aceptado, como el servidor. */
+export function permisoFalso(version: number | null = NOVA_CONSENT_VERSION) {
+  const estado = { version };
+  return {
+    estado,
+    accepted: vi.fn(async () => estado.version),
+    accept: vi.fn(async (nueva: number) => {
+      estado.version = nueva;
+    }),
+    withdraw: vi.fn(async () => {
+      estado.version = null;
+    }),
+  };
 }
 
 export async function crearServicios(overrides: CompositionOverrides = {}): Promise<AppServices> {

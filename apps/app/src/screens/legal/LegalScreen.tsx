@@ -13,12 +13,20 @@ const DOCUMENTS: Record<'privacy' | 'terms', LegalDocument> = {
  * cuenta y por enlace directo (la pantalla de consentimiento de Google enlaza aquí). Cerrar vuelve
  * atrás; si se entró directo, sin historial dentro de la app, lleva a Aprender.
  */
-export function LegalScreen({ doc }: { doc: 'privacy' | 'terms' }) {
+export function LegalScreen({
+  doc,
+  onClose,
+}: {
+  doc: 'privacy' | 'terms';
+  /** Si otra pantalla la abre encima de sí misma, qué hacer al cerrar en vez de navegar. */
+  onClose?: () => void;
+}) {
   const navigate = useNavigate();
   const location = useLocation();
   const { title, intro, sections } = DOCUMENTS[doc];
 
   const close = () => {
+    if (onClose) return onClose();
     if (location.key === 'default') navigate('/aprender', { replace: true });
     else navigate(-1);
   };

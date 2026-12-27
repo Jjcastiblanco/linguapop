@@ -36,6 +36,8 @@ async function failureFrom(error: InvokeError): Promise<DialogueFailure> {
   switch (res.status) {
     case 401:
       return 'signed-out';
+    case 403:
+      return 'consent';
     case 400:
       return 'invalid';
     case 429: {

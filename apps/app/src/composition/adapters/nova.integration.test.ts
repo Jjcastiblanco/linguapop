@@ -1,7 +1,9 @@
 import { createClient } from '@supabase/supabase-js';
 import { DialogueAgentError } from '@linguapop/domain';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { NOVA_CONSENT_VERSION } from '../../screens/legal/legal-content';
 import { createSupabaseDialogueAgent, type FunctionsClientLike } from './supabase-dialogue-agent';
+import { createSupabaseNovaConsent, type NovaConsentClientLike } from './supabase-nova-consent';
 
 // Contra Supabase local con la función `nova` servida por el edge runtime y `IA_PROVIDER=fake`
 // (`supabase/config.toml`): se corre con `pnpm db:test:auth` (y en el CI, job database). Sin las variables se omite.
@@ -55,13 +57,18 @@ describe.skipIf(!url || !anonKey || !serviceKey)('función nova contra Supabase 
     if (originales) await ajustar(originales);
   });
 
-  async function conSesion() {
+  const permisoDe = (cliente: unknown) =>
+    createSupabaseNovaConsent(cliente as NovaConsentClientLike);
+
+  /** Una cuenta nueva que ya aceptó el aviso, salvo que se pida sin él. */
+  async function conSesion({ acepta = true } = {}) {
     const cliente = createClient(url!, anonKey!, { auth: { persistSession: false } });
     const { data, error } = await cliente.auth.signUp({
       email: `nova-${crypto.randomUUID()}@prueba.test`,
       password: 'secreto-123',
     });
     expect(error).toBeNull();
+    if (acepta) await permisoDe(cliente).accept(NOVA_CONSENT_VERSION);
     return { cliente, id: data.user!.id };
   }
 
@@ -106,6 +113,28 @@ describe.skipIf(!url || !anonKey || !serviceKey)('función nova contra Supabase 
     aparte = fila.held;
     expect(aparte).toBeGreaterThan(FAKE_NEURONS);
     expect(await motivo(agente.reply({ ...turno, topicId: 'otra-cosa' }))).toBe('invalid');
+  });
+
+  it('sin aceptar el aviso no responde ni aparta; aceptado sí, y retirado deja de responder', async () => {
+    const { cliente, id } = await conSesion({ acepta: false });
+    const agente = createSupabaseDialogueAgent(cliente as unknown as FunctionsClientLike);
+    const permiso = permisoDe(cliente);
+    const turnos = async () =>
+      (await servicio().from('ai_usage').select('id').eq('user_id', id)).data?.length;
+
+    expect(await permiso.accepted()).toBeNull();
+    expect(await motivo(agente.reply(turno))).toBe('consent');
+    expect(await turnos()).toBe(0);
+
+    await permiso.accept(NOVA_CONSENT_VERSION);
+    expect(await permiso.accepted()).toBe(NOVA_CONSENT_VERSION);
+    expect(await motivo(agente.reply(turno))).toBe('ok');
+    expect(await turnos()).toBe(1);
+
+    await permiso.withdraw();
+    expect(await permiso.accepted()).toBeNull();
+    expect(await motivo(agente.reply(turno))).toBe('consent');
+    expect(await turnos()).toBe(1);
   });
 
   it('con cupo para un solo aparte, de dos peticiones simultáneas pasa una y la siguiente se rechaza', async () => {

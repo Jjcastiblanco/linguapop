@@ -62,10 +62,8 @@ describe('publicación de las funciones de Supabase (épica 14)', () => {
     expect(paso('Publicar la función nova').run).toContain('supabase functions deploy nova');
   });
 
-  it('en producción no publica nova', () => {
-    expect(paso('Publicar la función nova').if).toBe(
-      "steps.credenciales.outputs.listas == 'true' && github.event.inputs.entorno != 'production'",
-    );
+  it('publica nova también en producción, donde el flujo solo corre a mano', () => {
+    expect(paso('Publicar la función nova').if).toBe("steps.credenciales.outputs.listas == 'true'");
   });
 
   it('publica la función examen, sin el token de Cloudflare', () => {
@@ -243,6 +241,18 @@ describe('la clave de Cloudflare de Nova nunca llega a la app', () => {
     for (const ruta of archivos(join(RAIZ, 'apps/app/src'))) {
       expect(readFileSync(ruta, 'utf8'), ruta).not.toMatch(/CF_API_TOKEN|CF_ACCOUNT_ID/);
     }
+  });
+
+  it('el APK de versión enciende Nova solo con la variable de su entorno', () => {
+    const version = readFileSync(join(RAIZ, '.github/workflows/android-version.yml'), 'utf8');
+    const { jobs } = load(version) as Flujo;
+    const compila = Object.values(jobs).find((t) =>
+      t.steps.some((p) => p.run?.includes('cap:sync')),
+    )!;
+    expect(compila.environment).toBe('production');
+    expect(compila.steps.find((p) => p.run?.includes('cap:sync'))!.env?.VITE_NOVA_IA).toBe(
+      '${{ vars.NOVA_IA }}',
+    );
   });
 
   it.each(['desplegar-web.yml', 'android.yml', 'android-version.yml'])(

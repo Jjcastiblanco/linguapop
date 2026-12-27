@@ -24,6 +24,7 @@ import {
   interruptorFingido,
   memoria,
   paquetesFingidos,
+  permisoFalso,
   relojFalso,
   renderApp,
 } from '../../test/helpers';
@@ -459,7 +460,12 @@ describe('conversación libre con Nova (épica 14)', () => {
 
   it('con cuenta y la IA encendida, el resumen ofrece seguir y Nova contesta sin dar XP', async () => {
     const agente = agenteFalso();
-    const ctx = await terminar({ auth: authCon(ANA), novaIa: true, dialogueAgent: agente });
+    const ctx = await terminar({
+      auth: authCon(ANA),
+      novaIa: true,
+      dialogueAgent: agente,
+      novaConsent: permisoFalso(),
+    });
     const eventosAntes = ctx.services.progress.getState().events.length;
     const xpAntes = progreso(ctx).xp;
 
@@ -468,7 +474,7 @@ describe('conversación libre con Nova (épica 14)', () => {
       screen.getByRole('heading', { name: 'Conversación libre con Nova' }),
     ).toBeInTheDocument();
     await ctx.user.type(
-      screen.getByRole('textbox', { name: 'Escribe tu respuesta en inglés…' }),
+      await ver(() => screen.getByRole('textbox', { name: 'Escribe tu respuesta en inglés…' })),
       'i live in bogota',
     );
     await ctx.user.click(screen.getByRole('button', { name: 'Enviar' }));
