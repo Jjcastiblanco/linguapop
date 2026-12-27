@@ -10,6 +10,13 @@ export const PAIR_EXERCISE_PREFIX = 'pair-';
 export const READING_EXERCISE_PREFIX = 'read-';
 /** Prefijo de los ids de las preguntas de clips: lo fallado va a errores, pero nunca gasta vidas. */
 export const CLIP_EXERCISE_PREFIX = 'clip-';
+/** Prefijo de los errores de un resumen: cada uno es un ejercicio de escribir bien el trozo; nunca gastan vidas. */
+export const SUMMARY_EXERCISE_PREFIX = 'sum-';
+/** Cuántos errores de resúmenes se guardan para el repaso; al pasar sale el más viejo. */
+export const MAX_SUMMARY_MISTAKES = 50;
+/** ¿Fallar este ejercicio nunca gasta vidas? Las preguntas de clips y los errores de resúmenes. */
+export const keepsHearts = (exerciseId: string): boolean =>
+  exerciseId.startsWith(CLIP_EXERCISE_PREFIX) || exerciseId.startsWith(SUMMARY_EXERCISE_PREFIX);
 /** Vidas del plan gratis. */
 export const MAX_HEARTS = 5;
 /** Meta diaria de XP por defecto. */
@@ -79,6 +86,8 @@ export type ProgressState = {
   retention7: boolean[];
   /** Palabras a mejorar y cuántas veces se fallaron. */
   words: Record<string, number>;
+  /** Trozos de resúmenes por escribir bien, por id de ejercicio, del más viejo al más nuevo. */
+  summaryMistakes: Record<string, { wrong: string; correct: string }>;
   /** Logros desbloqueados y cuándo (fecha ISO del evento). */
   achievements: Record<string, string>;
   /**
@@ -129,6 +138,7 @@ export function initialProgress(): ProgressState {
     reviews: {},
     retention7: [],
     words: {},
+    summaryMistakes: {},
     achievements: {},
     speakTyped: [],
     levelsPassed: [],

@@ -14,13 +14,15 @@ export function WriteExercise({
   const [text, setText] = useState('');
   return (
     <>
-      <p className={styles.prompt}>{exercise.es}</p>
+      <p className={styles.prompt} lang={exercise.fix ? 'en' : undefined}>
+        {exercise.fix ? `“${exercise.fix}”` : exercise.es}
+      </p>
       <textarea
         className={styles.field}
         value={text}
         disabled={locked}
         placeholder={t('lesson.write.placeholder')}
-        aria-label={t('lesson.hint.write')}
+        aria-label={t(exercise.fix ? 'lesson.hint.fix' : 'lesson.hint.write')}
         autoComplete="off"
         autoCapitalize="off"
         spellCheck={false}

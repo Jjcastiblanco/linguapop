@@ -15,12 +15,15 @@ export function ClipQuestions({
   clip,
   onLeave,
   onDone,
+  onSummary,
 }: {
   clip: Clip;
   /** Vuelve al clip. */
   onLeave: () => void;
   /** Al terminar: vuelve al camino. */
   onDone: () => void;
+  /** Abre el resumen, que es opcional. */
+  onSummary: () => void;
 }) {
   const { progress } = useServices();
   const exercises = useMemo(() => clipExercises(clip), [clip]);
@@ -93,6 +96,10 @@ export function ClipQuestions({
             )}
             <button type="button" className={styles.action} onClick={onDone}>
               {t('clip.questions.continue')}
+            </button>
+            <p className={styles.notice}>{t('summary.optional')}</p>
+            <button type="button" className={styles.card} onClick={onSummary}>
+              <span aria-hidden="true">✍️</span> {t('summary.open')}
             </button>
           </>
         )}

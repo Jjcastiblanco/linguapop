@@ -1,4 +1,4 @@
-import { CLIP_EXERCISE_PREFIX } from '../progress/state';
+import { keepsHearts } from '../progress/state';
 import type { Exercise, Level } from '@linguapop/content';
 import type { PendingEvent, SessionMode } from '../events';
 import {
@@ -156,8 +156,8 @@ function submit(state: LessonState, answer: Answer): LessonStep {
       next.wrong += 1;
       effects.push({ kind: 'sound', sound: 'bad' });
       const free = state.config.plan === 'free' && state.config.mode !== 'timed';
-      // Las preguntas de clips no gastan vidas, igual que en el pliegue.
-      if (free && !exercise.id.startsWith(CLIP_EXERCISE_PREFIX)) {
+      // Las preguntas de clips y los errores de resúmenes no gastan vidas, igual que en el pliegue.
+      if (free && !keepsHearts(exercise.id)) {
         next.hearts = Math.max(0, state.hearts - 1);
         if (next.hearts <= 0) next.outOfHearts = true;
       }

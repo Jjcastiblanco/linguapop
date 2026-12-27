@@ -18,6 +18,7 @@ import type {
   ProgressRemote,
   Random,
   Speech,
+  SummaryReviewer,
 } from '@linguapop/domain';
 import type { ProgressContext } from '@linguapop/domain';
 import {
@@ -36,6 +37,7 @@ import { unavailableClipAudio } from './adapters/clip-audio';
 import { createIndexedDbPackStore } from './adapters/indexeddb-pack-store';
 import { createSupabaseServices, type NativeGoogle } from './adapters/supabase';
 import { unavailableNovaConsent } from './adapters/supabase-nova-consent';
+import { unavailableSummaryReviewer } from './adapters/supabase-summary-reviewer';
 import { unavailableExam } from './adapters/supabase-exam';
 import { browserExamAudio, type ExamAudioPlayer } from './adapters/exam-audio';
 import { browserExamRecorder, type ExamRecorder } from './adapters/exam-recorder';
@@ -73,6 +75,10 @@ export type Composition = {
   dialogueAgent: DialogueAgent;
   /** Permiso de la cuenta para hablar con Nova; sin Supabase configurado no hay dónde guardarlo. */
   novaConsent: NovaConsent;
+  /** Corrección del resumen de un clip por la función `resumen`; sin Supabase configurado no está disponible. */
+  summaryReviewer: SummaryReviewer;
+  /** Permiso de la cuenta para corregir resúmenes con IA, aparte del de Nova. */
+  summaryConsent: NovaConsent;
   /** Interruptores remotos por entorno y cuenta (AD-23); sin Supabase configurado no hay a quién preguntar. */
   featureFlags: FeatureFlags;
   /** Versión mínima de la app que acepta el servidor (AD-36); sin Supabase configurado no hay a quién preguntar. */
@@ -127,6 +133,8 @@ export type CompositionOverrides = Partial<
     | 'leagueRemote'
     | 'dialogueAgent'
     | 'novaConsent'
+    | 'summaryReviewer'
+    | 'summaryConsent'
     | 'featureFlags'
     | 'clientVersion'
     | 'openUpdate'
@@ -209,6 +217,9 @@ export function createComposition(overrides: CompositionOverrides = {}): Composi
     leagueRemote: overrides.leagueRemote ?? supabase!.leagueRemote,
     dialogueAgent: overrides.dialogueAgent ?? supabase!.dialogueAgent,
     novaConsent: overrides.novaConsent ?? supabase?.novaConsent ?? unavailableNovaConsent,
+    summaryReviewer:
+      overrides.summaryReviewer ?? supabase?.summaryReviewer ?? unavailableSummaryReviewer,
+    summaryConsent: overrides.summaryConsent ?? supabase?.summaryConsent ?? unavailableNovaConsent,
     featureFlags: overrides.featureFlags ?? supabase!.featureFlags,
     clientVersion: overrides.clientVersion ?? supabase!.clientVersion,
     levelPackRemote: overrides.levelPackRemote ?? supabase!.levelPackRemote,
@@ -266,6 +277,8 @@ export async function composeWithContent(
     leagueRemote: supabase.leagueRemote,
     dialogueAgent: supabase.dialogueAgent,
     novaConsent: supabase.novaConsent,
+    summaryReviewer: supabase.summaryReviewer,
+    summaryConsent: supabase.summaryConsent,
     featureFlags: supabase.featureFlags,
     clientVersion: supabase.clientVersion,
     levelPackRemote: supabase.levelPackRemote,

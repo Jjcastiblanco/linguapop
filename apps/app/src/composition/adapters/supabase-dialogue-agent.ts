@@ -10,13 +10,13 @@ export const NOVA_MAX_USER_TEXT = 300;
 export const NOVA_MAX_HISTORY = 10;
 export const NOVA_MAX_HISTORY_TEXT = 600;
 
-type InvokeError = { name?: string; context?: unknown };
+export type InvokeError = { name?: string; context?: unknown };
 
 /** Lo que el adaptador usa de supabase-js; las pruebas lo reemplazan por uno falso. */
 export type FunctionsClientLike = {
   functions: {
     invoke(
-      name: 'nova',
+      name: 'nova' | 'resumen',
       options: { body: Record<string, unknown> },
     ): PromiseLike<{ data: unknown; error: InvokeError | null }>;
   };

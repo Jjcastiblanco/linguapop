@@ -35,6 +35,13 @@ export type { LeagueRemote, LeagueStanding } from './league-remote';
 export type { LevelPackRemote, LevelPackSnapshot, PackLevel } from './level-pack-remote';
 export type { LocalStore } from './local-store';
 export type { NovaConsent } from './nova-consent';
+export type {
+  SummaryFailure,
+  SummaryMistake,
+  SummaryReview,
+  SummaryReviewer,
+} from './summary-reviewer';
+export { SummaryReviewError } from './summary-reviewer';
 export type { PackStore, StoredPack } from './pack-store';
 export type { EraseResult, ProgressRemote, PullResult, PushOutcome } from './progress-remote';
 export type { ProgressSink } from './progress-sink';

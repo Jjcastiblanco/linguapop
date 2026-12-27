@@ -1,0 +1,70 @@
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.field {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 12px 14px;
+  border: 2px solid var(--line);
+  border-radius: 16px;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  font-size: 18px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.count {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.hint,
+.help {
+  margin: 0;
+  padding: 12px 14px;
+  border: 2px solid var(--line);
+  border-radius: 16px;
+  background: var(--card);
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.title {
+  margin: 0;
+  font-size: 18px;
+}
+
+.wrong,
+.fixed {
+  color: inherit;
+  background: none;
+  border-radius: 6px;
+  padding: 0 2px;
+}
+
+.wrong {
+  text-decoration: underline wavy var(--bad);
+  text-underline-offset: 4px;
+}
+
+.wrong[data-current='true'] {
+  background: var(--line);
+}
+
+.fixed {
+  background: var(--ok-bg);
+}
+
+.keep {
+  min-height: 44px;
+  background: none;
+  color: var(--muted);
+  font-weight: 800;
+}

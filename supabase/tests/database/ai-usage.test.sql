@@ -10,6 +10,8 @@ delete from public.exam_items;
 delete from public.ai_usage;
 -- Sin escucha ni habla: las cubren las pruebas escucha y habla.
 update public.exam_settings set listen_count = 0, speak_count = 0;
+-- Sin fondo del resumen: lo cubre la prueba resumen.
+update public.ai_settings set summary_neurons = 0;
 
 insert into auth.users (id, instance_id, aud, role, email)
 values

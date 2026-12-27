@@ -1,10 +1,11 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
-import { useAccount, useServices } from '../../composition/context';
+import { useAccount, useCurriculumFlag, useServices } from '../../composition/context';
 import { clientVersionGate, deleteAccount, signOut } from '../../stores';
 import { t, type TextKey } from '../../i18n';
 import { CaptchaWidget } from '../../ui/CaptchaWidget';
 import { Modal } from '../../ui/Modal';
+import { ConsentRow } from './ConsentRow';
 import styles from './ProfileScreen.module.css';
 
 type Mode = 'signUp' | 'signIn';
@@ -17,6 +18,7 @@ export function AccountCard() {
   const { composition, toast, progress, clientVersion } = useServices();
   const { auth, captchaSiteKey } = composition;
   const account = useAccount();
+  const curriculum = useCurriculumFlag();
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<Mode>('signUp');
   const [email, setEmail] = useState('');
@@ -31,26 +33,6 @@ export function AccountCard() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleteError, setDeleteError] = useState<TextKey | null>(null);
   const [unsynced, setUnsynced] = useState<number | null>(null);
-
-  // El permiso para hablar con Nova (14.4): se ofrece retirarlo si está dado, aunque Nova se haya apagado. Si no se
-  // pudo comprobar también se ofrece donde Nova funciona: retirar de más no hace daño.
-  const [novaAllowed, setNovaAllowed] = useState(false);
-  const [confirmNova, setConfirmNova] = useState(false);
-  const [novaError, setNovaError] = useState(false);
-  const { novaConsent, novaIa } = composition;
-  const accountId = account?.id;
-  useEffect(() => {
-    setNovaAllowed(false);
-    if (!accountId) return;
-    let current = true;
-    novaConsent.accepted().then(
-      (version) => current && setNovaAllowed(version !== null),
-      () => current && setNovaAllowed(novaIa),
-    );
-    return () => {
-      current = false;
-    };
-  }, [novaConsent, novaIa, accountId]);
 
   if (!auth.available()) return null;
 
@@ -120,27 +102,6 @@ export function AccountCard() {
     toast.getState().show(t('account.delete.done'));
   }
 
-  function closeNova() {
-    setConfirmNova(false);
-    setNovaError(false);
-  }
-
-  async function withdrawNova() {
-    if (busy) return;
-    setBusy(true);
-    setNovaError(false);
-    try {
-      await novaConsent.withdraw();
-      setNovaAllowed(false);
-      closeNova();
-      toast.getState().show(t('account.nova.done'));
-    } catch {
-      setNovaError(true);
-    } finally {
-      setBusy(false);
-    }
-  }
-
   return (
     <section className={styles.card} aria-label={t('account.title')}>
       <div className={styles.row}>
@@ -179,36 +140,21 @@ export function AccountCard() {
         </div>
       )}
 
-      {account && novaAllowed && (
-        <div className={styles.row}>
-          <button type="button" className={styles.btn} onClick={() => setConfirmNova(true)}>
-            {t('account.nova')}
-          </button>
-        </div>
-      )}
-
-      {confirmNova && account && (
-        <Modal title={t('account.nova.title')} onClose={closeNova}>
-          <p className={styles.muted}>{t('account.nova.text')}</p>
-          {novaError && (
-            <p className={styles.muted} role="alert">
-              {t('account.nova.error')}
-            </p>
-          )}
-          <div className={styles.sheet}>
-            <button
-              type="button"
-              className={styles.danger}
-              disabled={busy}
-              onClick={() => void withdrawNova()}
-            >
-              {busy ? t('account.sending') : t('account.nova.confirm')}
-            </button>
-            <button type="button" className={styles.btn} onClick={closeNova}>
-              {t('practice.cancel')}
-            </button>
-          </div>
-        </Modal>
+      {account && (
+        <>
+          <ConsentRow
+            key={`nova-${account.id}`}
+            consent={composition.novaConsent}
+            text="account.nova"
+            assume={composition.novaIa}
+          />
+          <ConsentRow
+            key={`resumen-${account.id}`}
+            consent={composition.summaryConsent}
+            text="account.summary"
+            assume={curriculum}
+          />
+        </>
       )}
 
       {unsynced !== null && account && (

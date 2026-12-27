@@ -8,6 +8,7 @@ import type { DeleteAccountResult, EraseResult } from '@linguapop/domain';
 import type { Composition } from '../composition';
 import type { SyncGate } from './client-version-store';
 import type { ProgressStore } from './progress-store';
+import { clearSummaryDrafts } from './summary-drafts';
 
 export const SYNC_OWNER_KEY = 'linguapop:sync-owner:v1';
 export const SYNCED_KEY = 'linguapop:synced-ids:v1';
@@ -161,6 +162,7 @@ export async function syncProgress(
     synced = new Set();
     await c.store.remove(SYNCED_KEY);
     await c.store.remove(PULL_CURSOR_KEY);
+    await clearSummaryDrafts(c.store);
   }
   await c.store.set(SYNC_OWNER_KEY, account.id);
 
@@ -229,6 +231,7 @@ async function resetDeviceProgress(c: Composition, progress: ProgressStore): Pro
   await c.store.remove(SYNC_OWNER_KEY);
   await c.store.remove(SYNCED_KEY);
   await c.store.remove(PULL_CURSOR_KEY);
+  await clearSummaryDrafts(c.store);
   await progress.getState().load();
 }
 

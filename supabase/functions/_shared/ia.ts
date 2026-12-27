@@ -251,6 +251,23 @@ export const NOVA_JSON_KEY = '"mistake"';
 export const FAKE_MISTAKE_MARKER = '[[error]]';
 export const FAKE_NOTE = 'Explicación de prueba.';
 
+/** Las instrucciones del resumen piden esta clave en su JSON; así las reconoce el proveedor falso. */
+export const SUMMARY_JSON_KEY = '"mistakes"';
+/** Un resumen con este marcador trae señales de daño para el proveedor falso. */
+export const FAKE_DANGER_MARKER = '[[peligro]]';
+
+/** La revisión de un resumen del proveedor falso: un error si el texto trae `FAKE_MISTAKE_MARKER`. */
+function fakeSummary(messages: ChatMessage[]): Record<string, unknown> {
+  const text = messages.at(-1)?.content ?? '';
+  return {
+    danger: text.includes(FAKE_DANGER_MARKER),
+    corrected: '',
+    mistakes: text.includes(FAKE_MISTAKE_MARKER)
+      ? [{ quote: 'error', correct: 'forma correcta', hint: 'Pista de prueba.' }]
+      : [],
+  };
+}
+
 /** Un turno de Nova por nivel del proveedor falso; repite el nivel recibido para comprobarlo en la integración. */
 function fakeNovaTurn(messages: ChatMessage[]): Record<string, unknown> {
   const level = /CEFR level: ([ABC][12])/.exec(messages[0]?.content ?? '')?.[1] ?? '?';
@@ -271,6 +288,9 @@ export const fakeProvider: AiProvider = {
       throw new Error('proveedor falso: falla pedida');
     }
     if (!json) return { content: FAKE_REPLY, usage: FAKE_USAGE };
+    if (messages[0]?.content.includes(SUMMARY_JSON_KEY)) {
+      return { content: fakeSummary(messages), usage: FAKE_USAGE };
+    }
     const nova = messages[0]?.content.includes(NOVA_JSON_KEY) === true;
     return { content: nova ? fakeNovaTurn(messages) : { ...FAKE_RUBRIC }, usage: FAKE_USAGE };
   },

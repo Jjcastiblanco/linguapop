@@ -15,6 +15,7 @@ import { interfaceLanguage, localized, t } from '../../i18n';
 import { MeaningChip } from '../../ui/Meaning';
 import { useWorldPack } from '../learn/useWorldPack';
 import { ClipQuestions } from './ClipQuestions';
+import { SummaryScreen } from './SummaryScreen';
 import styles from './ClipScreen.module.css';
 
 /**
@@ -45,6 +46,7 @@ function OpenClip({ level, pack }: { level: Level; pack: LevelPack }) {
     <Player
       key={pinned.current.id}
       clip={pinned.current}
+      level={level}
       hasBritish={!!pack.audioGb}
       exitTo={world}
     />
@@ -56,10 +58,12 @@ type Saved = boolean | null;
 
 function Player({
   clip,
+  level,
   hasBritish,
   exitTo,
 }: {
   clip: Clip;
+  level: Level;
   /** ¿Publica el paquete las grabaciones británicas? */
   hasBritish: boolean;
   exitTo: string;
@@ -77,11 +81,17 @@ function Player({
   const [failed, setFailed] = useState(false);
   const [captions, setCaptions] = useState(true);
   const [asking, setAsking] = useState(false);
+  const [summing, setSumming] = useState(false);
   /** Oído hasta el final: ahora, o antes si ya se respondió algo. */
   const [heardAll, setHeardAll] = useState(false);
   const answered = useProgress((s) =>
     clipExercises(clip).some((e) => s.progress.reviews[e.id] !== undefined),
   );
+  /** Con todas las preguntas respondidas se puede escribir el resumen sin repetirlas. */
+  const allAnswered = useProgress((s) =>
+    clipExercises(clip).every((e) => s.progress.reviews[e.id] !== undefined),
+  );
+  const canSum = !!clip.questions?.length && allAnswered;
   const canAsk = !!clip.questions?.length && (heardAll || answered);
   /** Cambia con cada reproducción, pausa o salida: una vuelta anterior ya no sigue. */
   const run = useRef(0);
@@ -143,11 +153,26 @@ function Player({
     if (complete) setSaved(true);
   }
 
+  if (summing) {
+    return (
+      <SummaryScreen
+        clip={clip}
+        level={level}
+        onLeave={() => setSumming(false)}
+        onDone={() => navigate(exitTo, { replace: true })}
+      />
+    );
+  }
+
   if (asking) {
     return (
       <ClipQuestions
         clip={clip}
         onLeave={() => setAsking(false)}
+        onSummary={() => {
+          setAsking(false);
+          setSumming(true);
+        }}
         onDone={() => navigate(exitTo, { replace: true })}
       />
     );
@@ -198,6 +223,18 @@ function Player({
             }}
           >
             {t('clip.questions')}
+          </button>
+        )}
+        {canSum && (
+          <button
+            type="button"
+            className={`${styles.action} ${styles.ask}`}
+            onClick={() => {
+              pause();
+              setSumming(true);
+            }}
+          >
+            {t('summary.open')}
           </button>
         )}
         {saved === true ? (

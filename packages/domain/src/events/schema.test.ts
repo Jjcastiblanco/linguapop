@@ -32,6 +32,12 @@ const validos = {
     aiExchanges: 0,
     xp: 140,
   },
+  'summary_mistake@1': {
+    exerciseId: 'sum-c-vecino-1a2b',
+    clipId: 'c-vecino',
+    wrong: 'have went',
+    correct: 'went',
+  },
   'settings_changed@1': { dailyGoalXp: 100 },
   'purchase@1': { item: 'hearts', costGems: 30 },
   'legacy_imported@1': {
@@ -74,9 +80,19 @@ const evento = (type: string, payload: unknown, extra: Record<string, unknown> =
 });
 
 describe('catálogo de eventos', () => {
-  it('declara diez eventos, todos con versión 1', () => {
+  it('declara once eventos, todos con versión 1', () => {
     expect([...EVENT_TYPES].sort()).toEqual(Object.keys(validos).sort());
     for (const t of EVENT_TYPES) expect(t.endsWith('@1')).toBe(true);
+  });
+
+  it('summary_mistake@1 lleva trozos cortos y un id de resumen, nunca el texto completo', () => {
+    const bueno = { exerciseId: 'sum-c-1', clipId: 'c', wrong: 'have went', correct: 'went' };
+    const vale = (extra: object) =>
+      ProgressEventSchema.safeParse(evento('summary_mistake@1', { ...bueno, ...extra })).success;
+    expect(vale({})).toBe(true);
+    expect(vale({ wrong: 'x'.repeat(81) })).toBe(false);
+    expect(vale({ correct: ' ' })).toBe(false);
+    expect(vale({ exerciseId: 'u-saludos-e01' })).toBe(false);
   });
 
   it('server.level_passed@1 solo acepta un nivel de A1 a C2', () => {

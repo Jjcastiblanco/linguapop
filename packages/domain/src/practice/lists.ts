@@ -23,7 +23,8 @@ import { isUnitComplete, isUnitUnlocked } from './unlock';
 
 export type PracticeInput = {
   units: Course['units'];
-  progress: Pick<ProgressState, 'errors' | 'weak' | 'words' | 'lessonsDone' | 'reviews'>;
+  progress: Pick<ProgressState, 'errors' | 'weak' | 'words' | 'lessonsDone' | 'reviews'> &
+    Partial<Pick<ProgressState, 'summaryMistakes'>>;
   random: Random;
   /** Textos de «Lectura corta»: sus preguntas también se repasan. */
   readings?: readonly ReadingText[];
@@ -94,6 +95,17 @@ const clipQuestions = (input: PracticeInput): Exercise[] =>
     units.flatMap((u) => (u.clips ?? []).flatMap(clipExercises)),
   );
 
+/** Los errores de resúmenes como ejercicios: escribir bien el trozo que falló. */
+const summaryExercises = (input: PracticeInput): Exercise[] =>
+  Object.entries(input.progress.summaryMistakes ?? {}).map(([id, { wrong, correct }]) => ({
+    id,
+    type: 'write',
+    es: wrong,
+    fix: wrong,
+    en: correct,
+    alternatives: [],
+  }));
+
 function exerciseIndex(input: PracticeInput): Map<string, Exercise> {
   const index = new Map<string, Exercise>();
   for (const e of courseExercises(input, false)) index.set(e.id, e);
@@ -101,6 +113,7 @@ function exerciseIndex(input: PracticeInput): Map<string, Exercise> {
     for (const e of readingExercises(text)) index.set(e.id, e);
   }
   for (const e of clipQuestions(input)) index.set(e.id, e);
+  for (const e of summaryExercises(input)) index.set(e.id, e);
   return index;
 }
 
@@ -209,6 +222,7 @@ function dueExercises(input: PracticeInput, today: DayKey): Exercise[] {
       .map((e) => e.id),
     // Solo vence lo ya respondido, y un clip se responde cuando está abierto.
     ...clipQuestions(input).map((e) => e.id),
+    ...summaryExercises(input).map((e) => e.id),
   ]);
   return Object.entries(input.progress.reviews)
     .filter(([id, slot]) => slot.due <= today && open.has(id) && index.has(id))
