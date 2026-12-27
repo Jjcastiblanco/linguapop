@@ -45,6 +45,8 @@ android {
     }
     buildTypes {
         debug {
+            // Solo en esta rama de prueba: se instala junto a LinguaPop, sin tocarla.
+            applicationIdSuffix '.pruebavideo'
             signingConfig signingConfigs.debug
         }
         release {
