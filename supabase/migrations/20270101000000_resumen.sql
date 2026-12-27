@@ -15,6 +15,12 @@ alter table public.ai_settings
   add column summary_user_neurons integer not null default 300 check (summary_user_neurons between 0 and 10000000),
   add column summary_neurons integer not null default 1000 check (summary_neurons between 0 and 10000000);
 
+-- Staging tiene 3.000 de presupuesto y 1.000 de reserva: sube a 4.000 para que el fondo del resumen no salga de los
+-- 2.000 de Nova. Con cualquier otro ajuste (el inicial es 9.000 y 4.000) no cambia nada.
+update public.ai_settings
+set budget_neurons = 4000
+where budget_neurons = 3000 and (select e.ai_reserve from public.exam_settings e) = 1000;
+
 alter table public.ai_usage drop constraint ai_usage_use_check;
 alter table public.ai_usage
   add constraint ai_usage_use_check check (use in ('nova', 'examen', 'calibrar', 'resumen'));
