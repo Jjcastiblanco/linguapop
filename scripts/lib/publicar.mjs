@@ -18,6 +18,7 @@ import {
   validatePack,
 } from '../../packages/content/src/level-pack.ts';
 import { LEVELS } from '../../packages/content/src/schema.ts';
+import { problemasDeVideos } from './videos.mjs';
 
 export class ContenidoInvalido extends Error {
   constructor(problems) {
@@ -334,8 +335,11 @@ export async function crearBorradorNivel({ api, nivel, pack, bundledKeys, genera
   };
 }
 
-/** Lee el borrador abierto de un nivel y lo vuelve a validar con los inferiores publicados y su audio. */
-export async function revisarNivel({ api, nivel, bundledKeys, concurrency = 8 }) {
+/**
+ * Lee el borrador abierto de un nivel y lo vuelve a validar con los inferiores publicados y su audio. Si
+ * trae videos, `consultarVideos` pregunta a YouTube si se pueden publicar; sin poder preguntar, no pasa.
+ */
+export async function revisarNivel({ api, nivel, bundledKeys, consultarVideos, concurrency = 8 }) {
   if (!esNivel(nivel)) throw new Error(`Nivel no válido: ${nivel}.`);
   const draft = await api.draftPack(nivel);
   if (!draft) return null;
@@ -368,6 +372,7 @@ export async function revisarNivel({ api, nivel, bundledKeys, concurrency = 8 })
       });
     }
   }
+  if (result.ok) problems.push(...(await problemasDeVideos(result.pack, consultarVideos)));
   if (audio && typeof audio === 'object') {
     problems.push(...(await problemasDeAudio(api, audio, concurrency)));
   }
@@ -389,12 +394,13 @@ export async function publicarNivel({
   api,
   nivel,
   bundledKeys,
+  consultarVideos,
   confirmar,
   version,
   revision: huella,
 }) {
   await exigirRol(api, ['publisher']);
-  const revision = await revisarNivel({ api, nivel, bundledKeys });
+  const revision = await revisarNivel({ api, nivel, bundledKeys, consultarVideos });
   if (!revision) throw new Error(`No hay un borrador de ${nivel} para publicar.`);
   if (revision.problems.length > 0) throw new ContenidoInvalido(revision.problems);
   if (!confirmar) return { ...revision, publicado: false };

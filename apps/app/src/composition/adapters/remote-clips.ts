@@ -317,8 +317,16 @@ export function createRemoteClips({
       britishRequested ||= asked;
       await fetchBritish();
     },
-    /** Cuántas grabaciones británicas hay, cuántas están guardadas y si se están bajando. */
-    async british(): Promise<{ total: number; saved: number; downloading: boolean }> {
+    /**
+     * Cuántas grabaciones británicas hay, cuántas están guardadas y si se están bajando. El curso se
+     * lee al arrancar: si el guardado es viejo, solo un nivel las trae (`courseMissing`).
+     */
+    async british(): Promise<{
+      total: number;
+      saved: number;
+      downloading: boolean;
+      courseMissing: boolean;
+    }> {
       const wanted = britishUrls();
       const store = wanted.size > 0 ? await cacheOf() : null;
       const present = new Set(await store?.keys().catch((): string[] => []));
@@ -326,6 +334,7 @@ export function createRemoteClips({
         total: wanted.size,
         saved: [...wanted].filter((url) => present.has(url)).length,
         downloading: britishRunning > 0,
+        courseMissing: wanted.size > 0 && !sources.get(COURSE)?.audioGb,
       };
     },
     /** Vuelve a intentar lo que falte de los paquetes de nivel; con ahorro de datos, nada. */

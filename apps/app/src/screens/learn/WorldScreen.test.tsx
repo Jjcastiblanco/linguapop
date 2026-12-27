@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { buildTestLevelPacks } from '@linguapop/content';
+import { buildLevelPacks, buildTestLevelPacks } from '@linguapop/content';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
@@ -83,6 +83,18 @@ describe('mundo de un nivel', () => {
     expect(router.state.location.pathname).toBe(
       `/mundo/A1/leccion/${A1!.units[0]!.id}/${primera.id}`,
     );
+  });
+
+  it('una lección con nombre lo muestra al lado de su nodo y lo dice al lector de pantalla', async () => {
+    const [conNombres] = buildLevelPacks();
+    await abrir('/mundo/A1', {
+      publicados: 'sin-red',
+      guardado: { version: 1, content: conNombres },
+    });
+    const nodo = await screen.findByTestId('node-u-saludos-l1');
+    expect(nodo).toHaveAccessibleName('Lección 1, Hola y adiós');
+    expect(within(nodo).getByText('Hola y adiós')).toBeInTheDocument();
+    expect(screen.getByTestId('node-u-comida-l1')).toHaveAccessibleName('Lección 1, bloqueada');
   });
 
   it('con el progreso de una unidad, la cabecera dice en qué unidad va', async () => {

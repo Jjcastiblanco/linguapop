@@ -34,6 +34,7 @@ import { createWebSpeech } from './adapters/web-speech';
 import { createCachedContent } from './adapters/cached-content';
 import { createAccentAudio } from './adapters/accent-audio';
 import { unavailableClipAudio } from './adapters/clip-audio';
+import { unavailableVideoPlayer, type VideoPlayer } from './adapters/youtube-player';
 import { createIndexedDbPackStore } from './adapters/indexeddb-pack-store';
 import { createSupabaseServices, type NativeGoogle } from './adapters/supabase';
 import { unavailableNovaConsent } from './adapters/supabase-nova-consent';
@@ -96,6 +97,8 @@ export type Composition = {
   clipAudio: ClipAudio;
   /** El acento con el que habla la app; sin caché de clips (pruebas) siempre es el americano. */
   accentAudio: AccentAudio;
+  /** Reproductor oficial de YouTube; sin él (pruebas) ningún video se abre ni hay conexión. */
+  videoPlayer: VideoPlayer;
   /** Examen de nivel por la función `examen` (AD-38); sin Supabase configurado no hay examen. */
   exam: ExamRemote;
   /** Reproductor del audio de la escucha del examen (URL firmada que entrega `exam.listen`). */
@@ -145,6 +148,7 @@ export type CompositionOverrides = Partial<
     | 'packStore'
     | 'clipAudio'
     | 'accentAudio'
+    | 'videoPlayer'
     | 'novaIa'
     | 'store'
     | 'contentVersion'
@@ -226,6 +230,7 @@ export function createComposition(overrides: CompositionOverrides = {}): Composi
     packStore: overrides.packStore ?? createIndexedDbPackStore(),
     clipAudio: overrides.clipAudio ?? unavailableClipAudio,
     accentAudio: overrides.accentAudio ?? createAccentAudio(null),
+    videoPlayer: overrides.videoPlayer ?? unavailableVideoPlayer,
     exam: overrides.exam ?? supabase?.exam ?? unavailableExam,
     examAudio: overrides.examAudio ?? browserExamAudio(),
     examRecorder: overrides.examRecorder ?? browserExamRecorder(),

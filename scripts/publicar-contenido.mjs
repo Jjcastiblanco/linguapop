@@ -15,10 +15,11 @@
 // Sin `--dir` usa la semilla del repositorio. Necesita SUPABASE_URL y SUPABASE_ANON_KEY y la sesión de
 // una cuenta con rol: LINGUAPOP_ACCESS_TOKEN (la sesión de la app; el acceso con contraseña no sirve
 // donde el captcha está activo) o LINGUAPOP_EMAIL y LINGUAPOP_PASSWORD. Nunca usa claves de servicio.
+// Si el nivel trae videos, `revisar` y `publicar` piden también YOUTUBE_API_KEY.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildTestLevelPacks } from '../packages/content/src/level-pack.ts';
+import { buildLevelPacks } from '../packages/content/src/level-pack.ts';
 import { cargarFuente, copiarSemilla } from './lib/fuente.mjs';
 import {
   ContenidoInvalido,
@@ -35,6 +36,7 @@ import {
   revisarNivel,
 } from './lib/publicar.mjs';
 import { createApi } from './lib/supabase-http.mjs';
+import { crearConsulta } from './lib/videos.mjs';
 
 const raiz = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const semilla = path.join(raiz, 'packages/content/seed');
@@ -47,6 +49,7 @@ const bundledKeys = new Set(
   JSON.parse(fs.readFileSync(path.join(raiz, 'apps/app/public/audio/manifest.json'), 'utf8')).keys,
 );
 const log = (m) => console.log(m);
+const consultarVideos = crearConsulta(process.env.YOUTUBE_API_KEY);
 const BASE_DE_EJEMPLO = 'https://proyecto.supabase.co/storage/v1/object/public/audio/';
 const LINEAS_DE_AYUDA = 14;
 
@@ -57,7 +60,7 @@ const LINEAS_DE_AYUDA = 14;
 function nivelPedido() {
   if (!resto.includes('--nivel')) return null;
   const nivel = opcion('nivel');
-  const pruebas = buildTestLevelPacks();
+  const pruebas = buildLevelPacks();
   const disponibles = pruebas.map((p) => p.level).join(', ');
   if (!nivel || !esNivel(nivel)) {
     throw new Error(`Indica un nivel válido con --nivel (con paquete hoy: ${disponibles}).`);
@@ -167,7 +170,7 @@ try {
       const pedido = nivelPedido();
       const api = await conectar();
       const revision = pedido
-        ? await revisarNivel({ api, nivel: pedido.nivel, bundledKeys })
+        ? await revisarNivel({ api, nivel: pedido.nivel, bundledKeys, consultarVideos })
         : await revisar({ api, bundledKeys, schemaVersion: SCHEMA_VERSION });
       if (!revision) {
         console.log(`No hay un borrador abierto${pedido ? ` de ${pedido.nivel}` : ''}.`);
@@ -193,7 +196,7 @@ try {
         revision: opcion('revision'),
       };
       const resultado = pedido
-        ? await publicarNivel({ ...comun, nivel: pedido.nivel })
+        ? await publicarNivel({ ...comun, nivel: pedido.nivel, consultarVideos })
         : await publicar({ ...comun, schemaVersion: SCHEMA_VERSION });
       lista('Cambios respecto de lo publicado:', resultado.changes);
       console.log(

@@ -12,7 +12,7 @@
 export const LEGAL_CONTACT_EMAIL = 'llinguapop@gmail.com';
 
 /** Fecha de la última actualización de los dos documentos. */
-export const LEGAL_UPDATED = '26 de diciembre de 2026';
+export const LEGAL_UPDATED = '27 de diciembre de 2026';
 
 export type LegalSection = { heading: string; paragraphs: string[] };
 export type LegalDocument = { title: string; intro: string; sections: LegalSection[] };
@@ -84,7 +84,8 @@ export const privacyPolicy: LegalDocument = {
         'Examen de nivel: guardamos tus respuestas, lo que escribes, la transcripción de lo que dices, las notas y los comentarios de la calificación.',
         'Conversación libre con Nova: no guardamos lo que escribes ni lo que Nova responde. Solo guardamos qué versión del aviso aceptaste, cuándo la aceptaste, cuándo la retiraste y cuánto usas la inteligencia artificial, para respetar el límite diario.',
         'Resumen de un clip: no guardamos en nuestro servidor el texto que escribes; el borrador queda solo en tu dispositivo hasta que terminas o cierras sesión. En tu progreso guardamos los trozos con error que no lograste corregir y su corrección, para repasarlos, y además qué versión del aviso aceptaste, cuándo la aceptaste, cuándo la retiraste y cuánto usas la inteligencia artificial.',
-        'No tratamos datos sensibles, no mostramos publicidad, no usamos herramientas de analítica de terceros y no vendemos tus datos.',
+        'Videos de YouTube: algunas unidades traen un video que se ve con el reproductor oficial de YouTube, un servicio de Google. Solo cuando abres uno, tu dispositivo se conecta con YouTube, que recibe datos como tu dirección IP, el tipo de dispositivo y lo que haces en el reproductor, puede guardar información en tu dispositivo y puede mostrar anuncios. No guardamos si viste el video; sí tus respuestas a sus preguntas, como en cualquier ejercicio. Los videos son opcionales.',
+        'No tratamos datos sensibles, no ponemos publicidad propia, no usamos herramientas de analítica de terceros y no vendemos tus datos. Lo que muestra y mide el reproductor de YouTube depende de Google.',
       ],
     },
     {
@@ -108,6 +109,7 @@ export const privacyPolicy: LegalDocument = {
         'Para funcionar usamos proveedores que tratan datos por cuenta nuestra (encargados): Supabase (base de datos y cuentas), Cloudflare (alojamiento de la web, verificación contra robots con Turnstile e inteligencia artificial: procesa los textos que escribes a Nova, en el resumen de un clip y en el examen, y tu voz del examen para transcribirla y calificarla) y Google (inicio de sesión con Google). Sus servidores pueden estar fuera de Colombia, lo que implica una transmisión internacional de datos a países con medidas de protección adecuadas o bajo las garantías contractuales de esos proveedores.',
         'Nova es una inteligencia artificial y puede equivocarse. Cuando le escribes, enviamos a Cloudflare tu mensaje y los últimos de esa conversación, sin tu nombre ni tu correo. Cloudflare los procesa en Estados Unidos u otros países, no los usa para entrenar modelos y no los guarda después de responder; conserva solo datos técnicos del servicio. No escribas datos personales ni sensibles en la conversación.',
         'Cuando pides corregir un resumen, enviamos a Cloudflare solo ese texto, sin tu nombre ni tu correo, con las mismas condiciones. No escribas en él datos personales ni sensibles.',
+        'YouTube no trata datos por cuenta nuestra: cuando abres un video, Google decide qué datos recoge y para qué, según su Política de Privacidad (https://policies.google.com/privacy).',
         `La conversación con Nova, la corrección de resúmenes y la calificación de los textos del examen usan un modelo Llama, de Meta, que funciona en los servidores de Cloudflare. ${MODELO}.`,
       ],
     },
@@ -179,6 +181,7 @@ export const termsOfService: LegalDocument = {
       heading: '4. Contenido',
       paragraphs: [
         'Las lecciones, textos, audios, ilustraciones y personajes de LinguaPop son del proyecto o se usan con permiso. Puedes usarlos para aprender, pero no copiarlos ni distribuirlos con otros fines sin autorización.',
+        'Los videos de YouTube son de quienes los publican y se ven con el reproductor oficial. Al verlos aceptas las Condiciones del Servicio de YouTube (https://www.youtube.com/t/terms). Verlos es gratis, no da puntos ni premios, y un video puede dejar de estar disponible.',
       ],
     },
     {

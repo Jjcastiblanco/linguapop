@@ -2,9 +2,10 @@ import {
   EXERCISE_SKILLS,
   SKILL_BY_TYPE,
   clipExercises,
+  videoExercises,
   type Exercise,
   type ExerciseSkill,
-  type UnitWithClips,
+  type UnitWithListening,
 } from '@linguapop/content';
 import { examMissing, gradedSkills } from '../exam';
 import { exercisesOfLesson } from '../lesson/lesson-list';
@@ -38,17 +39,22 @@ type LevelExercise = {
   skill: ExerciseSkill;
   unitId: string;
   lesson: number;
-  /** Es una pregunta de un clip. */
+  /** Es una pregunta de un clip o de un video. */
   clip?: true;
+  /**
+   * Es de un video: cuenta solo una vez respondida. Un video suma, y uno que YouTube retire no puede dejar
+   * la barra sin llenar.
+   */
+  video?: true;
 };
 
 const skillOfExercise = (e: Exercise): ExerciseSkill => e.skill ?? SKILL_BY_TYPE[e.type];
 
 /**
  * Ejercicios de las lecciones del nivel, en orden y sin repetir, con su unidad y lección. Las preguntas
- * de cada clip van tras la lección que lo abre.
+ * de cada clip y video van tras su lección.
  */
-function levelExercises(units: readonly UnitWithClips[]): LevelExercise[] {
+function levelExercises(units: readonly UnitWithListening[]): LevelExercise[] {
   const seen = new Set<string>();
   const out: LevelExercise[] = [];
   for (const unit of units) {
@@ -62,6 +68,19 @@ function levelExercises(units: readonly UnitWithClips[]): LevelExercise[] {
         if (clip.afterLessonId !== lesson.id) continue;
         for (const exercise of clipExercises(clip)) {
           out.push({ exercise, skill: 'listen', unitId: unit.id, lesson: i, clip: true });
+        }
+      }
+      for (const video of unit.videos ?? []) {
+        if (video.afterLessonId !== lesson.id) continue;
+        for (const exercise of videoExercises(video)) {
+          out.push({
+            exercise,
+            skill: 'listen',
+            unitId: unit.id,
+            lesson: i,
+            clip: true,
+            video: true,
+          });
         }
       }
     });
@@ -84,9 +103,14 @@ function isLearned(item: LevelExercise, progress: SkillProgress, pending: Set<st
  * sus lecciones y clips, así empieza en 0 % y se llena al avanzar. Un fallo en el repaso lo baja. El
  * porcentaje se redondea hacia abajo para que «60 %» siempre sea alcanzar la marca. Puro.
  */
-export function skillReport(units: readonly UnitWithClips[], progress: SkillProgress): SkillReport {
+export function skillReport(
+  units: readonly UnitWithListening[],
+  progress: SkillProgress,
+): SkillReport {
   const pending = new Set(progress.errors);
-  const items = levelExercises(units);
+  const items = levelExercises(units).filter(
+    (i) => !i.video || progress.reviews[i.exercise.id] || pending.has(i.exercise.id),
+  );
   const report = {} as SkillReport;
   for (const skill of EXERCISE_SKILLS) {
     const mine = items.filter((i) => i.skill === skill);
@@ -133,7 +157,7 @@ export function reinforceText(e: Exercise): string {
  * escribiendo («por practicar en voz alta»). Primero los fallados, en el orden del nivel. Puro.
  */
 export function toReinforce(
-  units: readonly UnitWithClips[],
+  units: readonly UnitWithListening[],
   progress: SkillProgress & Pick<ProgressState, 'lessonsDone'>,
   skill: ExerciseSkill,
 ): ReinforceItem[] {
@@ -180,7 +204,7 @@ export const EXAM_REINFORCE_MAX = 3;
  * micrófono) se omite el habla. Puro.
  */
 export function examReinforce(
-  units: readonly UnitWithClips[],
+  units: readonly UnitWithListening[],
   progress: SkillProgress & Pick<ProgressState, 'lessonsDone'>,
   scores: ExamScores,
   { speak = true }: { speak?: boolean } = {},

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { audioKey, collectSpokenTexts } from './audio';
 import {
   buildPackContent,
+  buildLevelPacks,
   buildTestLevelPacks,
   findUntaughtTermsInPacks,
   LevelPackSchema,
@@ -294,6 +295,10 @@ describe('validatePack', () => {
       l.id = cambiar(l.id);
       l.exerciseIds = l.exerciseIds.map(cambiar);
     }
+    for (const v of unidad.videos ?? []) {
+      v.id = cambiar(v.id);
+      v.afterLessonId = cambiar(v.afterLessonId);
+    }
     for (const d of a2!.dialogues) if (d.unitId === viejo) d.unitId = repetido;
     expect(validatePack(a2).ok).toBe(true);
     const r = validatePack(a2, { lowerPacks: [a1!] });
@@ -480,5 +485,52 @@ describe('clips en un paquete', () => {
     const partes = clipTokens(linea);
     expect(partes.map((p) => p.text).join('')).toBe(linea);
     expect(partes.flatMap((p) => p.word ?? [])).toEqual(["i'm", 'well-known', 'ok']);
+  });
+});
+
+describe('paquetes que se publican', () => {
+  const [a1, a2] = buildLevelPacks();
+  const saludos = a1!.units[0]!;
+
+  it('son válidos y no evalúan nada sin enseñar', () => {
+    expect(validatePack(a1).ok).toBe(true);
+    expect(validatePack(a2, { lowerPacks: [a1!] }).ok).toBe(true);
+    expect(findUntaughtTermsInPacks([a1!, a2!])).toEqual([]);
+  });
+
+  it('llevan la unidad de saludos de A1, con el nombre de cada lección, su clip y su video', () => {
+    expect(saludos.lessons).toHaveLength(6);
+    expect(saludos.lessons.every((l) => l.title && l.en?.title)).toBe(true);
+    expect(saludos.clips).toHaveLength(1);
+    expect(saludos.videos).toHaveLength(1);
+  });
+
+  it('sus ejercicios no comparten id con los del curso de siempre', () => {
+    const deSiempre = new Set(seedCourse.units.flatMap((u) => u.exercises.map((e) => e.id)));
+    expect(saludos.exercises.filter((e) => deSiempre.has(e.id))).toEqual([]);
+  });
+
+  it('el clip solo dice palabras ya enseñadas en las lecciones de antes', () => {
+    const clip = saludos.clips![0]!;
+    const hasta = saludos.lessons.findIndex((l) => l.id === clip.afterLessonId);
+    const palabras = (texts: string[]) =>
+      texts.flatMap((t) => clipTokens(t).flatMap((x) => (x.word ? [x.word] : [])));
+    const enseñadas = new Set(
+      palabras(saludos.lessons.slice(0, hasta + 1).flatMap((l) => l.teach!.map((c) => c.en))),
+    );
+    const nombres = clip.speakers.map((s) => s.name.toLowerCase());
+    const nuevas = palabras(clip.lines.map((l) => l.en)).filter(
+      (p) => !enseñadas.has(p) && !nombres.includes(p),
+    );
+    expect(nuevas).toEqual([]);
+  });
+
+  it('una lección con nombre y sin su inglés se reporta', () => {
+    const roto = JSON.parse(JSON.stringify(a1)) as LevelPack;
+    delete roto.units[0]!.lessons[0]!.en;
+    const r = validatePack(roto);
+    expect(r.ok ? [] : r.problems).toEqual([
+      expect.objectContaining({ code: 'missing-translation', where: 'u-saludos.u-saludos-l1' }),
+    ]);
   });
 });

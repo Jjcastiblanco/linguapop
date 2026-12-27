@@ -366,7 +366,12 @@ describe('audio británico', () => {
     expect(clips.accent()).toBe('us');
     await clips.setAccent('gb');
     expect(clips.accent()).toBe('gb');
-    expect(await clips.british()).toEqual({ total: 2, saved: 2, downloading: false });
+    expect(await clips.british()).toEqual({
+      total: 2,
+      saved: 2,
+      downloading: false,
+      courseMissing: false,
+    });
     fetchClip.mockRejectedValue(new Error('sin red'));
     expect(await clips.urlOf(B)).toMatch(/^blob:/);
   });
@@ -428,6 +433,16 @@ describe('audio británico', () => {
     await clips.use(us);
     await clips.setAccent('gb');
     expect(clips.accent()).toBe('us');
-    expect((await clips.british()).total).toBe(0);
+    expect(await clips.british()).toMatchObject({ total: 0, courseMissing: false });
+  });
+
+  it('si solo un nivel trae británico, avisa que falta el del curso hasta que llega', async () => {
+    const { clips } = montar();
+    await clips.use(us);
+    await clips.useLevel('A1', us, gb);
+    await clips.setAccent('gb');
+    expect(await clips.british()).toMatchObject({ total: 2, saved: 2, courseMissing: true });
+    await clips.use(us, gb);
+    expect((await clips.british()).courseMissing).toBe(false);
   });
 });

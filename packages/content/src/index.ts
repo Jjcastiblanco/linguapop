@@ -8,6 +8,7 @@ export * from './schema';
 export * from './teach';
 export * from './tolerant';
 export * from './validate';
+export * from './video';
 export {
   seedAchievements,
   seedCourse,

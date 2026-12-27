@@ -10,6 +10,8 @@ export type AccentAudioStatus = {
   /** Tamaño aproximado de todas, en megabytes. */
   sizeMb: number;
   downloading: boolean;
+  /** El curso en uso aún no trae el británico, aunque algún nivel sí: llega al volver a abrir la app. */
+  courseMissing: boolean;
 };
 
 /**

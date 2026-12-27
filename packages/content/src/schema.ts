@@ -122,6 +122,9 @@ export const TeachCardSchema = z.object({
 
 export const LessonSchema = z.object({
   id: Slug,
+  /** De qué trata, para el mapa; opcional (aditivo): sin él la lección solo lleva su número. */
+  title: Texto.optional(),
+  en: z.object({ title: Texto }).optional(),
   /** Palabras y frases que la lección enseña antes de sus ejercicios; opcional (aditivo, C6). */
   teach: z.array(TeachCardSchema).max(14).optional(),
   /** Lista ordenada de ids de ejercicio de la misma unidad. */

@@ -14,7 +14,7 @@ import { useOnline, useProgress, useServices } from '../../composition/context';
 import { interfaceLanguage, localized, t } from '../../i18n';
 import { MeaningChip } from '../../ui/Meaning';
 import { useWorldPack } from '../learn/useWorldPack';
-import { ClipQuestions } from './ClipQuestions';
+import { ListeningQuestions } from './ListeningQuestions';
 import { SummaryScreen } from './SummaryScreen';
 import styles from './ClipScreen.module.css';
 
@@ -84,12 +84,13 @@ function Player({
   const [summing, setSumming] = useState(false);
   /** Oído hasta el final: ahora, o antes si ya se respondió algo. */
   const [heardAll, setHeardAll] = useState(false);
+  const exercises = useMemo(() => clipExercises(clip), [clip]);
   const answered = useProgress((s) =>
-    clipExercises(clip).some((e) => s.progress.reviews[e.id] !== undefined),
+    exercises.some((e) => s.progress.reviews[e.id] !== undefined),
   );
   /** Con todas las preguntas respondidas se puede escribir el resumen sin repetirlas. */
   const allAnswered = useProgress((s) =>
-    clipExercises(clip).every((e) => s.progress.reviews[e.id] !== undefined),
+    exercises.every((e) => s.progress.reviews[e.id] !== undefined),
   );
   const canSum = !!clip.questions?.length && allAnswered;
   const canAsk = !!clip.questions?.length && (heardAll || answered);
@@ -166,8 +167,10 @@ function Player({
 
   if (asking) {
     return (
-      <ClipQuestions
-        clip={clip}
+      <ListeningQuestions
+        title={localized(clip.title, clip.en.title)}
+        questions={clip.questions ?? []}
+        exercises={exercises}
         onLeave={() => setAsking(false)}
         onSummary={() => {
           setAsking(false);
