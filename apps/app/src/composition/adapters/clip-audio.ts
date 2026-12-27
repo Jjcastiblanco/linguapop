@@ -3,7 +3,7 @@ import type { ClipAudio, ClipLineAudio } from '@linguapop/domain';
 import type { ClipPlayer } from './recorded-speech';
 import type { RemoteClips } from './remote-clips';
 
-const keyOf = (line: ClipLineAudio) => audioKey(line.text, 'normal', line.voice);
+const keyOf = (line: ClipLineAudio) => audioKey(line.text, line.speed ?? 'normal', line.voice);
 
 /**
  * El audio de los clips sobre la caché de clips remotos. Comparte reproductor con la voz del curso

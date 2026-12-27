@@ -1,0 +1,182 @@
+.screen {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  max-width: 520px;
+  margin: 0 auto;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px;
+  padding-top: calc(14px + env(safe-area-inset-top));
+}
+
+.close {
+  background: none;
+  font-size: 24px;
+  color: var(--muted);
+  font-weight: 900;
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.kicker {
+  flex: 1;
+  font-weight: 800;
+  color: var(--muted);
+}
+
+.body {
+  flex: 1;
+  overflow: auto;
+  padding: 6px 18px 20px;
+}
+
+.notice {
+  font-weight: 700;
+  color: var(--muted);
+  margin: 0 0 10px;
+}
+
+.frame {
+  margin: 12px 0;
+}
+
+/* YouTube pide al menos 200×200 px y nada encima: el alto mínimo manda en pantallas angostas. */
+.player,
+.panel {
+  width: 100%;
+  min-height: 200px;
+  aspect-ratio: 16 / 9;
+}
+
+.player iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 200px;
+  border: 0;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 16px;
+  text-align: center;
+  font-weight: 800;
+  background: var(--card);
+  border: 2px solid var(--line);
+  border-radius: 18px;
+}
+
+.panel p {
+  margin: 0;
+}
+
+.card {
+  background: var(--card);
+  border: 2px solid var(--line);
+  border-radius: 18px;
+  padding: 14px;
+  margin-bottom: 12px;
+}
+
+.card h2 {
+  font-size: 17px;
+  margin: 0 0 8px;
+}
+
+.words {
+  margin: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.words div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+
+.words dt {
+  font-weight: 800;
+}
+
+.words dd {
+  margin: 0;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.sounds {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 16px;
+}
+
+.sounds p {
+  margin: 0 0 4px;
+}
+
+.apart {
+  font-size: 18px;
+  font-weight: 800;
+  word-spacing: 8px;
+}
+
+.linked {
+  font-weight: 800;
+  color: var(--brand-d);
+}
+
+.es {
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.small {
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 2px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--ink);
+  font-weight: 800;
+}
+
+.controls {
+  border-top: 2px solid var(--line);
+  padding: 12px 18px calc(16px + env(safe-area-inset-bottom));
+}
+
+.action {
+  display: block;
+  width: 100%;
+  padding: 14px;
+  border-radius: 16px;
+  font-weight: 900;
+  font-size: 16px;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: #fff;
+  background: var(--brand);
+  box-shadow: 0 5px 0 var(--brand-d);
+}

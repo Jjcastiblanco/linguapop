@@ -29,10 +29,11 @@ import {
   type Level,
   type Unit,
 } from './schema';
-import { seedAchievements, seedClips, seedDialogues, seedUnits } from './seed';
+import { seedAchievements, seedClips, seedDialogues, seedUnits, seedVideos } from './seed';
 import { findUntaughtTerms, type UntaughtTerm } from './teach';
 import { missingUnitTranslations } from './translations';
 import { RESERVED_EXERCISE_PREFIXES } from './validate';
+import { VideoSchema, collectVideoTexts, videoIssues, type Video } from './video';
 
 /** Ejercicio de un paquete: la habilidad es obligatoria (AD-35). */
 export type LevelPackExercise = Exercise & { skill: ExerciseSkill };
@@ -43,38 +44,37 @@ export type LevelPackUnit = Omit<Unit, 'level' | 'exercises'> & {
   exercises: LevelPackExercise[];
   /** Clips para escuchar; una app anterior los ignora. */
   clips?: Clip[];
+  /** Videos de YouTube para mirar; una app anterior los ignora. */
+  videos?: Video[];
 };
 
-/** La unidad de un paquete: la del curso más sus clips, cada uno tras una lección de la unidad. */
+/** La unidad de un paquete: la del curso más sus clips y videos, cada uno tras una lección de la unidad. */
 const PackUnitSchema = UnitShape.extend({
   clips: z.array(ClipSchema).max(10).optional(),
+  videos: z.array(VideoSchema).max(5).optional(),
 }).superRefine((unit, ctx) => {
   checkUnit(unit, ctx);
-  const ids = new Set<string>();
-  unit.clips?.forEach((clip, i) => {
-    if (ids.has(clip.id)) {
-      ctx.addIssue({
-        code: 'custom',
-        message: `id de clip repetido: ${clip.id}`,
-        path: ['clips', i, 'id'],
-      });
-    }
-    ids.add(clip.id);
-    if (!clip.id.startsWith(`${unit.id}-`)) {
-      ctx.addIssue({
-        code: 'custom',
-        message: `el id ${clip.id} debe empezar por ${unit.id}-`,
-        path: ['clips', i, 'id'],
-      });
-    }
-    if (!unit.lessons.some((l) => l.id === clip.afterLessonId)) {
-      ctx.addIssue({
-        code: 'custom',
-        message: `el clip ${clip.id} va tras una lección inexistente: ${clip.afterLessonId}`,
-        path: ['clips', i, 'afterLessonId'],
-      });
-    }
-  });
+  for (const [list, name] of [
+    ['clips', 'clip'],
+    ['videos', 'video'],
+  ] as const) {
+    const ids = new Set<string>();
+    unit[list]?.forEach((item, i) => {
+      const issue = (message: string, field: string) =>
+        ctx.addIssue({ code: 'custom', message, path: [list, i, field] });
+      if (ids.has(item.id)) issue(`id de ${name} repetido: ${item.id}`, 'id');
+      ids.add(item.id);
+      if (!item.id.startsWith(`${unit.id}-`)) {
+        issue(`el id ${item.id} debe empezar por ${unit.id}-`, 'id');
+      }
+      if (!unit.lessons.some((l) => l.id === item.afterLessonId)) {
+        issue(
+          `el ${name} ${item.id} va tras una lección inexistente: ${item.afterLessonId}`,
+          'afterLessonId',
+        );
+      }
+    });
+  }
 });
 
 const RawLevelPackSchema = z.object({
@@ -195,8 +195,8 @@ export const SKILL_BY_TYPE: Record<Exercise['type'], ExerciseSkill> = {
 
 /**
  * Paquetes de prueba hechos con las 5 unidades de hoy: A1 (saludos, comida, familia) y A2 (viajes,
- * trabajo), más los clips de prueba (`seed/clips.json`), que el curso v1 no
- * lleva. Los logros cuentan estadísticas globales, así que van en A1, que todos tienen.
+ * trabajo), más los clips y videos de prueba (`seed/clips.json`,
+ * `seed/videos.json`), que el curso v1 no lleva. Los logros cuentan estadísticas globales, así que van en A1, que todos tienen.
  */
 export function buildTestLevelPacks(): LevelPack[] {
   const plan: { level: Level; units: Unit[]; withAchievements: boolean }[] = [
@@ -215,6 +215,7 @@ export function buildTestLevelPacks(): LevelPack[] {
         level,
         exercises: u.exercises.map((e) => ({ ...e, skill: e.skill ?? SKILL_BY_TYPE[e.type] })),
         ...(seedClips[u.id] ? { clips: seedClips[u.id] } : {}),
+        ...(seedVideos[u.id] ? { videos: seedVideos[u.id] } : {}),
       })),
       dialogues: seedDialogues.filter((d) => unitIds.has(d.unitId)),
       achievements: withAchievements ? seedAchievements : [],
@@ -229,13 +230,20 @@ const byKey = (texts: readonly SpokenText[]): Map<string, SpokenText> =>
   new Map(texts.map((s) => [audioKey(s.text, s.speed, s.voice), s]));
 
 /**
- * El audio de los clips del paquete, por clave. Se publica siempre con el paquete, aunque una línea
+ * El audio de los clips y de las frases de los videos del paquete, por clave. Se publica siempre con el paquete, aunque una línea
  * coincida con algo empaquetado en la app: así la app sabe si el clip entero está en el dispositivo.
  */
 export const neededClipAudio = (
   pack: Pick<LevelPack, 'units'>,
   accent: Accent = 'us',
-): Map<string, SpokenText> => byKey(collectClipTexts(packClips(pack), accent));
+): Map<string, SpokenText> =>
+  byKey([
+    ...collectClipTexts(packClips(pack), accent),
+    ...collectVideoTexts(
+      pack.units.flatMap((u) => u.videos ?? []),
+      accent,
+    ),
+  ]);
 
 /** Todo lo que el paquete dice con las voces de la app, clips incluidos, por clave (sin repetidos). */
 export function neededPackAudio(
@@ -277,7 +285,8 @@ export type PackProblemCode =
   | 'clip-voice'
   | 'clip-gloss'
   | 'clip-accent'
-  | 'clip-question';
+  | 'clip-question'
+  | 'video';
 
 /** Un defecto de un paquete y dónde está, con la misma forma que los de `validateContent`. */
 export type PackProblem = { code: PackProblemCode; where: string; message: string };
@@ -399,7 +408,11 @@ export function validatePack(
       }
     }
   }
-  problems.push(...missingUnitTranslations(pack.units), ...clipProblems(pack));
+  problems.push(
+    ...missingUnitTranslations(pack.units),
+    ...clipProblems(pack),
+    ...videoIssues(pack.units, pack.level).map((p): PackProblem => ({ code: 'video', ...p })),
+  );
   const rank = LEVELS.indexOf(pack.level);
   const lower = (options.lowerPacks ?? []).filter((p) => LEVELS.indexOf(p.level) < rank);
   // Un id de unidad repetido entre niveles confunde a qué nivel pertenece y choca al cargarlos juntos.

@@ -12,6 +12,7 @@ import { useProgress } from '../../composition/context';
 import { localized, t } from '../../i18n';
 import { ExamGate } from '../exam/ExamGate';
 import { prepPath } from '../exam/modo';
+import { useHiddenVideos } from '../video/hidden-videos';
 import { currentUnit } from './current-unit';
 import { SkillBars } from './SkillBars';
 import { UnitPath } from './UnitPath';
@@ -46,6 +47,7 @@ function World({ level, pack }: { level: Level; pack: LevelPack }) {
     },
     { open: freeReview(progress) },
   );
+  const hidden = useHiddenVideos();
   const n = LEVELS.indexOf(level) + 1;
   const now = currentUnit(path);
   const currentIndex = now?.index ?? 0;
@@ -90,6 +92,12 @@ function World({ level, pack }: { level: Level; pack: LevelPack }) {
         path={path}
         lessonHref={(unitId, lessonId) => `/mundo/${level}/leccion/${unitId}/${lessonId}`}
         clipHref={(unitId, clipId) => `/mundo/${level}/clip/${unitId}/${clipId}`}
+        videoHref={
+          hidden
+            ? (unitId, video) =>
+                hidden.has(video.youtubeId) ? null : `/mundo/${level}/video/${unitId}/${video.id}`
+            : undefined
+        }
         lessonPercent={(unit, lesson) => lessonPercent(unit, lesson, progress)}
       />
       {mine && <ExamGate level={level} />}
