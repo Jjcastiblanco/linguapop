@@ -9,6 +9,8 @@ import {
   type SpokenText,
 } from './audio';
 import {
+  CLIP_QUESTIONS_MAX,
+  CLIP_QUESTIONS_MIN,
   ClipSchema,
   clipAccent,
   clipGlosses,
@@ -274,7 +276,8 @@ export type PackProblemCode =
   | 'missing-translation'
   | 'clip-voice'
   | 'clip-gloss'
-  | 'clip-accent';
+  | 'clip-accent'
+  | 'clip-question';
 
 /** Un defecto de un paquete y dónde está, con la misma forma que los de `validateContent`. */
 export type PackProblem = { code: PackProblemCode; where: string; message: string };
@@ -300,7 +303,7 @@ function wherePath(raw: unknown, path: ReadonlyArray<PropertyKey>): string {
   return parts.join('.') || '(raíz)';
 }
 
-/** Lo que un clip debe cumplir para publicarse: una voz por acento para cada hablante y todas las glosas. */
+/** Lo que un clip debe cumplir para publicarse: una voz por acento para cada hablante, todas las glosas y sus preguntas. */
 function clipProblems(pack: LevelPack): PackProblem[] {
   const problems: PackProblem[] = [];
   for (const unit of pack.units) {
@@ -327,6 +330,23 @@ function clipProblems(pack: LevelPack): PackProblem[] {
           }
         }
       }
+      const questions = clip.questions ?? [];
+      if (questions.length < CLIP_QUESTIONS_MIN || questions.length > CLIP_QUESTIONS_MAX) {
+        problems.push({
+          code: 'clip-question',
+          where,
+          message: `debe traer de ${CLIP_QUESTIONS_MIN} a ${CLIP_QUESTIONS_MAX} preguntas y trae ${questions.length}`,
+        });
+      }
+      questions.forEach((q, i) => {
+        if (!q.en?.options) {
+          problems.push({
+            code: 'clip-question',
+            where,
+            message: `falta la pregunta ${i + 1} en inglés, con sus opciones (\`en\`)`,
+          });
+        }
+      });
       const glosses = clipGlosses(clip);
       const words = new Set(
         clip.lines.flatMap((l) => clipTokens(l.en).flatMap((t) => (t.word ? [t.word] : []))),

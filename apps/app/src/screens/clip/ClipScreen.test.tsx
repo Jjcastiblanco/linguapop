@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { buildTestLevelPacks, type LevelPack } from '@linguapop/content';
-import type { ClipAudio, ClipLineAudio } from '@linguapop/domain';
+import { buildTestLevelPacks, clipExercises, type LevelPack } from '@linguapop/content';
+import { practiceConfig, type ClipAudio, type ClipLineAudio } from '@linguapop/domain';
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -312,5 +312,143 @@ describe('clips con acento británico', () => {
     expect(await enBritanico({ ...A1, audioGb: GB })).toBe(CLIP.speakers[0]!.voiceGb);
     cleanup();
     expect(await enBritanico(A1)).toBe(CLIP.speakers[0]!.voice);
+  });
+});
+
+describe('preguntas del clip', () => {
+  const EJERCICIOS = clipExercises(CLIP);
+  const PREGUNTAS = CLIP.questions!;
+  type Servicios = Awaited<ReturnType<typeof abrir>>['services'];
+  const registros = (services: Servicios) =>
+    services.progress
+      .getState()
+      .events.filter((e) => e.type === 'exercise_answered@1')
+      .map((e) => e.payload);
+  const oirlo = async (fingido: ReturnType<typeof audioFingido>) => {
+    await userEvent.click(await boton('Reproducir'));
+    for (let i = 0; i < CLIP.lines.length; i++) await fingido.acabaLinea();
+  };
+  const elegir = async (i: number, bien: boolean) => {
+    const q = PREGUNTAS[i]!;
+    const opcion = bien ? q.answerIndex : (q.answerIndex + 1) % q.options.length;
+    await userEvent.click(await boton(q.options[opcion]!));
+  };
+
+  it('solo se ofrecen al oír el clip hasta el final', async () => {
+    const { fingido } = await abrir();
+    await userEvent.click(await boton('Reproducir'));
+    await fingido.acabaLinea();
+    expect(screen.queryByRole('button', { name: 'Responder preguntas' })).toBeNull();
+    for (let i = 1; i < CLIP.lines.length; i++) await fingido.acabaLinea();
+    expect(await boton('Responder preguntas')).toBeInTheDocument();
+  });
+
+  it('un clip sin preguntas no las ofrece', async () => {
+    const pack = structuredClone(A1);
+    delete pack.units[0]!.clips![0]!.questions;
+    const { fingido } = await abrir(undefined, { pack });
+    await oirlo(fingido);
+    expect(await boton('Reproducir')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Responder preguntas' })).toBeNull();
+  });
+
+  it('suena la línea sin verse; al responder se ve, y cada respuesta se registra', async () => {
+    const { fingido, services, router } = await abrir();
+    const antes = services.progress.getState().progress;
+    await oirlo(fingido);
+    await userEvent.click(await boton('Responder preguntas'));
+    const linea = CLIP.lines[PREGUNTAS[0]!.line]!;
+    expect(fingido.sonadas.at(-1)!.text).toBe(linea.en);
+    expect(screen.queryByTestId('heard-line')).toBeNull();
+    expect(screen.queryByText(new RegExp(linea.en.slice(0, 12)))).toBeNull();
+    const sonadas = fingido.sonadas.length;
+    await userEvent.click(await boton('Repetir la línea'));
+    expect(fingido.sonadas).toHaveLength(sonadas + 1);
+
+    await elegir(0, false);
+    expect(screen.getByTestId('heard-line')).toHaveTextContent(linea.en);
+    expect(screen.getByText(/La respuesta era «Mark»/)).toBeInTheDocument();
+    await userEvent.click(await boton('Siguiente'));
+    await elegir(1, true);
+    await userEvent.click(await boton('Siguiente'));
+    await elegir(2, true);
+    await userEvent.click(await boton('Ver resumen'));
+    expect(screen.getByTestId('clip-score')).toHaveTextContent('Aciertos: 2 de 3');
+    expect(screen.getByText(/volverá en tu repaso/)).toBeInTheDocument();
+    expect(registros(services)).toEqual(
+      EJERCICIOS.map((e, i) => ({ exerciseId: e.id, correct: i > 0, mode: 'practice' })),
+    );
+    const despues = services.progress.getState().progress;
+    expect(despues.errors).toEqual([EJERCICIOS[0]!.id]);
+    expect(despues.hearts).toBe(antes.hearts);
+    expect(despues.xpByDay).toEqual(antes.xpByDay);
+
+    await userEvent.click(await boton('Continuar'));
+    expect(router.state.location.pathname).toBe('/mundo/A1');
+    expect(await screen.findByTestId(`clip-${CLIP.id}`)).toHaveAccessibleName(/^Clip hecho/);
+  });
+
+  it('al salir a mitad queda lo respondido y al volver empieza en la primera', async () => {
+    const { fingido, services } = await abrir();
+    await oirlo(fingido);
+    await userEvent.click(await boton('Responder preguntas'));
+    await elegir(0, true);
+    await userEvent.click(await boton('Siguiente'));
+    await userEvent.click(await boton('Salir de las preguntas'));
+    expect(registros(services)).toHaveLength(1);
+    await userEvent.click(await boton('Responder preguntas'));
+    expect(screen.getByText('Pregunta 1 de 3')).toBeInTheDocument();
+  });
+
+  it('ya respondidas, se ofrecen sin volver a oír el clip', async () => {
+    const { services } = await abrir();
+    expect(screen.queryByRole('button', { name: 'Responder preguntas' })).toBeNull();
+    await act(async () => {
+      await services.progress.getState().record([
+        {
+          type: 'exercise_answered@1',
+          payload: { exerciseId: EJERCICIOS[0]!.id, correct: true, mode: 'practice' },
+        },
+      ]);
+    });
+    expect(await boton('Responder preguntas')).toBeInTheDocument();
+  });
+
+  it('lo fallado vuelve en el repaso de hoy del día siguiente con su audio; sin él, escrito', async () => {
+    for (const suena of [true, false]) {
+      const fingido = audioFingido();
+      if (!suena) fingido.audio.play.mockRejectedValue(new Error('sin red'));
+      const { services, router } = await abrir(fingido, { ruta: '/mundo/A1' });
+      await act(async () => {
+        await services.progress.getState().record([
+          {
+            type: 'exercise_answered@1',
+            payload: { exerciseId: EJERCICIOS[0]!.id, correct: false, mode: 'practice' },
+          },
+        ]);
+        const { composition, lesson } = services;
+        const progress = services.progress.getState().progress;
+        const r = practiceConfig(
+          { kind: 'daily' },
+          {
+            units: composition.course.units,
+            progress,
+            random: composition.random,
+            levelUnits: [A1.units],
+          },
+          '2099-01-01',
+        );
+        if (!r.ok) throw new Error(r.reason);
+        lesson.getState().start(r.config);
+        await router.navigate('/practicar/sesion');
+      });
+      const linea = CLIP.lines[PREGUNTAS[0]!.line]!;
+      expect(await screen.findByText(PREGUNTAS[0]!.prompt)).toBeInTheDocument();
+      expect(screen.getByText('Escucha y responde')).toBeInTheDocument();
+      expect(fingido.audio.play).toHaveBeenCalledWith(expect.objectContaining({ text: linea.en }));
+      if (suena) expect(screen.queryByTestId('heard-line')).toBeNull();
+      else expect(await screen.findByTestId('heard-line')).toHaveTextContent(linea.en);
+      cleanup();
+    }
   });
 });

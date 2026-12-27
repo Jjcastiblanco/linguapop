@@ -39,6 +39,11 @@ const MultipleChoice = z
     quote: Texto.optional(),
     /** La línea citada en español, para «¿Qué quiere decir?» tras responder. */
     quoteEs: Texto.optional(),
+    /**
+     * Línea de un clip que se oye con la pregunta. Escrita solo se ve después de responder, o si su
+     * audio no puede sonar.
+     */
+    heard: z.object({ text: Texto, es: Texto, voice: Texto, voiceGb: Texto.optional() }).optional(),
     options: z
       .array(
         z.object({

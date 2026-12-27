@@ -1,5 +1,11 @@
 // @vitest-environment jsdom
-import { buildTestLevelPacks, type ExerciseSkill, type Unit } from '@linguapop/content';
+import {
+  buildTestLevelPacks,
+  clipExercises,
+  type ExerciseSkill,
+  type Unit,
+  type UnitWithClips,
+} from '@linguapop/content';
 import { exercisesOfLesson, type PendingEvent } from '@linguapop/domain';
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -12,13 +18,16 @@ import { SkillBars } from './SkillBars';
 const A1 = buildTestLevelPacks()[0]!;
 const units: Unit[] = A1.units;
 
-/** Ids de las lecciones del nivel de una habilidad, en orden y sin repetir. */
+/** Ids de una habilidad en el nivel, sin repetir: los de sus lecciones y, en escucha, los de clips. */
 function idsOf(skill: ExerciseSkill, us: Unit[] = units): string[] {
   const out: string[] = [];
   for (const u of us)
     for (const l of u.lessons)
       for (const e of exercisesOfLesson(u, l))
         if (e.skill === skill && !out.includes(e.id)) out.push(e.id);
+  if (skill === 'listen')
+    for (const u of us as UnitWithClips[])
+      for (const c of u.clips ?? []) out.push(...clipExercises(c).map((e) => e.id));
   return out;
 }
 

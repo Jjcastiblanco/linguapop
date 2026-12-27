@@ -10,8 +10,8 @@ import {
   validatePack,
   type LevelPack,
 } from './level-pack';
-import { clipAccent, clipSpokenLines, clipTokens, type Clip } from './clip';
-import { CourseSchema, UnitSchema, type Level } from './schema';
+import { clipAccent, clipExercises, clipSpokenLines, clipTokens, type Clip } from './clip';
+import { CourseSchema, ExerciseSchema, UnitSchema, type Level } from './schema';
 import { seedCourse } from './seed';
 
 /** Copia profunda de los paquetes de prueba para romperlos en cada caso. */
@@ -411,6 +411,59 @@ describe('clips en un paquete', () => {
     cambiado.clip.speakers[0]!.voice = 'bf_emma';
     cambiado.clip.speakers[0]!.voiceGb = 'af_heart';
     expect(codigos(cambiado.a1)).toEqual(['clip-accent', 'clip-accent']);
+  });
+
+  it('publicar exige de 2 a 4 preguntas, en los dos idiomas', () => {
+    for (const dejar of [0, 1]) {
+      const { a1, clip } = conClip();
+      clip.questions = clip.questions!.slice(0, dejar);
+      expect(codigos(a1)).toEqual(['clip-question']);
+    }
+    const sin = conClip();
+    delete sin.clip.questions;
+    expect(codigos(sin.a1)).toEqual(['clip-question']);
+    expect(LevelPackSchema.safeParse(sin.a1).success).toBe(true);
+
+    const cinco = conClip();
+    const q = cinco.clip.questions!;
+    cinco.clip.questions = [...q, ...q.slice(0, 2)];
+    expect(codigos(cinco.a1)).toEqual(['clip-question']);
+
+    const espanol = conClip();
+    delete espanol.clip.questions![1]!.en;
+    expect(codigos(espanol.a1)).toEqual(['clip-question']);
+  });
+
+  it('una pregunta que apunta a una línea que no existe rompe el esquema', () => {
+    const { a1, clip } = conClip();
+    clip.questions![0]!.line = clip.lines.length;
+    expect(codigos(a1)).toEqual(['pack-schema']);
+  });
+
+  it('las preguntas de un clip son ejercicios de escucha con el audio de su línea', () => {
+    const { a1, clip } = conClip();
+    const ejercicios = clipExercises(clip);
+    expect(ejercicios.map((e) => e.id)).toEqual([1, 2, 3].map((n) => `clip-${clip.id}-q${n}`));
+    const linea = clip.lines[clip.questions![0]!.line]!;
+    const quien = clip.speakers.find((s) => s.id === linea.speaker)!;
+    expect(ejercicios[0]).toMatchObject({
+      type: 'mc',
+      skill: 'listen',
+      heard: { text: linea.en, es: linea.es, voice: quien.voice, voiceGb: quien.voiceGb },
+    });
+    for (const e of ejercicios) expect(ExerciseSchema.parse(e)).toEqual(e);
+    // Toda línea que suena en el repaso ya está en el audio publicado del paquete.
+    for (const accent of ['us', 'gb'] as const) {
+      const claves = neededClipAudio(a1, accent);
+      for (const e of ejercicios) {
+        const h = (e as { heard: { text: string; voice: string; voiceGb: string } }).heard;
+        expect(claves.has(audioKey(h.text, 'normal', accent === 'us' ? h.voice : h.voiceGb))).toBe(
+          true,
+        );
+      }
+    }
+    delete clip.speakers[0]!.voiceGb;
+    expect(clipExercises(clip)[0]).not.toHaveProperty('heard.voiceGb');
   });
 
   it('un clip suena entero en un acento: sin todas las voces británicas, en americano', () => {

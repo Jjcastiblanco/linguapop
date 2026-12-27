@@ -1,6 +1,7 @@
 import {
   EXERCISE_SKILLS,
   buildTestLevelPacks,
+  clipExercises,
   type ExerciseSkill,
   type Unit,
 } from '@linguapop/content';
@@ -22,13 +23,17 @@ import { TEST_CONTEXT as ctx, evento } from './test-support';
 const a1 = buildTestLevelPacks()[0]!;
 const units: Unit[] = a1.units;
 
-/** Ids de las lecciones del nivel de una habilidad, en orden y sin repetir. */
+/** Las preguntas de los clips del nivel: cuentan como escucha. */
+const CLIPS = a1.units.flatMap((u) => (u.clips ?? []).flatMap(clipExercises));
+
+/** Ids de una habilidad en el nivel, sin repetir: los de sus lecciones y, en escucha, los de clips. */
 function idsOf(skill: ExerciseSkill): string[] {
   const out: string[] = [];
   for (const u of units)
     for (const l of u.lessons)
       for (const e of exercisesOfLesson(u, l))
         if ((e.skill ?? '') === skill && !out.includes(e.id)) out.push(e.id);
+  if (skill === 'listen') out.push(...CLIPS.map((e) => e.id));
   return out;
 }
 
@@ -289,5 +294,35 @@ describe('refuerzos tras reprobar el examen', () => {
       ctx,
     );
     expect(examReinforce(units, aprendidas, notas({ read: 50 }))).toEqual([]);
+  });
+});
+
+describe('preguntas de clips en la escucha', () => {
+  const ID = CLIPS[0]!.id;
+  const con = (...eventos: ReturnType<typeof resp>[]) => foldEvents(eventos, ctx);
+
+  it('un acierto sube la barra; un fallo no, aunque ya tenga lugar en el repaso', () => {
+    expect(skillReport(units, con(resp(ID, true))).listen).toMatchObject({
+      learned: 1,
+      started: true,
+    });
+    const fallada = con(resp(ID, false));
+    expect(fallada.reviews[ID]).toBeDefined();
+    expect(skillReport(units, fallada).listen).toMatchObject({ learned: 0, started: true });
+    const repasada = con(resp(ID, false), resp(ID, true, { mode: 'review' }));
+    expect(skillReport(units, repasada).listen.learned).toBe(1);
+  });
+
+  it('lo fallado se puede reforzar y se nombra con su línea en inglés', () => {
+    const [item] = toReinforce(units, con(resp(ID, false)), 'listen');
+    expect(item).toMatchObject({ reason: 'error', exercise: { id: ID } });
+    expect(item!.text).toBe('Good morning! Yes, I am. My name is Mark.');
+  });
+
+  it('tras reprobar el examen, una pregunta de clip sin responder no sale suelta', () => {
+    const deLecciones = idsOf('listen').filter((id) => !id.startsWith('clip-'));
+    const s = con(...deLecciones.map((id) => resp(id, true)));
+    const scores: ExamScores = { read: 90, listen: 40, write: 90, speak: 90, total: 77 };
+    expect(examReinforce(units, s, scores)).toEqual([]);
   });
 });

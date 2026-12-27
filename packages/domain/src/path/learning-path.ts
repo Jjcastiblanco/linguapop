@@ -1,10 +1,12 @@
 import {
   LEVELS,
+  clipExercises,
   type Clip,
   type Course,
   type Lesson,
   type Level,
   type Unit,
+  type UnitWithClips,
 } from '@linguapop/content';
 import { isUnitComplete, isUnitUnlocked } from '../practice';
 import { freeReview, levelView } from '../progress/levels';
@@ -20,11 +22,11 @@ export type ChestStatus = 'locked' | 'ready' | 'opened';
 
 export type PathLesson = { lesson: Lesson; status: LessonStatus };
 
-/** Un clip en el camino: se abre al completar la lección que lo precede y no frena la siguiente. */
-export type PathClip = { clip: Clip; status: 'open' | 'locked' };
-
-/** Unidad del camino: la del curso o la de un paquete, que puede traer clips. */
-export type UnitWithClips = Unit & { clips?: readonly Clip[] };
+/**
+ * Un clip en el camino: se abre al completar la lección que lo precede y no frena la siguiente. Queda
+ * `done` al responder todas sus preguntas, acertadas o no.
+ */
+export type PathClip = { clip: Clip; status: 'open' | 'done' | 'locked' };
 
 export type PathUnit = {
   unit: Unit;
@@ -40,6 +42,8 @@ export type PathUnit = {
 export type PathProgress = {
   lessonsDone: Readonly<Record<string, number>>;
   chestsOpened: readonly string[];
+  /** Con los ejercicios ya respondidos; sin él ningún clip sale hecho. */
+  reviews?: Readonly<Record<string, unknown>>;
 };
 
 /** Opciones del camino: `open` (repaso libre tras C2) abre todo lo que el orden cierra. */
@@ -66,7 +70,10 @@ export function learningPath(
     }));
     const clips = (unit.clips ?? []).map((clip): PathClip => {
       const before = lessons.find((l) => l.lesson.id === clip.afterLessonId);
-      return { clip, status: options.open || before?.status === 'done' ? 'open' : 'locked' };
+      if (!options.open && before?.status !== 'done') return { clip, status: 'locked' };
+      const questions = clipExercises(clip);
+      const done = questions.length > 0 && questions.every((e) => progress.reviews?.[e.id]);
+      return { clip, status: done ? 'done' : 'open' };
     });
     const chest: ChestStatus = progress.chestsOpened.includes(unit.id)
       ? 'opened'

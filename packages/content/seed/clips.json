@@ -184,6 +184,38 @@
           "en": "later",
           "es": "más tarde"
         }
+      ],
+      "questions": [
+        {
+          "line": 1,
+          "prompt": "¿Cómo se llama el nuevo vecino?",
+          "options": ["Tom", "Mark", "David"],
+          "answerIndex": 1,
+          "en": {
+            "prompt": "What is the new neighbor's name?",
+            "options": ["Tom", "Mark", "David"]
+          }
+        },
+        {
+          "line": 4,
+          "prompt": "¿Cómo está Lucy?",
+          "options": ["Está bien", "Está cansada", "Tiene hambre"],
+          "answerIndex": 0,
+          "en": {
+            "prompt": "How is Lucy?",
+            "options": ["She is fine", "She is tired", "She is hungry"]
+          }
+        },
+        {
+          "line": 5,
+          "prompt": "¿De dónde es Mark?",
+          "options": ["De México", "De Inglaterra", "De España"],
+          "answerIndex": 2,
+          "en": {
+            "prompt": "Where is Mark from?",
+            "options": ["From Mexico", "From England", "From Spain"]
+          }
+        }
       ]
     }
   ],
@@ -416,6 +448,38 @@
         {
           "en": "much",
           "es": "mucho"
+        }
+      ],
+      "questions": [
+        {
+          "line": 0,
+          "prompt": "¿Para cuántas personas es la mesa?",
+          "options": ["Para una", "Para dos", "Para cuatro"],
+          "answerIndex": 1,
+          "en": {
+            "prompt": "How many people is the table for?",
+            "options": ["For one", "For two", "For four"]
+          }
+        },
+        {
+          "line": 3,
+          "prompt": "¿Qué está delicioso hoy?",
+          "options": ["La sopa de pollo", "El pescado", "La ensalada"],
+          "answerIndex": 0,
+          "en": {
+            "prompt": "What is delicious today?",
+            "options": ["The chicken soup", "The fish", "The salad"]
+          }
+        },
+        {
+          "line": 6,
+          "prompt": "¿Qué quiere tomar el amigo?",
+          "options": ["Agua", "Jugo", "Café con leche"],
+          "answerIndex": 2,
+          "en": {
+            "prompt": "What would the friend like to drink?",
+            "options": ["Water", "Juice", "Coffee with milk"]
+          }
         }
       ]
     }

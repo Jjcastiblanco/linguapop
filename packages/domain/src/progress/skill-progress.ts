@@ -1,9 +1,10 @@
 import {
   EXERCISE_SKILLS,
   SKILL_BY_TYPE,
+  clipExercises,
   type Exercise,
   type ExerciseSkill,
-  type Unit,
+  type UnitWithClips,
 } from '@linguapop/content';
 import { examMissing, gradedSkills } from '../exam';
 import { exercisesOfLesson } from '../lesson/lesson-list';
@@ -15,9 +16,9 @@ export const SKILL_PASS_PERCENT = 60;
 
 /** Avance de una habilidad en un nivel. */
 export type SkillBar = {
-  /** Aprendidos sobre todos los ejercicios de la habilidad en las lecciones del nivel (0–100). */
+  /** Aprendidos sobre todos los ejercicios de la habilidad en las lecciones y clips del nivel (0–100). */
   percent: number;
-  /** Ejercicios de la habilidad en las lecciones del nivel (sin retirados). */
+  /** Ejercicios de la habilidad en las lecciones y clips del nivel (sin retirados). */
   total: number;
   /** Cuántos de ellos están aprendidos. */
   learned: number;
@@ -32,12 +33,22 @@ export type SkillReport = Record<ExerciseSkill, SkillBar>;
 type SkillProgress = Pick<ProgressState, 'reviews' | 'errors' | 'speakTyped'>;
 
 /** Ejercicio de un nivel con la habilidad que trabaja (la del paquete o, si falta, la de su tipo). */
-type LevelExercise = { exercise: Exercise; skill: ExerciseSkill; unitId: string; lesson: number };
+type LevelExercise = {
+  exercise: Exercise;
+  skill: ExerciseSkill;
+  unitId: string;
+  lesson: number;
+  /** Es una pregunta de un clip. */
+  clip?: true;
+};
 
 const skillOfExercise = (e: Exercise): ExerciseSkill => e.skill ?? SKILL_BY_TYPE[e.type];
 
-/** Ejercicios de las lecciones del nivel, en orden y sin repetir, con su unidad y lección. */
-function levelExercises(units: readonly Unit[]): LevelExercise[] {
+/**
+ * Ejercicios de las lecciones del nivel, en orden y sin repetir, con su unidad y lección. Las preguntas
+ * de cada clip van tras la lección que lo abre.
+ */
+function levelExercises(units: readonly UnitWithClips[]): LevelExercise[] {
   const seen = new Set<string>();
   const out: LevelExercise[] = [];
   for (const unit of units) {
@@ -46,6 +57,12 @@ function levelExercises(units: readonly Unit[]): LevelExercise[] {
         if (seen.has(exercise.id)) continue;
         seen.add(exercise.id);
         out.push({ exercise, skill: skillOfExercise(exercise), unitId: unit.id, lesson: i });
+      }
+      for (const clip of unit.clips ?? []) {
+        if (clip.afterLessonId !== lesson.id) continue;
+        for (const exercise of clipExercises(clip)) {
+          out.push({ exercise, skill: 'listen', unitId: unit.id, lesson: i, clip: true });
+        }
       }
     });
   }
@@ -64,10 +81,10 @@ function isLearned(item: LevelExercise, progress: SkillProgress, pending: Set<st
 
 /**
  * Avance de cada habilidad en un nivel: aprendidos sobre todos los ejercicios de esa habilidad en
- * sus lecciones, así empieza en 0 % y se llena al avanzar. Un fallo en el repaso lo baja. El
+ * sus lecciones y clips, así empieza en 0 % y se llena al avanzar. Un fallo en el repaso lo baja. El
  * porcentaje se redondea hacia abajo para que «60 %» siempre sea alcanzar la marca. Puro.
  */
-export function skillReport(units: readonly Unit[], progress: SkillProgress): SkillReport {
+export function skillReport(units: readonly UnitWithClips[], progress: SkillProgress): SkillReport {
   const pending = new Set(progress.errors);
   const items = levelExercises(units);
   const report = {} as SkillReport;
@@ -102,7 +119,7 @@ export type ReinforceItem = {
 export function reinforceText(e: Exercise): string {
   switch (e.type) {
     case 'mc':
-      return e.options[e.answerIndex]?.text ?? e.prompt;
+      return e.heard?.text ?? e.options[e.answerIndex]?.text ?? e.prompt;
     case 'match':
       return e.pairs[0]!.en;
     default:
@@ -116,7 +133,7 @@ export function reinforceText(e: Exercise): string {
  * escribiendo («por practicar en voz alta»). Primero los fallados, en el orden del nivel. Puro.
  */
 export function toReinforce(
-  units: readonly Unit[],
+  units: readonly UnitWithClips[],
   progress: SkillProgress & Pick<ProgressState, 'lessonsDone'>,
   skill: ExerciseSkill,
 ): ReinforceItem[] {
@@ -163,7 +180,7 @@ export const EXAM_REINFORCE_MAX = 3;
  * micrófono) se omite el habla. Puro.
  */
 export function examReinforce(
-  units: readonly Unit[],
+  units: readonly UnitWithClips[],
   progress: SkillProgress & Pick<ProgressState, 'lessonsDone'>,
   scores: ExamScores,
   { speak = true }: { speak?: boolean } = {},
@@ -178,7 +195,8 @@ export function examReinforce(
   );
   if (errors.length > 0) return distinctTexts(errors).slice(0, EXAM_REINFORCE_MAX);
   const fresh = levelExercises(units)
-    .filter((i) => skills.includes(i.skill) && !isLearned(i, progress, new Set()))
+    // Una pregunta de un clip sin responder se contesta tras oírlo, no suelta en un refuerzo.
+    .filter((i) => !i.clip && skills.includes(i.skill) && !isLearned(i, progress, new Set()))
     .map((i): ReinforceItem => ({
       exercise: i.exercise,
       text: reinforceText(i.exercise),
