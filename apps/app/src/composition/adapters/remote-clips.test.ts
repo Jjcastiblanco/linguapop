@@ -274,6 +274,34 @@ describe('audio del curso y de los paquetes juntos', () => {
     expect(await clips.urlOf(A)).toBe(url);
   });
 
+  it('guarda hasta seis a la vez entre todas las fuentes, y una lenta no frena a las demás', async () => {
+    const claves = (de: number, n: number) =>
+      Array.from({ length: n }, (_, i) => (de + i).toString(16).padStart(14, '0'));
+    const curso = claves(1, 10);
+    const nivel = claves(100, 10);
+    let activas = 0;
+    let maximo = 0;
+    let soltar = () => undefined as void;
+    const lenta = new Promise<void>((r) => (soltar = r));
+    const fetchClip = vi.fn(async (url: string) => {
+      maximo = Math.max(maximo, ++activas);
+      await (url.includes(curso[0]!) ? lenta : new Promise((r) => setTimeout(r, 1)));
+      activas--;
+      return clip();
+    });
+    const { clips, cache } = montar({ fetchClip: fetchClip as unknown as typeof fetch });
+    const todo = Promise.all([
+      clips.use({ baseUrl: BASE, keys: curso }),
+      clips.useLevel('A1', { baseUrl: BASE, keys: nivel }),
+    ]);
+    const { datos } = cache as ReturnType<typeof cacheEnMemoria>;
+    await vi.waitFor(() => expect(datos.size).toBe(19));
+    expect(maximo).toBe(6);
+    soltar();
+    await todo;
+    expect(datos.size).toBe(20);
+  });
+
   it('un archivo que falló se reintenta al volver la red, sin repetir lo guardado', async () => {
     let sinRed = true;
     const fetchClip = vi.fn(async (url: string) => {
@@ -362,12 +390,12 @@ describe('audio británico', () => {
     const { clips } = montar({ fetchClip: fetchClip as never });
     await clips.use(undefined, { baseUrl: BASE, keys });
     const bajando = clips.setAccent('gb');
-    await vi.waitFor(() => expect(soltar).toHaveLength(2));
+    await vi.waitFor(() => expect(soltar).toHaveLength(6));
     expect((await clips.british()).downloading).toBe(true);
     await clips.setAccent('us');
     soltar.forEach((s) => s());
     await bajando;
-    expect(fetchClip).toHaveBeenCalledTimes(2);
+    expect(fetchClip).toHaveBeenCalledTimes(6);
     expect((await clips.british()).downloading).toBe(false);
   });
 
