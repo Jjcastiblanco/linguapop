@@ -469,6 +469,88 @@ describe('sincronizar el progreso', () => {
     expect(s.eventos('beto').size).toBe(0);
   });
 
+  describe('otra pestaña cambia de cuenta a mitad de la pasada', () => {
+    /** Ana ya subió una lección desde otro dispositivo; en este, dos pestañas suyas con el mismo almacenamiento. */
+    async function dosPestañas() {
+      const s = servidorFalso();
+      const otro = await dispositivo(s);
+      await otro.progress.getState().record([leccion()]);
+      await otro.sync();
+      const a = await dispositivo(s);
+      const b = await dispositivo(s, ana, a.m);
+      const cambiarABeto = async () => {
+        expect(await signOut(b.composition, b.progress)).toEqual({ kind: 'ok' });
+        b.entrar(beto);
+        await b.sync();
+      };
+      return { s, a, b, cambiarABeto };
+    }
+
+    it('lo traído de la primera no queda en el dispositivo ni llega a la segunda', async () => {
+      const { s, a, b, cambiarABeto } = await dosPestañas();
+      const guardado = () => [...a.m.data].filter(([k]) => k.startsWith('linguapop:'));
+      let antes: ReturnType<typeof guardado> = [];
+      s.estado.antesDeResponder = async () => {
+        await cambiarABeto();
+        antes = guardado();
+      };
+      expect(await a.sync()).toBe('skipped');
+      expect(guardado()).toEqual(antes);
+      expect(a.progress.getState().progress.xp).toBe(0);
+      a.entrar(beto);
+      await a.sync();
+      b.composition.progressSink.forget();
+      await b.sync();
+      expect(b.progress.getState().progress.xp).toBe(0);
+      expect(s.eventos('beto').size).toBe(0);
+    });
+
+    it('si solo cerró la sesión, tampoco vuelve a escribir lo traído', async () => {
+      const { s, a, b } = await dosPestañas();
+      s.estado.antesDeResponder = async () => {
+        expect(await signOut(b.composition, b.progress)).toEqual({ kind: 'ok' });
+      };
+      expect(await a.sync()).toBe('skipped');
+      expect(a.m.data.has('linguapop:events:v1')).toBe(false);
+      expect(a.m.data.has('linguapop:synced-ids:v1')).toBe(false);
+    });
+
+    it('si cambia con el envío ya aceptado, lo enviado queda anotado y no pasa a la otra', async () => {
+      const s = servidorFalso();
+      const a = await dispositivo(s);
+      await a.progress.getState().record([leccion()]);
+      const remoto = a.composition.progressRemote;
+      const push = remoto.push;
+      remoto.push = async (lote) => {
+        const respuesta = await push(lote);
+        a.entrar(beto);
+        return respuesta;
+      };
+      expect(await a.sync()).toBe('skipped');
+      expect(s.eventos('ana').size).toBe(1);
+      await a.sync();
+      expect(a.progress.getState().progress.xp).toBe(0);
+      expect(s.eventos('beto').size).toBe(0);
+    });
+
+    it('si cambia justo antes de enviar, no envía lo de una cuenta a la otra', async () => {
+      const s = servidorFalso();
+      const a = await dispositivo(s);
+      await a.progress.getState().record([leccion()]);
+      let miradas = 0;
+      const gate = {
+        canSync: () => {
+          if (miradas++ === 1) a.entrar(beto);
+          return true;
+        },
+        subscribe: () => () => undefined,
+      };
+      expect(await syncProgress(a.composition, a.progress, gate)).toBe('skipped');
+      expect(miradas).toBe(2);
+      expect(s.estado.envios).toBe(0);
+    });
+  });
+
   it('al borrar la cuenta el progreso del dispositivo se reinicia', async () => {
     const s = servidorFalso();
     const a = await dispositivo(s);
