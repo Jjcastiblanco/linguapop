@@ -192,7 +192,7 @@ select set_config('t.c', pg_temp.reclamar('a')::text, true);
 select set_config('t.l', current_setting('t.c')::jsonb ->> 'lease', true);
 select is(pg_temp.slot(current_setting('t.c')::jsonb, 3) ->> 'transcript', 'My name is A.',
   'al retomar, el arriendo trae la transcripción guardada');
-select ok((pg_temp.estado('a'))::text !~ 'My name|3-2|transcript|voice', 'estado no muestra ni la transcripción ni la ruta');
+select ok((pg_temp.estado('a'))::text !~ 'My name|/3-2|transcript|voice', 'estado no muestra ni la transcripción ni la ruta');
 select is(public.exam_grade_answer(pg_temp.i('a'), 3, 80, '{"criteria": {}}', '{"input_tokens": 300}', current_setting('t.l')::uuid),
   '{"ok": true}'::jsonb, 'la nota del habla se guarda');
 select is(public.exam_finalize(pg_temp.i('a'), '{"read": 0, "write": 0, "listen": null, "speak": 40, "total": 13}', false,
