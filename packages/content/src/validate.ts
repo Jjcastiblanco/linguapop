@@ -1,4 +1,5 @@
 import type { ZodError } from 'zod';
+import { CLIP_ID_PREFIX } from './clip';
 import {
   RemoteAudioSchema,
   audioKey,
@@ -24,10 +25,15 @@ import {
 import { missingReadingTranslations, missingUnitTranslations } from './translations';
 
 /**
- * Prefijos de id que el progreso trata aparte (palabras sueltas, pares y lecturas): ningún ejercicio
+ * Prefijos de id que el progreso trata aparte (palabras sueltas, pares, lecturas y clips): ningún ejercicio
  * del curso puede empezar por ellos, o el pliegue lo confundiría con otro tipo de respuesta.
  */
-export const RESERVED_EXERCISE_PREFIXES = ['w-', PAIR_ID_PREFIX, READING_ID_PREFIX] as const;
+export const RESERVED_EXERCISE_PREFIXES = [
+  'w-',
+  PAIR_ID_PREFIX,
+  READING_ID_PREFIX,
+  CLIP_ID_PREFIX,
+] as const;
 
 export type ContentProblemCode =
   | 'course-schema'

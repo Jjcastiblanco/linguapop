@@ -7,13 +7,14 @@ import {
   PAIR_EXERCISE_PREFIX,
   PRICES,
   READING_EXERCISE_PREFIX,
+  CLIP_EXERCISE_PREFIX,
   WORD_EXERCISE_PREFIX,
   currentHearts,
   initialProgress,
   type ProgressState,
 } from './state';
 import { isLessonUnlocked } from '../practice';
-import { READING_ID_PREFIX, RESERVED_EXERCISE_PREFIXES } from '@linguapop/content';
+import { CLIP_ID_PREFIX, READING_ID_PREFIX, RESERVED_EXERCISE_PREFIXES } from '@linguapop/content';
 import { weekKey } from '../streak';
 import { TEST_CONTEXT as ctx, UNIT_IDS, evento, sesion } from './test-support';
 
@@ -946,12 +947,18 @@ describe('preguntas de lectura en el pliegue', () => {
 
   it('los prefijos que el pliegue trata aparte son los que el validador reserva', () => {
     expect([...RESERVED_EXERCISE_PREFIXES].sort()).toEqual(
-      [WORD_EXERCISE_PREFIX, PAIR_EXERCISE_PREFIX, READING_EXERCISE_PREFIX].sort(),
+      [
+        WORD_EXERCISE_PREFIX,
+        PAIR_EXERCISE_PREFIX,
+        READING_EXERCISE_PREFIX,
+        CLIP_EXERCISE_PREFIX,
+      ].sort(),
     );
   });
 
   it('el prefijo del pliegue es el mismo que el de los textos de lectura', () => {
     expect(READING_EXERCISE_PREFIX).toBe(READING_ID_PREFIX);
+    expect(CLIP_EXERCISE_PREFIX).toBe(CLIP_ID_PREFIX);
   });
 
   it('un fallo también se programa a +1 día, pero no gasta vidas ni suma errores', () => {
@@ -1390,5 +1397,39 @@ describe('pliegue: racha reparable con el repaso extra', () => {
       initial: rota,
     });
     expect(sinVidas.streak.streak).toBe(1);
+  });
+});
+
+describe('preguntas de clips', () => {
+  const ID = 'clip-u-saludos-c1-q1';
+  const responder = (...pasos: Array<[boolean, 'practice' | 'review']>) =>
+    foldEvents(
+      [
+        evento('settings_changed@1', { plan: 'free' }, '2026-10-27T09:00:00.000Z'),
+        ...pasos.map(([correct, mode], i) =>
+          evento(
+            'exercise_answered@1',
+            { exerciseId: ID, correct, mode },
+            `2026-10-27T10:0${i}:00.000Z`,
+          ),
+        ),
+      ],
+      ctx,
+    );
+
+  it('un fallo queda pendiente y vence mañana, sin gastar vidas en ningún modo', () => {
+    for (const mode of ['practice', 'review'] as const) {
+      const s = responder([false, mode]);
+      expect(s.settings.plan).toBe('free');
+      expect(s.errors).toEqual([ID]);
+      expect(s.hearts).toBe(MAX_HEARTS);
+      expect(s.reviews[ID]).toEqual({ stage: 0, due: '2026-10-28' });
+      expect(s.xpByDay).toEqual({});
+    }
+  });
+
+  it('solo sale de errores al acertarla en un repaso, no al repetir las preguntas', () => {
+    expect(responder([false, 'practice'], [true, 'practice']).errors).toEqual([ID]);
+    expect(responder([false, 'practice'], [true, 'review']).errors).toEqual([]);
   });
 });

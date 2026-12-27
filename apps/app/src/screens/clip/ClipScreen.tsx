@@ -1,4 +1,5 @@
 import {
+  clipExercises,
   clipGlosses,
   clipSpokenLines,
   clipTokens,
@@ -13,11 +14,12 @@ import { useOnline, useProgress, useServices } from '../../composition/context';
 import { interfaceLanguage, localized, t } from '../../i18n';
 import { MeaningChip } from '../../ui/Meaning';
 import { useWorldPack } from '../learn/useWorldPack';
+import { ClipQuestions } from './ClipQuestions';
 import styles from './ClipScreen.module.css';
 
 /**
  * Un clip del mundo de un nivel (`/mundo/:level/clip/:unitId/:clipId`). Un clip cerrado o que no está
- * en el paquete vuelve al mundo. Oírlo no da XP ni registra nada.
+ * en el paquete vuelve al mundo. Oírlo no da XP ni registra nada; al terminarlo se abren sus preguntas.
  */
 export function ClipScreen() {
   const world = useWorldPack(useParams().level);
@@ -35,7 +37,7 @@ function OpenClip({ level, pack }: { level: Level; pack: LevelPack }) {
     const found = learningPath(pack.units, progress, { open: freeReview(progress) })
       .find((u) => u.unit.id === unitId)
       ?.clips.find((c) => c.clip.id === clipId);
-    pinned.current = found?.status === 'open' ? found.clip : null;
+    pinned.current = found && found.status !== 'locked' ? found.clip : null;
   }
   const world = `/mundo/${level}`;
   if (!pinned.current) return <Navigate to={world} replace />;
@@ -74,6 +76,13 @@ function Player({
   const [current, setCurrent] = useState(0);
   const [failed, setFailed] = useState(false);
   const [captions, setCaptions] = useState(true);
+  const [asking, setAsking] = useState(false);
+  /** Oído hasta el final: ahora, o antes si ya se respondió algo. */
+  const [heardAll, setHeardAll] = useState(false);
+  const answered = useProgress((s) =>
+    clipExercises(clip).some((e) => s.progress.reviews[e.id] !== undefined),
+  );
+  const canAsk = !!clip.questions?.length && (heardAll || answered);
   /** Cambia con cada reproducción, pausa o salida: una vuelta anterior ya no sigue. */
   const run = useRef(0);
 
@@ -119,6 +128,7 @@ function Player({
         if (result === 'stopped') return setPlaying(false);
       }
       setCurrent(0);
+      setHeardAll(true);
     } catch {
       if (mine !== run.current) return;
       setFailed(true);
@@ -131,6 +141,16 @@ function Player({
     const complete = await clipAudio.download(lines).catch(() => false);
     setDownload(complete ? 'idle' : 'failed');
     if (complete) setSaved(true);
+  }
+
+  if (asking) {
+    return (
+      <ClipQuestions
+        clip={clip}
+        onLeave={() => setAsking(false)}
+        onDone={() => navigate(exitTo, { replace: true })}
+      />
+    );
   }
 
   return (
@@ -168,6 +188,18 @@ function Player({
       </div>
 
       <div className={styles.controls}>
+        {canAsk && (
+          <button
+            type="button"
+            className={`${styles.action} ${styles.ask}`}
+            onClick={() => {
+              pause();
+              setAsking(true);
+            }}
+          >
+            {t('clip.questions')}
+          </button>
+        )}
         {saved === true ? (
           <>
             {failed && (

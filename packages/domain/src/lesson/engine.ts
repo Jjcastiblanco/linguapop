@@ -1,3 +1,4 @@
+import { CLIP_EXERCISE_PREFIX } from '../progress/state';
 import type { Exercise, Level } from '@linguapop/content';
 import type { PendingEvent, SessionMode } from '../events';
 import {
@@ -154,7 +155,9 @@ function submit(state: LessonState, answer: Answer): LessonStep {
     } else {
       next.wrong += 1;
       effects.push({ kind: 'sound', sound: 'bad' });
-      if (state.config.plan === 'free' && state.config.mode !== 'timed') {
+      const free = state.config.plan === 'free' && state.config.mode !== 'timed';
+      // Las preguntas de clips no gastan vidas, igual que en el pliegue.
+      if (free && !exercise.id.startsWith(CLIP_EXERCISE_PREFIX)) {
         next.hearts = Math.max(0, state.hearts - 1);
         if (next.hearts <= 0) next.outOfHearts = true;
       }

@@ -1,6 +1,7 @@
 export * from './audio';
 export * from './clip';
 export * from './level-pack';
+export * from './question';
 export * from './reading';
 export * from './publish';
 export * from './schema';

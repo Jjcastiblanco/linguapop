@@ -159,7 +159,7 @@ export function SessionView({ unit, exitTo, teach = [], glossary = [] }: Props) 
 
   const hintKey = (
     {
-      mc: 'lesson.hint.mc',
+      mc: exercise.type === 'mc' && exercise.heard ? 'lesson.hint.clip' : 'lesson.hint.mc',
       order: 'lesson.hint.order',
       write: 'lesson.hint.write',
       match: 'lesson.hint.match',
