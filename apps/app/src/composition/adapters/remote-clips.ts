@@ -16,7 +16,7 @@ export type RemoteClipsOptions = {
   objectUrl?: (blob: Blob) => string;
   /** Libera una dirección creada con `objectUrl`. */
   revokeUrl?: (url: string) => void;
-  /** Cuántas descargas a la vez al guardar por adelantado. */
+  /** Cuántas descargas a la vez al guardar por adelantado, entre todas las fuentes. */
   concurrency?: number;
   /** Espera máxima de un clip pedido para sonar ya; el guardado por adelantado espera más. */
   playTimeoutMs?: number;
@@ -67,7 +67,7 @@ export function createRemoteClips({
   fetchClip = (...args) => fetch(...args),
   objectUrl = (blob) => URL.createObjectURL(blob),
   revokeUrl = (url) => URL.revokeObjectURL(url),
-  concurrency = 2,
+  concurrency = 6,
   playTimeoutMs = 4000,
   prefetchTimeoutMs = 20000,
   saveData = () =>
@@ -90,6 +90,21 @@ export function createRemoteClips({
   const urls = new Map<string, { from: string; playable: string }>();
   const listeners = new Set<() => void>();
   const inFlight = new Map<string, Promise<Blob>>();
+
+  /** Descargas por adelantado en curso y las que esperan su turno. */
+  let running = 0;
+  const waiting: Array<() => void> = [];
+  async function inTurn<T>(work: () => Promise<T>): Promise<T> {
+    if (running < concurrency) running++;
+    else await new Promise<void>((resolve) => waiting.push(resolve)); // hereda el puesto de quien termina
+    try {
+      return await work();
+    } finally {
+      const next = waiting.shift();
+      if (next) next();
+      else running--;
+    }
+  }
 
   const cacheOf = () => (cache ??= openCache().catch(() => null));
   const clipUrl = (audio: RemoteAudio, key: string) => `${audio.baseUrl}${key}.mp3`;
@@ -226,19 +241,24 @@ export function createRemoteClips({
       const url = located.get(key);
       return url && !present.has(url) ? [{ key, url }] : [];
     });
-    for (let i = 0; i < missing.length; i += concurrency) {
-      if (sources.get(id) !== mine) return; // llegó otro audio: lo que queda lo guarda quien lo registró
-      if (piece === 'audioGb' && !wantsBritish()) return; // volvió al americano
-      await Promise.all(
-        missing.slice(i, i + concurrency).map(({ key, url }) =>
-          blobOf(url, prefetchTimeoutMs).catch((error: unknown) => {
+    const worker = async () => {
+      for (;;) {
+        const clip = await inTurn(async () => {
+          if (sources.get(id) !== mine) return null; // llegó otro audio: lo que queda lo guarda quien lo registró
+          if (piece === 'audioGb' && !wantsBritish()) return null; // volvió al americano
+          const next = missing.shift();
+          if (!next) return null;
+          await blobOf(next.url, prefetchTimeoutMs).catch((error: unknown) => {
             log(
-              `Clip ${key} sin guardar: ${error instanceof Error ? error.message : String(error)}`,
+              `Clip ${next.key} sin guardar: ${error instanceof Error ? error.message : String(error)}`,
             );
-          }),
-        ),
-      );
-    }
+          });
+          return next;
+        });
+        if (!clip) return;
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(concurrency, missing.length) }, worker));
   }
 
   async function useSource(id: string, audio?: RemoteAudio, audioGb?: RemoteAudio): Promise<void> {
