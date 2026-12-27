@@ -1,10 +1,10 @@
-import type { Question } from '@linguapop/content';
+import type { QuestionText } from '@linguapop/content';
 import { useCurriculumFlag } from '../../composition/context';
 import { interfaceLanguage, localized, t, type TextKey } from '../../i18n';
 import { Meaning } from '../../ui/Meaning';
 import styles from './ReadingScreen.module.css';
 
-/** Una pregunta de comprensión con sus opciones, el resultado y «Siguiente»: lecturas y clips. */
+/** Una pregunta de comprensión con sus opciones, el resultado y «Siguiente»: lecturas, clips y videos. */
 export function QuestionStep({
   question,
   picked,
@@ -13,7 +13,7 @@ export function QuestionStep({
   last,
   onNext,
 }: {
-  question: Question;
+  question: QuestionText;
   /** La opción elegida, o `null` si aún no se responde. */
   picked: number | null;
   onPick: (optionIndex: number) => void;

@@ -8,6 +8,18 @@ const DOCUMENTS: Record<'privacy' | 'terms', LegalDocument> = {
   terms: termsOfService,
 };
 
+/** Las direcciones `https://` de un párrafo, como enlaces que abren fuera de la app. */
+const withLinks = (paragraph: string) =>
+  paragraph.split(/(https:\/\/[^\s)]+)/).map((part, i) =>
+    i % 2 ? (
+      <a key={i} href={part} target="_blank" rel="noreferrer">
+        {part}
+      </a>
+    ) : (
+      part
+    ),
+  );
+
 /**
  * Política de privacidad o condiciones de uso, a pantalla completa. Son públicas: se abren sin
  * cuenta y por enlace directo (la pantalla de consentimiento de Google enlaza aquí). Cerrar vuelve
@@ -53,7 +65,7 @@ export function LegalScreen({
           <section key={section.heading}>
             <h2>{section.heading}</h2>
             {section.paragraphs.map((paragraph) => (
-              <p key={paragraph}>{paragraph}</p>
+              <p key={paragraph}>{withLinks(paragraph)}</p>
             ))}
           </section>
         ))}

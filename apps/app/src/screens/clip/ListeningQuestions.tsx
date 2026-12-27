@@ -1,30 +1,33 @@
-import { clipExercises, type Clip } from '@linguapop/content';
-import { useMemo, useState } from 'react';
+import type { Exercise, QuestionText } from '@linguapop/content';
+import { useState } from 'react';
 import { useServices } from '../../composition/context';
-import { localized, t } from '../../i18n';
-import { HeardLine } from '../../ui/HeardLine';
+import { t } from '../../i18n';
+import { HeardLine, heardLabel } from '../../ui/HeardLine';
 import { Meaning } from '../../ui/Meaning';
 import { QuestionStep } from '../practice/QuestionStep';
 import styles from '../practice/ReadingScreen.module.css';
 
 /**
- * Las preguntas de un clip: cada una suena con su línea, que solo se ve escrita después de responder.
+ * Las preguntas de un clip o de un video: cada una suena con su frase, que solo se ve escrita después de responder.
  * No usan vidas ni dan XP; cada respuesta se registra y lo fallado queda pendiente en el repaso.
  */
-export function ClipQuestions({
-  clip,
+export function ListeningQuestions({
+  title,
+  questions,
+  exercises,
   onLeave,
   onDone,
 }: {
-  clip: Clip;
-  /** Vuelve al clip. */
+  title: string;
+  questions: readonly QuestionText[];
+  /** Las mismas preguntas como ejercicios, en el mismo orden. */
+  exercises: readonly Exercise[];
+  /** Vuelve al clip o al video. */
   onLeave: () => void;
   /** Al terminar: vuelve al camino. */
   onDone: () => void;
 }) {
   const { progress } = useServices();
-  const exercises = useMemo(() => clipExercises(clip), [clip]);
-  const questions = clip.questions ?? [];
   const [index, setIndex] = useState(0);
   const [picked, setPicked] = useState<number | null>(null);
   const [hits, setHits] = useState(0);
@@ -63,11 +66,16 @@ export function ClipQuestions({
         </span>
       </div>
       <div className={styles.body}>
-        <h1>{localized(clip.title, clip.en.title)}</h1>
+        <h1>{title}</h1>
         {question && heard ? (
           <>
             <div>
-              <HeardLine key={index} heard={heard} reveal={picked !== null} />
+              <HeardLine
+                key={index}
+                heard={heard}
+                label={heardLabel(exercise!.id)}
+                reveal={picked !== null}
+              />
               {picked !== null && <Meaning key={index}>{heard.es}</Meaning>}
             </div>
             <QuestionStep

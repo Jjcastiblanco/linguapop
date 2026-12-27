@@ -3,7 +3,7 @@ import type { ExerciseOf } from '@linguapop/domain';
 import { useMemo, useState } from 'react';
 import { useServices } from '../../../composition/context';
 import { interfaceLanguage, localized, t } from '../../../i18n';
-import { HeardLine } from '../../../ui/HeardLine';
+import { HeardLine, heardLabel } from '../../../ui/HeardLine';
 import { Meaning, useMeaningInLesson } from '../../../ui/Meaning';
 import styles from './Exercise.module.css';
 import type { ExerciseProps } from './types';
@@ -31,7 +31,7 @@ export function McExercise({ exercise, locked, onAnswer }: ExerciseProps<Exercis
   const inEnglish = interfaceLanguage() === 'en' && exercise.promptEn !== undefined;
   // También es la clave del chip: al sumarse la cita, vuelve a empezar cerrado.
   const quoteEs = locked ? (exercise.quoteEs ?? exercise.heard?.es) : undefined;
-  const quoteKey = exercise.heard ? 'clip.heard' : 'practice.read.quote';
+  const quoteKey = exercise.heard ? heardLabel(exercise.id) : 'practice.read.quote';
   const spanish = [
     quoteEs ? t(quoteKey, { line: quoteEs }, 'es') : null,
     inEnglish ? exercise.prompt : null,
@@ -53,7 +53,9 @@ export function McExercise({ exercise, locked, onAnswer }: ExerciseProps<Exercis
           ? `${t('practice.read.quote', { line: exercise.quote })} ${prompt}`
           : prompt}
       </p>
-      {exercise.heard && <HeardLine heard={exercise.heard} reveal={locked} />}
+      {exercise.heard && (
+        <HeardLine heard={exercise.heard} label={heardLabel(exercise.id)} reveal={locked} />
+      )}
       {withChip && spanish.length > 0 && <Meaning key={quoteEs}>{spanish.join(' ')}</Meaning>}
       <div className={styles.options}>
         {options.map((o) => {

@@ -1,8 +1,8 @@
-import type { RemoteAudio } from '@linguapop/content';
+import type { AudioSpeed, RemoteAudio } from '@linguapop/content';
 import type { PackLevel } from './level-pack-remote';
 
-/** Una línea de un clip: lo que se dice y con qué voz. */
-export type ClipLineAudio = { text: string; voice: string };
+/** Una línea de un clip o una frase de un video: lo que se dice, con qué voz y a qué velocidad (`normal` si falta). */
+export type ClipLineAudio = { text: string; voice: string; speed?: AudioSpeed };
 
 /**
  * El audio de los clips de los paquetes. Suena solo lo grabado: a diferencia de `Speech`, nunca cae a

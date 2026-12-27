@@ -5,6 +5,7 @@ import { WorldLessonScreen } from './screens/lesson/WorldLessonScreen';
 import { ExamPrep } from './screens/exam/ExamPrep';
 import { ExamScreen } from './screens/exam/ExamScreen';
 import { ClipScreen } from './screens/clip/ClipScreen';
+import { VideoScreen } from './screens/video/VideoScreen';
 import { CallScreen } from './screens/call/CallScreen';
 import { LeaguesScreen } from './screens/leagues/LeaguesScreen';
 import { ProfileScreen } from './screens/profile/ProfileScreen';
@@ -43,6 +44,7 @@ const screens: RouteObject[] = [
   { path: '/leccion/:unitId/:lessonId', element: <LessonScreen /> },
   { path: '/mundo/:level/leccion/:unitId/:lessonId', element: <WorldLessonScreen /> },
   { path: '/mundo/:level/clip/:unitId/:clipId', element: <ClipScreen /> },
+  { path: '/mundo/:level/video/:unitId/:videoId', element: <VideoScreen /> },
   { path: '/mundo/:level/examen', element: <ExamScreen key="examen" mode="examen" /> },
   {
     path: '/mundo/:level/simulacro',

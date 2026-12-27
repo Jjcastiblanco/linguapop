@@ -3,6 +3,7 @@ import { startApp } from './bootstrap';
 import { composeWithContent } from './composition';
 import { createAccentAudio } from './composition/adapters/accent-audio';
 import { createClipAudio } from './composition/adapters/clip-audio';
+import { createYouTubePlayer } from './composition/adapters/youtube-player';
 import { createIndexedDbPackStore } from './composition/adapters/indexeddb-pack-store';
 import { browserRecordingsEnv, withRecordings } from './composition/adapters/recorded-speech';
 import { createNativeComposition } from './composition/native';
@@ -28,6 +29,8 @@ void composeWithContent(createNativeComposition, {
   packStore,
   clipAudio: createClipAudio(recordings),
   accentAudio,
+  // En el APK la página es `https://localhost`: ante YouTube se identifica con el id de la app.
+  videoPlayer: createYouTubePlayer({ referrer: () => 'https://app.linguapop.mobile' }),
   onRemoteAudio: (audio, audioGb) =>
     void recordings.remote
       .use(audio, audioGb)
