@@ -27,6 +27,12 @@ export {
   type SignOutResult,
   type SyncResult,
 } from './progress-sync';
+export {
+  SUMMARY_DRAFTS_KEY,
+  clearSummaryDrafts,
+  readSummaryDraft,
+  saveSummaryDraft,
+} from './summary-drafts';
 export { notifyProgress, startNotifications } from './notifications';
 export {
   TOAST_MS,

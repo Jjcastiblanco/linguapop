@@ -25,9 +25,10 @@ import {
   REVIEW_INTERVALS,
   PAIR_EXERCISE_PREFIX,
   READING_EXERCISE_PREFIX,
-  CLIP_EXERCISE_PREFIX,
+  MAX_SUMMARY_MISTAKES,
   WORD_EXERCISE_PREFIX,
   initialProgress,
+  keepsHearts,
   type ProgressState,
   type ReviewSlot,
 } from './state';
@@ -210,10 +211,36 @@ function onExerciseAnswered(
   if (exerciseId.startsWith(READING_EXERCISE_PREFIX)) return scheduled;
   if (correct) return mode === 'review' ? removeError(scheduled, exerciseId) : scheduled;
   const failed = addError(scheduled, exerciseId);
-  // Una pregunta de un clip queda pendiente, pero no gasta vidas.
-  if (exerciseId.startsWith(CLIP_EXERCISE_PREFIX)) return failed;
+  // Una pregunta de un clip o un error de un resumen queda pendiente, pero no gasta vidas.
+  if (keepsHearts(exerciseId)) return failed;
   const losesHeart = failed.settings.plan === 'free' && mode !== 'timed';
   return losesHeart ? { ...failed, hearts: Math.max(0, failed.hearts - 1) } : failed;
+}
+
+const without = <T>(record: Record<string, T>, id: string): Record<string, T> =>
+  Object.fromEntries(Object.entries(record).filter(([key]) => key !== id));
+
+/** Un error de un resumen sin corregir queda pendiente y vence mañana; no toca XP, vidas ni racha. */
+function onSummaryMistake(
+  state: ProgressState,
+  e: Of<'summary_mistake@1'>,
+  day: DayKey,
+): ProgressState {
+  const { exerciseId, wrong, correct } = e.payload;
+  if (state.summaryMistakes[exerciseId]) return state;
+  let s = state;
+  const [oldest, ...rest] = Object.keys(state.summaryMistakes);
+  if (oldest !== undefined && rest.length + 1 >= MAX_SUMMARY_MISTAKES) {
+    s = {
+      ...s,
+      summaryMistakes: without(s.summaryMistakes, oldest),
+      reviews: without(s.reviews, oldest),
+      weak: without(s.weak, oldest),
+      errors: s.errors.filter((id) => id !== oldest),
+    };
+  }
+  s = { ...s, summaryMistakes: { ...s.summaryMistakes, [exerciseId]: { wrong, correct } } };
+  return addError(scheduleReview(s, exerciseId, false, day), exerciseId);
 }
 
 function onSessionCompleted(
@@ -477,6 +504,8 @@ export function applyEvent(
       return onChestOpened(state, event, ctx, day);
     case 'call_completed@1':
       return onCallCompleted(state, event, ctx, day);
+    case 'summary_mistake@1':
+      return onSummaryMistake(state, event, day);
     case 'settings_changed@1':
       return onSettingsChanged(state, event);
     case 'purchase@1':

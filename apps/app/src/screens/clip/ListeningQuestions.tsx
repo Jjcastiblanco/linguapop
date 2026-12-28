@@ -17,6 +17,7 @@ export function ListeningQuestions({
   exercises,
   onLeave,
   onDone,
+  onSummary,
 }: {
   title: string;
   questions: readonly QuestionText[];
@@ -26,6 +27,8 @@ export function ListeningQuestions({
   onLeave: () => void;
   /** Al terminar: vuelve al camino. */
   onDone: () => void;
+  /** Abre el resumen, que es opcional; un video no lo tiene. */
+  onSummary?: () => void;
 }) {
   const { progress } = useServices();
   const [index, setIndex] = useState(0);
@@ -102,6 +105,14 @@ export function ListeningQuestions({
             <button type="button" className={styles.action} onClick={onDone}>
               {t('clip.questions.continue')}
             </button>
+            {onSummary && (
+              <>
+                <p className={styles.notice}>{t('summary.optional')}</p>
+                <button type="button" className={styles.card} onClick={onSummary}>
+                  <span aria-hidden="true">✍️</span> {t('summary.open')}
+                </button>
+              </>
+            )}
           </>
         )}
       </div>

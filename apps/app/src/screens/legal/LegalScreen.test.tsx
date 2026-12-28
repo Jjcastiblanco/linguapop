@@ -8,6 +8,7 @@ import {
   LEGAL_CONTACT_EMAIL,
   LEGAL_UPDATED,
   novaNotice,
+  summaryNotice,
   privacyPolicy,
   termsOfService,
 } from './legal-content';
@@ -49,7 +50,7 @@ describe('contenido legal', () => {
   });
 
   it('el aviso de Nova y la política dicen quién procesa la charla, dónde y qué no se hace con ella', () => {
-    for (const texto of [JSON.stringify(novaNotice), JSON.stringify(privacyPolicy)]) {
+    for (const texto of [novaNotice, summaryNotice, privacyPolicy].map((x) => JSON.stringify(x))) {
       expect(texto).toMatch(/Cloudflare/);
       expect(texto).toMatch(/Estados Unidos u otros países/);
       expect(texto).toMatch(/entrenar modelos/);
@@ -62,6 +63,7 @@ describe('contenido legal', () => {
     }
     // El botón de Perfil se llama como dice la política.
     expect(JSON.stringify(privacyPolicy)).toContain(`Perfil → ${es['account.nova']}`);
+    expect(JSON.stringify(privacyPolicy)).toContain(`Perfil → ${es['account.summary']}`);
   });
 
   it('las condiciones remiten a la política y tienen contacto', () => {

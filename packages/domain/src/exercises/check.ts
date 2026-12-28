@@ -1,6 +1,7 @@
 import type { Exercise } from '@linguapop/content';
 import { levenshtein, normalizeText, similarity } from '../text';
 import { ACCEPTED_SUBSTITUTIONS, judgeSpeech, substitutionOf, type SoundHint } from './sounds';
+import { fixesMistake } from '../summary/summary';
 import type { Answer, AnswerResult, ExerciseOf } from './answer';
 
 /** Cuántos intentos fallidos admite emparejar y aun así cuenta como acierto. */
@@ -66,6 +67,8 @@ function checkOrder(e: ExerciseOf<'order'>, words: readonly string[]): AnswerRes
 }
 
 function checkWrite(e: ExerciseOf<'write'>, text: string): AnswerResult {
+  // Corregir un trozo propio es escribirlo bien: una errata sería el mismo error.
+  if (e.fix) return { ok: fixesMistake(text, e.en), correctAnswer: e.en };
   const { ok, typo } = compareTolerant(text, [e.en, ...e.alternatives]);
   return { ok, correctAnswer: e.en, ...(typo ? { typo } : {}) };
 }

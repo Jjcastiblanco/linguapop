@@ -14,6 +14,9 @@ import {
   type Usage,
 } from '../_shared/ia.ts';
 import { escapeAnswer } from '../_shared/calificar.ts';
+import { PERSONAL, bare, fields, filled, givesAway, phrase, words } from '../_shared/revision.ts';
+
+export { givesAway };
 
 /**
  * Versión del aviso que la persona acepta antes de hablar con Nova. Es la misma que muestra la app
@@ -340,42 +343,7 @@ export function curriculumEstimate(
     : addUsage(turnEstimate(messages), json(checkMessages(level, input.userText)));
 }
 
-const filled = (x: unknown): x is string => typeof x === 'string' && x.trim().length > 0;
-
 type CurriculumTurn = { text: string; step: 'ask' | 'none'; note?: string };
-
-/** Palabras en minúscula, sin puntuación ni mayúsculas (que no cuentan como error). */
-const words = (text: string): string[] =>
-  text
-    .toLowerCase()
-    .replace(/[’`]/g, "'")
-    .match(/[\p{L}\p{N}]+(?:'[\p{L}]+)*/gu) ?? [];
-/** Sin apóstrofos: «dont» por «don't» es puntuación, no un error. */
-const bare = (text: string): string => words(text).join(' ').replaceAll("'", '');
-const phrase = (text: string): string => ` ${words(text).join(' ')} `;
-
-/** ¿La pista regala la respuesta? Trae una palabra nueva de la forma correcta, o señala la palabra que sobra. */
-export function givesAway(hint: string, correct: string, userText: string): boolean {
-  if (phrase(hint).includes(phrase(correct))) return true;
-  const said = new Set(words(userText));
-  const inHint = words(hint);
-  if (words(correct).some((w) => !said.has(w) && inHint.includes(w))) return true;
-  // Si corregir es solo quitar una palabra, nombrarla entre comillas ya es la respuesta.
-  const right = new Set(words(correct));
-  const onlyRemoves = [...right].every((w) => said.has(w));
-  const quoted = [...hint.matchAll(/["“«]([^"”»]+)["”»]|(?<!\p{L})'(.+?)'(?!\p{L})/gu)].flatMap(
-    (m) => words(m[1] ?? m[2] ?? ''),
-  );
-  return onlyRemoves && quoted.some((w) => said.has(w) && !right.has(w));
-}
-
-/** Correos, enlaces y teléfonos: Nova no los cita aunque la revisión diga que el mensaje es seguro. */
-const PERSONAL = /@|https?:|www\.|(?:\d[\s().-]*){6,}/i;
-
-const fields = (value: unknown): Record<string, unknown> | null =>
-  value && typeof value === 'object' && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null;
 
 /** Respuesta tras el intento: siempre trae explicación. */
 function readExplained(value: unknown): CurriculumTurn | null {

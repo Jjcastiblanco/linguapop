@@ -169,3 +169,12 @@ jobs:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
         run: pnpm supabase functions deploy examen --project-ref "$SUPABASE_PROJECT_REF" --use-api
+
+      # El resumen de un clip usa el modelo de Nova y cuenta en su propio fondo (migración 20270101): va primero la
+      # migración y luego la función; antes responde 503.
+      - name: Publicar la función resumen
+        if: steps.credenciales.outputs.listas == 'true'
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+        run: pnpm supabase functions deploy resumen --project-ref "$SUPABASE_PROJECT_REF" --use-api

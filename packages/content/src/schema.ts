@@ -76,6 +76,11 @@ const Write = z.object({
   es: Texto,
   en: Texto,
   alternatives: z.array(Texto),
+  /**
+   * Trozo con error que la persona escribió en un resumen: se ve en lugar de `es` y hay que
+   * escribirlo bien, sin erratas. No va en el contenido publicado.
+   */
+  fix: Texto.optional(),
 });
 
 const Match = z

@@ -161,7 +161,7 @@ export function SessionView({ unit, exitTo, teach = [], glossary = [] }: Props) 
     {
       mc: exercise.type === 'mc' && exercise.heard ? 'lesson.hint.clip' : 'lesson.hint.mc',
       order: 'lesson.hint.order',
-      write: 'lesson.hint.write',
+      write: exercise.type === 'write' && exercise.fix ? 'lesson.hint.fix' : 'lesson.hint.write',
       match: 'lesson.hint.match',
       listen: 'lesson.hint.listen',
       speak: 'lesson.hint.speak',

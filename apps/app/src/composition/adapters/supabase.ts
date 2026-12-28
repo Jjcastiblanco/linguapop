@@ -10,6 +10,7 @@ import type {
   LevelPackRemote,
   NovaConsent,
   ProgressRemote,
+  SummaryReviewer,
 } from '@linguapop/domain';
 import {
   createSupabaseAuth,
@@ -60,6 +61,10 @@ import {
   unavailableRemote,
   type EventsClientLike,
 } from './supabase-progress-remote';
+import {
+  createSupabaseSummaryReviewer,
+  unavailableSummaryReviewer,
+} from './supabase-summary-reviewer';
 
 /** El selector nativo de Google del APK; el adaptador lo crea `createNativeGoogle`. */
 export type NativeGoogle = () => Promise<NativeGoogleCredential>;
@@ -78,6 +83,8 @@ export function createSupabaseServices(
   leagueRemote: LeagueRemote;
   dialogueAgent: DialogueAgent;
   novaConsent: NovaConsent;
+  summaryReviewer: SummaryReviewer;
+  summaryConsent: NovaConsent;
   featureFlags: FeatureFlags;
   clientVersion: ClientVersionRemote;
   levelPackRemote: LevelPackRemote;
@@ -91,6 +98,8 @@ export function createSupabaseServices(
       leagueRemote: unavailableLeagueRemote,
       dialogueAgent: unavailableDialogueAgent,
       novaConsent: unavailableNovaConsent,
+      summaryReviewer: unavailableSummaryReviewer,
+      summaryConsent: unavailableNovaConsent,
       featureFlags: unavailableFeatureFlags,
       clientVersion: unavailableClientVersion,
       levelPackRemote: unavailableLevelPackRemote,
@@ -122,6 +131,11 @@ export function createSupabaseServices(
     leagueRemote: createSupabaseLeagueRemote(client as unknown as LeagueClientLike),
     dialogueAgent: createSupabaseDialogueAgent(client as unknown as FunctionsClientLike),
     novaConsent: createSupabaseNovaConsent(client as unknown as NovaConsentClientLike),
+    summaryReviewer: createSupabaseSummaryReviewer(client as unknown as FunctionsClientLike),
+    summaryConsent: createSupabaseNovaConsent(
+      client as unknown as NovaConsentClientLike,
+      'summary',
+    ),
     featureFlags: createSupabaseFeatureFlags(client as unknown as FeatureFlagsClientLike),
     clientVersion: createSupabaseClientVersion(client as unknown as ClientVersionClientLike),
     levelPackRemote: createSupabaseLevelPackRemote(client as unknown as LevelPackClientLike),

@@ -23,6 +23,7 @@
     "contenido": "node --import ./scripts/lib/registrar.mjs scripts/publicar-contenido.mjs",
     "video:informe": "node --import ./scripts/lib/registrar.mjs scripts/informe-video.mjs",
     "examen:cargar": "node scripts/cargar-banco.mjs",
+    "resumen:medir": "node --import ./scripts/lib/registrar.mjs scripts/medir-resumenes.mjs",
     "nova:muestras": "node --import ./scripts/lib/registrar.mjs scripts/muestras-nova.mjs",
     "examen:calibrar": "node --import ./scripts/lib/registrar.mjs scripts/calibrar-examen.mjs"
   },

@@ -4,9 +4,9 @@
 -- migración (nombrada en la descripción). Al recrear una de estas funciones, conservar todas las marcas o
 -- cambiar la aserción a conciencia. El comportamiento lo prueban tope-de-xp, tope-de-eventos, freno-global,
 -- cohortes, liga-mas-barata, retencion, eventos-del-servidor, reiniciar-progreso, examen-de-nivel, ai-usage,
--- escritura-con-ia, escucha, habla, plazo-por-seccion, simulacro y apelacion.
+-- escritura-con-ia, escucha, habla, plazo-por-seccion, simulacro, apelacion y resumen.
 begin;
-select plan(54);
+select plan(57);
 
 -- Por firma exacta (como retencion.test.sql): si cambia la firma, falla en vez de leer otra sobrecarga.
 create function pg_temp.cuerpo(p_funcion regprocedure) returns text
@@ -194,6 +194,19 @@ select ok(pg_temp.cuerpo('public.exam_status(uuid, text, jsonb)') ~ 'public\.exa
 -- Recreada en 20261230 (id de nivel por época) -------------------------------------------------------------------------
 select ok(pg_temp.cuerpo('public.exam_level_passed_id(uuid, text)') ~ 'from public\.data_epoch',
   '20261230 id_de_nivel_por_epoca: el id de level_passed lleva la época de datos');
+
+-- Recreadas en 20270101 (resumen) ----------------------------------------------------------------------------------------
+select ok(pg_temp.cuerpo('public.ai_take(uuid, text, integer)') ~ $re$pg_advisory_xact_lock\(hashtextextended\('ai_usage', 0\)\)$re$
+    and pg_temp.cuerpo('public.ai_take(uuid, text, integer)') ~ 'when v_exam then v_reserve'
+    and pg_temp.cuerpo('public.ai_take(uuid, text, integer)') ~ 'day_utc < v_day_utc - 30',
+  '20261215 presupuesto_ia: apartar conserva el candado, la reserva del examen y la limpieza de 30 días');
+select ok(pg_temp.cuerpo('public.ai_take(uuid, text, integer)') ~ $re$\(u\.use = 'resumen'\) = v_summary$re$
+    and pg_temp.cuerpo('public.ai_user_remaining(uuid)') ~ $re$u\.use <> 'resumen'$re$,
+  '20270101 resumen: el resumen tiene su fondo y su tope, y no gasta turnos de Nova');
+select is((select array_agg(distinct r.rolname::text) from pg_roles r, unnest(array[
+      'public.ai_take(uuid, text, integer)', 'public.ai_user_remaining(uuid)']::regprocedure[]) f
+    where r.rolname in ('anon', 'authenticated', 'service_role') and has_function_privilege(r.oid, f, 'execute')),
+  array['service_role'], '20270101 resumen: recrearlas no las abre a los clientes');
 
 select * from finish();
 rollback;

@@ -237,6 +237,9 @@ describe('preguntas del video', () => {
     expect(despues.errors).toEqual([videoExercises(VIDEO)[0]!.id]);
     expect(despues.hearts).toBe(antes.hearts);
     expect(despues.xpByDay).toEqual(antes.xpByDay);
+    expect(await boton('Continuar')).toBeVisible();
+    // El resumen es solo de los clips.
+    expect(screen.queryByRole('button', { name: /Escribir un resumen/ })).toBeNull();
     await userEvent.click(await boton('Continuar'));
     expect(router.state.location.pathname).toBe('/mundo/A1');
     expect(await screen.findByTestId(`video-${VIDEO.id}`)).toHaveAccessibleName(/^Video hecho/);

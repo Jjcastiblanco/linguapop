@@ -3,6 +3,9 @@ import { z } from 'zod';
 
 const Id = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
 const Entero = z.number().int().min(0);
+/** Lo que cabe de cada trozo de un error de resumen. */
+export const MAX_SUMMARY_FRAGMENT = 80;
+const Trozo = z.string().trim().min(1).max(MAX_SUMMARY_FRAGMENT);
 const Nota = z.number().int().min(0).max(100);
 
 export const SESSION_MODES = ['lesson', 'review', 'practice', 'timed', 'test'] as const;
@@ -61,6 +64,16 @@ const Payloads = {
     aiExchanges: Entero,
     /** XP que dio la llamada; el servidor lo valida contra un tope (AD-7). Los eventos viejos no lo traen. */
     xp: Entero.optional(),
+  }),
+  /**
+   * Error de un resumen que la persona no logró corregir: entra al repaso. Lleva solo el trozo y su
+   * corrección, nunca el texto completo.
+   */
+  summary_mistake: z.object({
+    exerciseId: Id.startsWith('sum-'),
+    clipId: Id,
+    wrong: Trozo,
+    correct: Trozo,
   }),
   settings_changed: z
     .object({
@@ -162,6 +175,7 @@ export const ProgressEventSchema = z.discriminatedUnion('type', [
   envelope('session_completed'),
   envelope('chest_opened'),
   envelope('call_completed'),
+  envelope('summary_mistake'),
   envelope('settings_changed'),
   envelope('purchase'),
   envelope('legacy_imported'),

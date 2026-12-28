@@ -554,6 +554,31 @@ describe('retirar el permiso de Nova (historia 14.4)', () => {
   });
 });
 
+describe('retirar el permiso de corregir resúmenes', () => {
+  it('es aparte del de Nova: retirar uno deja el otro', async () => {
+    const { auth } = authFalso();
+    await auth.signIn('ana@prueba.test', 'secreto1');
+    const nova = permisoFalso();
+    const resumen = permisoFalso();
+    const services = await crearServicios({
+      storage: memoria().storage,
+      auth,
+      novaConsent: nova,
+      summaryConsent: resumen,
+    });
+    renderApp(services, '/perfil');
+    const nombre = 'Retirar el permiso de corregir resúmenes';
+    await userEvent.click(await screen.findByRole('button', { name: nombre }));
+    await userEvent.click(screen.getByRole('button', { name: 'Sí, retirarlo' }));
+    expect(
+      await screen.findByText('Retiraste el permiso de corregir resúmenes'),
+    ).toBeInTheDocument();
+    expect(resumen.estado.version).toBeNull();
+    expect(nova.withdraw).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Retirar el permiso de Nova' })).toBeInTheDocument();
+  });
+});
+
 describe('aviso legal al crear cuenta o iniciar sesión', () => {
   it('la hoja enlaza las condiciones y la política, en los dos modos', async () => {
     await abrir(authFalso().auth);
