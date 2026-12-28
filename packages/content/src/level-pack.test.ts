@@ -498,10 +498,11 @@ describe('paquetes que se publican', () => {
     expect(findUntaughtTermsInPacks([a1!, a2!])).toEqual([]);
   });
 
-  it('llevan la unidad de saludos de A1, con el nombre de cada lección y su clip', () => {
+  it('llevan la unidad de saludos de A1, con el nombre de cada lección, su clip y su video', () => {
     expect(saludos.lessons).toHaveLength(6);
     expect(saludos.lessons.every((l) => l.title && l.en?.title)).toBe(true);
     expect(saludos.clips).toHaveLength(1);
+    expect(saludos.videos).toHaveLength(1);
   });
 
   it('sus ejercicios no comparten id con los del curso de siempre', () => {
