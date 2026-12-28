@@ -708,9 +708,9 @@ describe('Nova según el nivel (currículo nuevo)', () => {
     const r = await handleTurn(entrada({ awaiting: true, language: 'en', history: PEDIDO }), d);
     expect(enviados[0]![0]!.content).toBe(systemPrompt(TOPICS['t-presentarse']!, LEVELS.a1!));
     expect(Object.keys(r.body).sort()).toEqual(['remaining', 'text']);
-    // Huella del texto sin el currículo nuevo (con las reglas de seguridad de la historia 14.4): cambia si alguien toca lo que ven las demás cuentas.
+    // Huella del texto sin el currículo nuevo (con las reglas de seguridad de la historia 14.4 y el ajuste de mensajes delicados): cambia si alguien toca lo que ven las demás cuentas.
     expect(createHash('sha256').update(systemPrompt('TEMA', 'NIVEL')).digest('hex')).toBe(
-      '616850ab04bcb76f24eb71c6f31c6349093489d5ee27901c7efadcedd80541d2',
+      '584b709397a7c82f73de9f301941ff01e0476348e1716754cc1585fc6a005520',
     );
   });
 
@@ -752,8 +752,14 @@ describe('temas y niveles', () => {
 
   it('las instrucciones de todas las cuentas llevan las mismas reglas de seguridad', () => {
     for (const p of [systemPrompt('x', 'A1'), curriculumPrompt('x', 'A1', false, 'es')]) {
-      expect(p).toMatch(/hurting themselves, being hurt or being in danger/);
-      expect(p).toMatch(/adult they trust or to the emergency number/);
+      expect(p).toMatch(/DANGER goes before every other rule/);
+      expect(p).toMatch(
+        /wants to die, hurts themselves, is hit, touched, threatened, has things thrown/,
+      );
+      expect(p).toMatch(/an adult they trust .*tell them to call their country's emergency number/);
+      expect(p).toMatch(/no question at all if the learner or someone else is hurt or in danger/);
+      expect(p).toMatch(/how to invite, approach or write to someone, give no phrases/);
+      expect(p).toMatch(/never say you are from a country/);
       expect(p).toMatch(/never suggest meeting or approaching a stranger/);
       expect(p).toMatch(/contact by phone or social media/);
       expect(p).toMatch(/You are an AI: do not invent an age/);
