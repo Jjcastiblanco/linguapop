@@ -1596,5 +1596,119 @@
         }
       ]
     }
+  ],
+  "videos": [
+    {
+      "id": "u-saludos-v1",
+      "afterLessonId": "u-saludos-l6",
+      "youtubeId": "Ln5qotRMJvI",
+      "title": "Una compañera nueva",
+      "en": {
+        "title": "A new classmate"
+      },
+      "start": 14,
+      "end": 76,
+      "words": [
+        {
+          "en": "you look lost",
+          "es": "pareces perdida"
+        },
+        {
+          "en": "new",
+          "es": "nuevo, nueva"
+        },
+        {
+          "en": "school",
+          "es": "colegio"
+        },
+        {
+          "en": "with a k",
+          "es": "con ka"
+        },
+        {
+          "en": "birthday",
+          "es": "cumpleaños"
+        },
+        {
+          "en": "class",
+          "es": "clase"
+        },
+        {
+          "en": "I'm late",
+          "es": "llego tarde"
+        },
+        {
+          "en": "don't worry",
+          "es": "no te preocupes"
+        },
+        {
+          "en": "thanks a lot",
+          "es": "muchas gracias"
+        }
+      ],
+      "sounds": [
+        {
+          "en": "What's your name?",
+          "linked": "uóts yor néim",
+          "es": "¿Cómo te llamas?",
+          "at": 26
+        },
+        {
+          "en": "Don't worry.",
+          "linked": "dóun uérri",
+          "es": "No te preocupes.",
+          "at": 62
+        }
+      ],
+      "questions": [
+        {
+          "heard": {
+            "en": "Makayla is new, and Gemma helps her.",
+            "es": "Makayla es nueva y Gemma la ayuda."
+          },
+          "prompt": "¿Qué pasa en el video?",
+          "options": [
+            "Dos amigas se despiden",
+            "Dos hermanas piden comida",
+            "Una estudiante ayuda a otra que es nueva"
+          ],
+          "answerIndex": 2,
+          "en": {
+            "prompt": "What happens in the video?",
+            "options": [
+              "Two friends say goodbye",
+              "Two sisters order food",
+              "A student helps a new one"
+            ]
+          }
+        },
+        {
+          "heard": {
+            "en": "Her name is Makayla, with a k.",
+            "es": "Se llama Makayla, con ka."
+          },
+          "prompt": "¿Cómo se escribe su nombre?",
+          "options": ["Makayla", "Macayla"],
+          "answerIndex": 0,
+          "en": {
+            "prompt": "How do you spell her name?",
+            "options": ["Makayla", "Macayla"]
+          }
+        },
+        {
+          "heard": {
+            "en": "Oh no! Makayla is late.",
+            "es": "¡Ay, no! Makayla llega tarde."
+          },
+          "prompt": "¿Por qué se preocupa Makayla al final?",
+          "options": ["Porque tiene hambre", "Porque llega tarde", "Porque perdió su libro"],
+          "answerIndex": 1,
+          "en": {
+            "prompt": "Why is Makayla worried at the end?",
+            "options": ["Because she is hungry", "Because she is late", "Because she lost her book"]
+          }
+        }
+      ]
+    }
   ]
 }
