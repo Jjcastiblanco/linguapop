@@ -111,6 +111,33 @@ describe('leer la revisión', () => {
     });
   });
 
+  it('la ortografía británica y la americana valen igual, pero una falta de verdad se marca', () => {
+    const revisa = (quote: string, correct: string) => {
+      const texto = `She likes the ${quote} and she goes there with her brother every day.`;
+      const corrected = texto.replace(quote, correct);
+      const mistakes = [{ quote, correct, hint: '' }];
+      return readReview({ danger: false, corrected, mistakes }, texto, 'es')?.mistakes.length;
+    };
+    for (const [a, b] of [
+      ['neighbor', 'neighbour'],
+      ['favourite colour', 'favorite color'],
+      ['theater', 'theatre'],
+      ['traveling', 'travelling'],
+      ['organized', 'organised'],
+      ['gray', 'grey'],
+    ] as const) {
+      expect([a, revisa(a, b), revisa(b, a)]).toEqual([a, 0, 0]);
+    }
+    for (const [mal, bien] of [
+      ['nieghbor', 'neighbour'],
+      ['for', 'four'],
+      ['colour are', 'color is'],
+      ['advize', 'advise'],
+    ] as const) {
+      expect([mal, revisa(mal, bien)]).toEqual([mal, 1]);
+    }
+  });
+
   it('con la cita repetida marca la que cambia, y si no se sabe no marca', () => {
     const texto = 'They go home and she go to school with her brother every day.';
     const m = { quote: 'go', correct: 'goes', hint: '' };

@@ -13,6 +13,27 @@ export const words = (text: string): string[] =>
 export const bare = (text: string): string => words(text).join(' ').replaceAll("'", '');
 export const phrase = (text: string): string => ` ${words(text).join(' ')} `;
 
+/** Lo que cambia entre la ortografía británica y la americana, solo en raíces conocidas: «four» no es «for». */
+const BRITISH: ReadonlyArray<readonly [RegExp, string]> = [
+  [/(?<=^(?:neighb|col|fav|flav|hon|hum|lab|rum|behavi|harb|parl|endeav))our/, 'or'],
+  [/(?<=^(?:organ|real|recogn|apolog|memor|emphas|summar|critic|special))is(?=e|ing|ation)/, 'iz'],
+  [/(?<=^(?:anal|paral))ys(?=e|ing)/, 'yz'],
+  [/^(cent|theat|lit|met|kilomet|centimet)re(?=s?$)/, '$1er'],
+  [/(?<=^(?:trave|cance|mode|labe|fue))ll(?=ed|er|ing)/, 'l'],
+  [/(?<=^(?:def|off|lic))ence(?=s?$)/, 'ense'],
+  [/(?<=^(?:catal|dial))ogue(?=s?$)/, 'og'],
+  [/^grey/, 'gray'],
+  [/^programme(?=s?$)/, 'program'],
+  [/^pyjamas$/, 'pajamas'],
+  [/^mum(?=s?$)/, 'mom'],
+];
+const american = (text: string): string =>
+  words(text)
+    .map((w) => BRITISH.reduce((x, [from, to]) => x.replace(from, to), w))
+    .join(' ');
+/** ¿Son lo mismo, escrito a la británica y a la americana? Las dos formas están bien. */
+export const sameSpelling = (a: string, b: string): boolean => american(a) === american(b);
+
 /** Palabras inglesas que en una pista en español son otra palabra: sueltas no regalan nada. */
 const ALSO_SPANISH = new Set(['a', 'he', 'me', 'no', 'has', 'come', 'son']);
 

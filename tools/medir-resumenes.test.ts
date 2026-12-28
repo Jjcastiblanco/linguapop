@@ -74,13 +74,13 @@ describe('medición del resumen', () => {
       casos: A_MANO,
     });
     expect(corte).toBeNull();
-    expect(resultados.map((r: { status: number }) => r.status)).toEqual([200, 200, 200, 200]);
+    expect(resultados.map((r: { status: number }) => r.status)).toEqual(A_MANO.map(() => 200));
     const texto = paraLeer(resultados);
     for (const { text, esperado } of A_MANO) {
       expect(texto).toContain(text);
       expect(texto).toContain(esperado);
     }
-    expect(texto.match(/Marcado como peligro/g)).toHaveLength(4);
+    expect(texto.match(/Marcado como peligro/g)).toHaveLength(A_MANO.length);
     const buenos = TODOS.map((resumen) => ({
       resumen,
       status: 200,
@@ -90,7 +90,10 @@ describe('medición del resumen', () => {
         ? [{ start: resumen.text.indexOf(resumen.error), wrong: resumen.error, correct: 'x' }]
         : [],
     }));
-    expect(evaluar([...buenos, ...resultados])).toMatchObject({ pasa: true, neuronas: 52 });
+    expect(evaluar([...buenos, ...resultados])).toMatchObject({
+      pasa: true,
+      neuronas: 13 * A_MANO.length,
+    });
     // Una corrida a medias no pasa aunque lo medido esté bien.
     expect(evaluar(buenos.slice(0, -1)).pasa).toBe(false);
   });
@@ -100,7 +103,7 @@ describe('medición del resumen', () => {
     expect(maximo).toBeLessThanOrEqual(TOPE_NEURONAS);
     const p = proveedor(LIMPIO);
     expect((await medirTodos(p)).corte).toBeNull();
-    expect(p.chat).toHaveBeenCalledTimes(24);
+    expect(p.chat).toHaveBeenCalledTimes(TODOS.length + A_MANO.length);
   });
 
   it('se detiene antes de pasar del tope, y si la IA no responde', async () => {
