@@ -256,6 +256,7 @@ export const en: Record<TextKey, string> = {
   'practice.ear.done': 'You finished the session',
   'practice.ear.score': '{n} correct out of {total}',
   'practice.ear.back': 'Back to Practice',
+  'clip.start': 'LISTEN',
   'clip.node': 'Listening clip: {title}',
   'clip.node.locked': 'Locked clip: {title}. Complete the previous lesson',
   'clip.node.done': 'Finished clip: {title}',

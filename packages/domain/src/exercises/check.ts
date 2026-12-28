@@ -48,12 +48,39 @@ function isTypoOf(given: string, target: string): boolean {
   return i >= 0 && (t[i]?.length ?? 0) >= TYPO_MIN_WORD_LENGTH;
 }
 
+/** Letras dobles como una sola: «anna» y «ana» suenan igual. */
+const singleLetters = (word: string) => word.replace(/(.)\1+/g, '$1');
+
+/**
+ * ¿Lo único distinto es un nombre propio escrito con otra letra doble («Anna» por «Ana»)? De oído no
+ * se puede saber cómo se escribe. `target` es la frase original: el nombre se reconoce por la
+ * mayúscula, que en la primera palabra no dice nada.
+ */
+function onlyNamesDiffer(given: string, target: string): boolean {
+  const names = new Set(
+    target
+      .split(/\s+/)
+      .slice(1)
+      .filter((word) => /^\p{Lu}\p{Ll}/u.test(word))
+      .map(normalizeText),
+  );
+  const g = normalizeText(given).split(' ');
+  const t = normalizeText(target).split(' ');
+  if (g.length !== t.length) return false;
+  return t.every((word, i) => {
+    const said = g[i] ?? '';
+    return said === word || (names.has(word) && singleLetters(said) === singleLetters(word));
+  });
+}
+
 /** Igual al objetivo, o con una errata si la frase es lo bastante larga. Devuelve si hubo errata. */
 function compareTolerant(text: string, targets: readonly string[]): { ok: boolean; typo: boolean } {
   const given = normalizeText(text);
   const normalizedTargets = targets.map(normalizeText);
   if (normalizedTargets.includes(given)) return { ok: true, typo: false };
-  const near = given.length >= TYPO_MIN_LENGTH && normalizedTargets.some((t) => isTypoOf(given, t));
+  const near =
+    targets.some((t) => onlyNamesDiffer(text, t)) ||
+    (given.length >= TYPO_MIN_LENGTH && normalizedTargets.some((t) => isTypoOf(given, t)));
   return { ok: near, typo: near };
 }
 
@@ -173,7 +200,9 @@ export function checkAnswer(exercise: Exercise, answer: Answer): AnswerResult {
       if (answer.type === 'speak-skipped')
         return { ok: true, skipped: true, correctAnswer: exercise.en };
       if (answer.type === 'speak-typed') {
-        const ok = similarity(answer.text, exercise.en) >= SPEAK_TYPED_PASS_SIMILARITY;
+        const ok =
+          similarity(answer.text, exercise.en) >= SPEAK_TYPED_PASS_SIMILARITY ||
+          onlyNamesDiffer(answer.text, exercise.en);
         return { ok, correctAnswer: exercise.en };
       }
       return wrong;

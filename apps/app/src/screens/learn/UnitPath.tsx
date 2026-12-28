@@ -159,18 +159,23 @@ export function UnitPath({
                         .filter(({ clip }) => clip.afterLessonId === lesson.id)
                         .map(({ clip, status: clipStatus }) => {
                           const title = localized(clip.title, clip.en.title);
+                          const clipX = ZIGZAG[k++ % ZIGZAG.length]!;
+                          // Es lo que sigue si se acaba de abrir: no frena la lección, pero se anuncia.
+                          const next =
+                            clipStatus === 'open' &&
+                            status === 'done' &&
+                            entry.lessons[i + 1]?.status !== 'done' &&
+                            entry.chest !== 'opened';
                           return (
                             <button
                               key={clip.id}
                               type="button"
-                              className={styles.node}
-                              style={nodeStyle(
-                                unit.color,
-                                unit.colorDark,
-                                ZIGZAG[k++ % ZIGZAG.length]!,
-                              )}
+                              className={`${styles.node} ${next ? styles.current : ''}`}
+                              style={nodeStyle(unit.color, unit.colorDark, clipX)}
+                              data-label={t('clip.start')}
                               data-testid={`clip-${clip.id}`}
                               data-status={clipStatus}
+                              data-next={next || undefined}
                               aria-label={t(
                                 clipStatus === 'open'
                                   ? 'clip.node'
@@ -190,6 +195,7 @@ export function UnitPath({
                                   ⭐
                                 </span>
                               )}
+                              <SideTitle x={clipX}>{title}</SideTitle>
                             </button>
                           );
                         })}
@@ -199,21 +205,19 @@ export function UnitPath({
                         .map(({ video, status: videoStatus }) => {
                           const href = videoHref(unit.id, video);
                           if (!href) return null;
+                          const title = localized(video.title, video.en.title);
+                          const videoX = ZIGZAG[k++ % ZIGZAG.length]!;
                           return (
                             <button
                               key={video.id}
                               type="button"
                               className={styles.node}
-                              style={nodeStyle(
-                                unit.color,
-                                unit.colorDark,
-                                ZIGZAG[k++ % ZIGZAG.length]!,
-                              )}
+                              style={nodeStyle(unit.color, unit.colorDark, videoX)}
                               data-testid={`video-${video.id}`}
                               data-status={videoStatus}
                               aria-label={t(
                                 videoStatus === 'done' ? 'video.node.done' : 'video.node',
-                                { title: localized(video.title, video.en.title) },
+                                { title },
                               )}
                               onClick={() => navigate(href)}
                             >
@@ -223,6 +227,7 @@ export function UnitPath({
                                   ⭐
                                 </span>
                               )}
+                              <SideTitle x={videoX}>{title}</SideTitle>
                             </button>
                           );
                         })}
@@ -273,6 +278,18 @@ export function UnitPath({
         </>
       )}
     </div>
+  );
+}
+
+/** El nombre de un clip o un video junto a su nodo, como el de una lección. */
+function SideTitle({ x, children }: { x: number; children: string }) {
+  return (
+    <span
+      className={`${styles.side} ${x < 0 ? styles.sideRight : styles.sideLeft}`}
+      aria-hidden="true"
+    >
+      <span className={styles.lessonTitle}>{children}</span>
+    </span>
   );
 }
 

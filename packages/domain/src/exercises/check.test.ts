@@ -195,6 +195,30 @@ describe('escuchar (listen)', () => {
   });
 });
 
+describe('nombres propios con otra letra doble', () => {
+  const dictado = (en: string): ExerciseOf<'listen'> => ({ ...listen, en });
+  const oido = (en: string, text: string) => checkAnswer(dictado(en), { type: 'listen', text });
+
+  it('se aceptan y muestran cómo se escriben', () => {
+    for (const [en, text] of [
+      ["I'm Ana", "i'm anna"],
+      ["She's Ana", 'she is anna'],
+      ['Is she Ana?', 'is she anna'],
+    ] as const)
+      expect(oido(en, text)).toMatchObject({ ok: true, typo: true, correctAnswer: en });
+    const escrita = { ...write, en: 'My name is Ana', alternatives: [] };
+    expect(checkAnswer(escrita, { type: 'write', text: 'My name is Anna' }).ok).toBe(true);
+    const dicha = { ...speak, en: "I'm Ana" };
+    expect(checkAnswer(dicha, { type: 'speak-typed', text: "I'm Anna" }).ok).toBe(true);
+  });
+
+  it('no perdonan otro nombre, otra palabra ni una letra doble fuera del nombre', () => {
+    expect(oido("I'm Ana", "I'm Eva").ok).toBe(false);
+    expect(oido("She's Ana", "He's Anna").ok).toBe(false);
+    expect(oido('I go to Lima', 'I go too Lima').ok).toBe(false);
+  });
+});
+
 describe('hablar (speak)', () => {
   it('acierta si alguna alternativa se parece lo bastante y informa el porcentaje', () => {
     const r = checkAnswer(speak, { type: 'speak', heard: ['I am fine thank you'] });
