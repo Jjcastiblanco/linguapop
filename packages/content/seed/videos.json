@@ -1,1 +1,116 @@
-{}
+{
+  "u-viajes": [
+    {
+      "id": "u-viajes-v1",
+      "afterLessonId": "u-viajes-l3",
+      "youtubeId": "E8FM5igDBDI",
+      "title": "Un plan para el sábado",
+      "en": {
+        "title": "A plan for Saturday"
+      },
+      "start": 14,
+      "end": 122,
+      "words": [
+        {
+          "en": "surprise",
+          "es": "sorpresa"
+        },
+        {
+          "en": "this weekend",
+          "es": "este fin de semana"
+        },
+        {
+          "en": "cinema",
+          "es": "cine"
+        },
+        {
+          "en": "ice skating",
+          "es": "patinaje sobre hielo"
+        },
+        {
+          "en": "bowling",
+          "es": "bolos"
+        },
+        {
+          "en": "how about…?",
+          "es": "¿qué tal si…?"
+        },
+        {
+          "en": "shopping centre",
+          "es": "centro comercial"
+        },
+        {
+          "en": "in front of",
+          "es": "enfrente de"
+        },
+        {
+          "en": "it's a plan",
+          "es": "trato hecho"
+        }
+      ],
+      "sounds": [
+        {
+          "en": "What are you going to do?",
+          "linked": "uórar yu góin tu du",
+          "es": "¿Qué van a hacer?",
+          "at": 32
+        },
+        {
+          "en": "Where shall we meet?",
+          "linked": "uér shal ui mit",
+          "es": "¿Dónde nos vemos?",
+          "at": 97
+        }
+      ],
+      "questions": [
+        {
+          "heard": {
+            "en": "It is Jack's birthday next week.",
+            "es": "El cumpleaños de Jack es la próxima semana."
+          },
+          "prompt": "¿Para qué es el plan?",
+          "options": [
+            "Para el cumpleaños de Jack",
+            "Para un viaje a la playa",
+            "Para el primer día de trabajo"
+          ],
+          "answerIndex": 0,
+          "en": {
+            "prompt": "What is the plan for?",
+            "options": ["Jack's birthday", "A trip to the beach", "The first day at work"]
+          }
+        },
+        {
+          "heard": {
+            "en": "Jack doesn't like ice skating.",
+            "es": "A Jack no le gusta patinar sobre hielo."
+          },
+          "prompt": "¿Por qué no van a patinar?",
+          "options": ["Porque es muy caro", "Porque está cerrado", "Porque a Jack no le gusta"],
+          "answerIndex": 2,
+          "en": {
+            "prompt": "Why don't they go ice skating?",
+            "options": [
+              "Because it is expensive",
+              "Because it is closed",
+              "Because Jack doesn't like it"
+            ]
+          }
+        },
+        {
+          "heard": {
+            "en": "They are going to meet on Saturday at three o'clock.",
+            "es": "Se van a ver el sábado a las tres."
+          },
+          "prompt": "¿Cuándo se van a ver?",
+          "options": ["El viernes a las ocho", "El sábado a las tres", "El domingo a las diez"],
+          "answerIndex": 1,
+          "en": {
+            "prompt": "When are they going to meet?",
+            "options": ["On Friday at eight", "On Saturday at three", "On Sunday at ten"]
+          }
+        }
+      ]
+    }
+  ]
+}
