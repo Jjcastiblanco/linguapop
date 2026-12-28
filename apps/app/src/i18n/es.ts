@@ -250,6 +250,7 @@ export const es = {
   'practice.ear.done': 'Terminaste la sesión',
   'practice.ear.score': '{n} aciertos de {total}',
   'practice.ear.back': 'Volver a Practicar',
+  'clip.start': 'ESCUCHAR',
   'clip.node': 'Clip: {title}',
   'clip.node.locked': 'Clip cerrado: {title}. Completa la lección anterior',
   'clip.node.done': 'Clip hecho: {title}',

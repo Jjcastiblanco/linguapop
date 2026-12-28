@@ -123,6 +123,21 @@ describe('clips en el camino', () => {
     expect(await screen.findByTestId(`node-${SALUDOS.lessons[2]!.id}`)).toBeEnabled();
   });
 
+  it('muestra su nombre y se anuncia recién abierto, hasta que se hace la lección siguiente', async () => {
+    const cerrado = await abrir(undefined, { ruta: '/mundo/A1', hechas: 1 });
+    const nodo = () => screen.findByTestId(`clip-${CLIP.id}`);
+    expect(await nodo()).toHaveTextContent('El nuevo vecino');
+    expect(await nodo()).not.toHaveAttribute('data-next');
+    cerrado.unmount();
+    const abierto = await abrir(undefined, { ruta: '/mundo/A1' });
+    expect(await nodo()).toHaveAttribute('data-next', 'true');
+    expect(await nodo()).toHaveAttribute('data-label', 'ESCUCHAR');
+    abierto.unmount();
+    await abrir(undefined, { ruta: '/mundo/A1', hechas: 3 });
+    expect(await nodo()).not.toHaveAttribute('data-next');
+    expect(await nodo()).toBeEnabled();
+  });
+
   it('entrar por la ruta a un clip cerrado o inexistente vuelve al mundo', async () => {
     const cerrado = await abrir(undefined, { hechas: 1 });
     await waitFor(() => expect(cerrado.router.state.location.pathname).toBe('/mundo/A1'));
